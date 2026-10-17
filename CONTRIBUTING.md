@@ -28,17 +28,10 @@
 
 ## 💬 官方交流与社区联系
 
-在开始编码或提交重大架构变动前，建议加入官方交流群，与核心团队及社区开发者实时交流：
+在开始编码或提交重大架构变动前，建议前往 GitHub 讨论区与核心团队及社区开发者交流：
 
-- **官方 QQ 交流群**：**619357751**
-- **一键直达加群**：[👉 点击一键加入 CGo 官方交流群](https://qm.qq.com/q/nHfgBDS68o)
-- **手机 QQ 扫码入群**：
-
-<p align="center">
-  <img src="https://raw.githubusercontent.com/CGo-Project/CGo-OpenMap/main/assets/images/qq.png" alt="CGo 官方 QQ 交流群二维码" width="180" style="border-radius: 10px; box-shadow: 0 4px 12px rgba(0,0,0,0.1);">
-  <br>
-  <em>扫码加入 CGo 官方交流群 (群号: 619357751)</em>
-</p>
+- **GitHub 官方仓库**：[https://github.com/CGo-Project/CGo-Voice](https://github.com/CGo-Project/CGo-Voice)
+- **GitHub Discussions & Issues**：[https://github.com/CGo-Project/CGo-Voice/issues](https://github.com/CGo-Project/CGo-Voice/issues) 欢迎在此提交 Issue、Feature Request 或参与架构讨论。
 
 ---
 

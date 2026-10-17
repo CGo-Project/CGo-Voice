@@ -57,6 +57,6 @@
 
 若发现任何利用 CGo Voice 开源技术从事违法违规活动，或未经授权冒用他人声音公开发布侵权内容，欢迎向社区官方团队提供证据举报：
 
-- **官方 QQ 交流群**：**619357751**
 - **GitHub Issue 渠道**：[https://github.com/CGo-Project/CGo-Voice/issues](https://github.com/CGo-Project/CGo-Voice/issues)
+- **GitHub 官方仓库**：[https://github.com/CGo-Project/CGo-Voice](https://github.com/CGo-Project/CGo-Voice)
 - Central Go 核心团队将积极配合权利人进行技术分析与维权支持。

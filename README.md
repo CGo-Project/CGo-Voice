@@ -18,7 +18,7 @@
   <a href="https://fastapi.tiangolo.com/"><img src="https://img.shields.io/badge/FastAPI-0.115%2B-009688.svg" alt="FastAPI"></a>
   <a href="https://github.com/SWivid/F5-TTS"><img src="https://img.shields.io/badge/Model-F5--TTS-orange.svg" alt="F5-TTS"></a>
   <a href="https://github.com/alibaba-damo-academy/FunASR"><img src="https://img.shields.io/badge/ASR-FunASR-blueviolet.svg" alt="FunASR"></a>
-  <a href="https://qm.qq.com/q/nHfgBDS68o"><img src="https://img.shields.io/badge/QQ%E7%BE%A4-619357751-12b7f5.svg" alt="QQ Group"></a>
+  <a href="https://github.com/CGo-Project/CGo-Voice"><img src="https://img.shields.io/badge/GitHub-CGo--Voice-181717.svg?logo=github" alt="GitHub"></a>
   <img src="https://img.shields.io/badge/Platform-CUDA%20%7C%20MPS%20%7C%20CPU-success.svg" alt="Hardware Acceleration">
   <a href="./CONTRIBUTING.md"><img src="https://img.shields.io/badge/PRs-welcome-brightgreen.svg" alt="PRs Welcome"></a>
 </p>
@@ -247,19 +247,10 @@ CGo-Voice/
 
 ## 💬 社区与技术交流
 
-欢迎加入 **Central Go / CGo 播音工厂** 官方社群！无论是讨论声音克隆技巧、广播配音工程、硬件算力优化，还是反馈 Bug 与提交新功能建议，都热烈期待你的参与：
+欢迎参与 **Central Go / CGo 播音工厂** 官方开源项目！无论是讨论声音克隆技巧、广播配音工程、硬件算力优化，还是反馈 Bug 与提交新功能建议，都热烈期待你的参与：
 
-- **官方 QQ 交流群**：**619357751**
-- **一键直达加群**：[👉 点击一键加入 CGo 官方交流群](https://qm.qq.com/q/nHfgBDS68o)
-- **手机 QQ 扫码入群**：
-
-<p align="center">
-  <img src="https://raw.githubusercontent.com/CGo-Project/CGo-OpenMap/main/assets/images/qq.png" alt="CGo 官方 QQ 交流群二维码" width="200" style="border-radius: 12px; box-shadow: 0 4px 16px rgba(0,0,0,0.12);">
-  <br>
-  <em>扫一扫二维码，加入 CGo 官方交流群 (群号: 619357751)</em>
-</p>
-
-- **GitHub Issues & Discussions**：欢迎在仓库提交 Issue 与 Discussion 进行深度技术交流。
+- **GitHub 官方仓库**：[https://github.com/CGo-Project/CGo-Voice](https://github.com/CGo-Project/CGo-Voice)
+- **GitHub Issues & Discussions**：[https://github.com/CGo-Project/CGo-Voice/issues](https://github.com/CGo-Project/CGo-Voice/issues) 欢迎在此提交 Issue 与 Discussion 进行深度技术交流。
 
 ---
 
@@ -278,7 +269,7 @@ CGo-Voice/
 - **[FunASR](https://github.com/alibaba-damo-academy/FunASR)**：阿里巴巴达摩院开源的工业级语音识别与强制对齐组件。
 - **[FastAPI](https://fastapi.tiangolo.com/)**：Tiangolo 打造的高性能现代异步 Python Web 框架。
 - **[CGoUI](https://github.com/CGo-Project/CGo-OpenMap)**：Central Go 团队统一设计系统与原生 Web Components 组件生态。
-- **Central Go 核心社区**：所有在官方 QQ 群中参与体验测试、音色调优与反馈改进意见的贡献者与铁路交通播音爱好者们。
+- **Central Go 核心社区**：所有在 GitHub 开源社区中参与体验测试、音色调优与反馈改进意见的贡献者与铁路交通播音爱好者们。
 
 ---
 

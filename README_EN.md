@@ -18,7 +18,7 @@
   <a href="https://fastapi.tiangolo.com/"><img src="https://img.shields.io/badge/FastAPI-0.115%2B-009688.svg" alt="FastAPI"></a>
   <a href="https://github.com/SWivid/F5-TTS"><img src="https://img.shields.io/badge/Model-F5--TTS-orange.svg" alt="F5-TTS"></a>
   <a href="https://github.com/alibaba-damo-academy/FunASR"><img src="https://img.shields.io/badge/ASR-FunASR-blueviolet.svg" alt="FunASR"></a>
-  <a href="https://qm.qq.com/q/nHfgBDS68o"><img src="https://img.shields.io/badge/QQ%20Group-619357751-12b7f5.svg" alt="QQ Group"></a>
+  <a href="https://github.com/CGo-Project/CGo-Voice"><img src="https://img.shields.io/badge/GitHub-CGo--Voice-181717.svg?logo=github" alt="GitHub"></a>
   <img src="https://img.shields.io/badge/Platform-CUDA%20%7C%20MPS%20%7C%20CPU-success.svg" alt="Hardware Acceleration">
   <a href="./CONTRIBUTING.md"><img src="https://img.shields.io/badge/PRs-welcome-brightgreen.svg" alt="PRs Welcome"></a>
 </p>
@@ -237,9 +237,8 @@ CGo-Voice/
 
 ## 💬 Community & Technical Support
 
-- **Official QQ Group**: **619357751**
-- **Direct Link**: [👉 Join Central Go Official QQ Group](https://qm.qq.com/q/nHfgBDS68o)
-- **GitHub Issues & Discussions**: We welcome bug reports, feature suggestions, and PRs!
+- **GitHub Repository**: [https://github.com/CGo-Project/CGo-Voice](https://github.com/CGo-Project/CGo-Voice)
+- **GitHub Issues & Discussions**: [https://github.com/CGo-Project/CGo-Voice/issues](https://github.com/CGo-Project/CGo-Voice/issues) — We welcome bug reports, feature suggestions, and discussions!
 
 ---
 
@@ -256,7 +255,7 @@ We warmly welcome community contributions! Please review **[CONTRIBUTING.md](./C
 - **[FunASR](https://github.com/alibaba-damo-academy/FunASR)**: Alibaba DAMO Academy Speech Lab for industrial-grade speech transcription.
 - **[FastAPI](https://fastapi.tiangolo.com/)**: Tiangolo for the modern, high-performance async Python Web framework.
 - **[CGoUI](https://github.com/CGo-Project/CGo-OpenMap)**: The Central Go design system and native Web Component ecosystem.
-- **Central Go Community**: All contributors, testers, and transit broadcast enthusiasts in the official QQ group.
+- **Central Go Community**: All contributors, testers, and transit broadcast enthusiasts across the GitHub open source community.
 
 ---
 
