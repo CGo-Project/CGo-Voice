@@ -1988,12 +1988,155 @@ cgo-theme-toggle {
 .btn-mini-asr {
   background: transparent;
   border: none;
-  color: var(--office-primary);
+  color: var(--office-primary, #006098);
   cursor: pointer;
   font-size: var(--font-size-base-sub, 12px);
+  font-weight: 500;
   display: flex;
   align-items: center;
   gap: 4px;
+  padding: 3px 8px;
+  border-radius: 4px;
+  transition: all 0.2s ease;
+}
+
+.btn-mini-asr:hover {
+  color: #0078d4;
+  background: rgba(0, 120, 212, 0.08);
+}
+
+[data-theme="dark"] .btn-mini-asr {
+  color: #38bdf8;
+}
+
+[data-theme="dark"] .btn-mini-asr:hover {
+  background: rgba(56, 189, 248, 0.12);
+}
+
+/* ==========================================================================
+   克隆表单：参考音频来源分段切换器 (Segmented Pill Group)
+   ========================================================================== */
+.tab-pill-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  background: var(--office-hover, rgba(0, 38, 59, 0.05));
+  border: 1px solid var(--office-border, rgba(0, 0, 0, 0.08));
+  border-radius: 8px;
+  padding: 3px;
+  margin-top: 6px;
+  margin-bottom: 12px;
+  box-sizing: border-box;
+}
+
+[data-theme="dark"] .tab-pill-group {
+  background: rgba(255, 255, 255, 0.06);
+  border-color: rgba(255, 255, 255, 0.1);
+}
+
+.tab-pill-group .tab-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 6px 16px;
+  font-size: 12.5px;
+  font-weight: 500;
+  font-family: var(--font-sans);
+  color: var(--text-light, #64748b);
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+  user-select: none;
+  outline: none;
+  box-sizing: border-box;
+  line-height: 1.4;
+}
+
+.tab-pill-group .tab-btn:hover:not(.active) {
+  color: var(--text-main, #00263b);
+  background: rgba(0, 0, 0, 0.03);
+}
+
+[data-theme="dark"] .tab-pill-group .tab-btn:hover:not(.active) {
+  color: #e2e8f0;
+  background: rgba(255, 255, 255, 0.04);
+}
+
+/* 激活选中的分段标签项 */
+.tab-pill-group .tab-btn.active {
+  background: var(--card-bg, #ffffff);
+  color: var(--office-primary, #006098);
+  font-weight: 600;
+  border-color: rgba(0, 0, 0, 0.04);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08), 0 1px 2px rgba(0, 0, 0, 0.04);
+}
+
+.tab-pill-group .tab-btn.active cgo-icon {
+  color: var(--office-primary, #006098);
+}
+
+[data-theme="dark"] .tab-pill-group .tab-btn.active {
+  background: rgba(255, 255, 255, 0.14);
+  color: #38bdf8;
+  border-color: rgba(255, 255, 255, 0.15);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.3);
+}
+
+[data-theme="dark"] .tab-pill-group .tab-btn.active cgo-icon {
+  color: #38bdf8;
+}
+
+.tab-pill-group .tab-btn:active {
+  transform: scale(0.98);
+}
+
+/* 录音与上传区域美化 */
+.record-area {
+  background: rgba(0, 38, 59, 0.02);
+  border: 1px solid var(--office-border, rgba(0, 0, 0, 0.08));
+  border-radius: 8px;
+  padding: 12px;
+  box-sizing: border-box;
+  transition: all 0.2s ease;
+}
+
+[data-theme="dark"] .record-area {
+  background: rgba(255, 255, 255, 0.02);
+  border-color: rgba(255, 255, 255, 0.08);
+}
+
+.upload-area {
+  padding: 24px 16px;
+  border: 1.5px dashed var(--office-border, rgba(0, 0, 0, 0.15));
+  border-radius: 8px;
+  background: rgba(0, 38, 59, 0.02);
+  text-align: center;
+  transition: all 0.2s ease;
+  box-sizing: border-box;
+}
+
+.upload-area:hover {
+  border-color: var(--office-primary, #0078d4);
+  background: rgba(0, 120, 212, 0.03);
+}
+
+[data-theme="dark"] .upload-area {
+  background: rgba(255, 255, 255, 0.02);
+  border-color: rgba(255, 255, 255, 0.15);
+}
+
+[data-theme="dark"] .upload-area:hover {
+  border-color: #38bdf8;
+  background: rgba(56, 189, 248, 0.05);
+}
+
+.upload-area input[type="file"] {
+  font-size: 12px;
+  color: var(--text-main);
+  cursor: pointer;
 }
 
 /* ==========================================================================
