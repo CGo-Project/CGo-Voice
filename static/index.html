@@ -4,17 +4,53 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>CGo Voice 播音工厂</title>
+  <meta name="color-scheme" content="light dark">
+
+  <title>CGo Voice 播音工厂 - 广播级零样本声音克隆与现代化连线拓扑播音工作台</title>
+
+  <!-- SEO 基础元数据 -->
+  <meta name="description"
+    content="CGo Voice (CGo 播音工厂) 是一款基于 F5-TTS 连续流匹配扩散大模型与 FunASR 工业级台词转录组件的广播级零样本声音克隆与现代化连线拓扑播音工作台，支持全平台硬件加速、连线搭线网络、短语表格清单与长文本流式生成。">
+  <meta name="keywords"
+    content="CGo Voice, CGo 播音工厂, 声音克隆, 语音合成, TTS, F5-TTS, FunASR, 零样本声音克隆, 广播播音, 连线画布, 硬件加速, Central Go">
+  <meta name="author" content="Central Go">
+  <meta name="application-name" content="CGo Voice">
+
+  <!-- Open Graph 社交分享卡片 -->
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="CGo Voice 播音工厂 - 广播级零样本声音克隆工作台">
+  <meta property="og:description" content="基于 F5-TTS 连续流匹配大模型与 FunASR 工业级台词转录组件的广播级零样本声音克隆工作台，秒级提取声学特征，全平台硬件加速。">
+  <meta property="og:image" content="./cgovoice.png">
+  <meta property="og:site_name" content="CGo Voice">
+
+  <!-- Twitter 卡片 -->
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="CGo Voice 播音工厂">
+  <meta name="twitter:description" content="广播级零样本声音克隆 · 现代化连线拓扑播音工作台">
+  <meta name="twitter:image" content="./cgovoice.png">
+
+  <!-- 移动端与 PWA 体验优化 -->
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="CGo Voice">
+  <meta name="theme-color" content="#00263b" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#001824" media="(prefers-color-scheme: dark)">
+
+  <!-- 网站与移动端图标规范 -->
+  <link rel="icon" type="image/x-icon" href="./favicon.ico">
+  <link rel="shortcut icon" href="./favicon.ico">
+  <link rel="icon" type="image/png" sizes="300x300" href="./cgovoice.png">
+  <link rel="apple-touch-icon" sizes="384x384" href="./cgovoice2.png">
 
   <!-- CGoUI 官方标准样式表体系 -->
-  <link rel="stylesheet" href="/static/cgoui/cgo_clr.css">
-  <link rel="stylesheet" href="/static/cgoui/cgo_element.css">
-  <link rel="stylesheet" href="/static/cgoui/cgo_components.css">
-  <link rel="stylesheet" href="/static/cgoui/cgo_ui.css">
-  <link rel="stylesheet" href="/static/style.css?v=2">
+  <link rel="stylesheet" href="./cgoui/cgo_clr.css?v=261017.113000">
+  <link rel="stylesheet" href="./cgoui/cgo_element.css?v=261017.113000">
+  <link rel="stylesheet" href="./cgoui/cgo_components.css?v=261017.113000">
+  <link rel="stylesheet" href="./cgoui/cgo_ui.css?v=261017.113000">
+  <link rel="stylesheet" href="./style.css?v=261017.113000">
 
   <!-- CGoUI 标准 Web Components -->
-  <script type="module" src="/static/cgoui/cgo-ui.js?v=2"></script>
+  <script type="module" src="./cgoui/cgo-ui.js?v=261017.113000"></script>
 </head>
 
 <body class="office-app-shell">
@@ -25,11 +61,10 @@
   <header class="office-title-bar">
     <div class="title-bar-left">
       <div class="office-app-icon">
-        <cgo-icon name="speaker" size="20"></cgo-icon>
+        <img src="./cgovoice.png" alt="CGo Voice" class="office-app-logo" width="22" height="22">
       </div>
       <div class="office-doc-title">
         <span class="app-brand">CGo Voice</span>
-        <span class="doc-sep"> </span>
         <span class="doc-name">播音工厂</span>
       </div>
     </div>
@@ -47,8 +82,13 @@
       </div>
     </div>
 
-    <!-- 顶部右侧：主题切换与辅助功能 -->
+    <!-- 顶部右侧：帮助与关于、主题切换与辅助功能 -->
     <div class="title-bar-right">
+      <button class="title-bar-btn" id="openAboutHelpBtn" onclick="openAboutHelpModal()"
+        title="查看关于与帮助、快捷键、开源协议、官方QQ群与安全伦理声明">
+        <cgo-icon name="help" size="14"></cgo-icon>
+        <span class="btn-text">关于与帮助</span>
+      </button>
       <cgo-theme-toggle></cgo-theme-toggle>
     </div>
   </header>
@@ -412,11 +452,13 @@
         <!-- 分组 3: 底模与算力管理 -->
         <div class="ribbon-group">
           <div class="ribbon-group-controls">
-            <button class="ribbon-action-btn-lg highlight-action" onclick="openModelHubModal()" title="检查并管理 F5-TTS 与 FunASR 声学底模">
+            <button class="ribbon-action-btn-lg highlight-action" onclick="openModelHubModal()"
+              title="检查并管理 F5-TTS 与 FunASR 声学底模">
               <div class="ribbon-icon"><cgo-icon name="sparkle" size="20"></cgo-icon></div>
               <span class="btn-text">底模管理中心</span>
             </button>
-            <button class="ribbon-action-btn-lg" onclick="openHardwareModal()" title="查看当前系统的 GPU / MPS / CPU 硬件算力拓扑与推理模式">
+            <button class="ribbon-action-btn-lg" onclick="openHardwareModal()"
+              title="查看当前系统的 GPU / MPS / CPU 硬件算力拓扑与推理模式">
               <div class="ribbon-icon"><cgo-icon name="view-grid" size="20"></cgo-icon></div>
               <span class="btn-text">硬件算力拓扑</span>
             </button>
@@ -910,14 +952,22 @@
   <footer class="status-bar office-status-bar" id="appStatusBar">
     <!-- 左侧：CPU与Metal加速状态 + 各选项卡统计指标 -->
     <div class="status-left">
-      <div class="status-item status-device-item clickable-status-item" id="statusDeviceItem" title="点击查看硬件算力拓扑与推理配置" onclick="openHardwareModal()">
+      <div class="status-item status-device-item clickable-status-item" id="statusDeviceItem" title="点击查看硬件算力拓扑与推理配置"
+        onclick="openHardwareModal()">
         <cgo-icon name="view-grid" size="14"></cgo-icon>
         <span class="status-device-text" id="deviceStatusBadge">检测硬件算力中...</span>
       </div>
 
-      <div class="status-item status-model-item clickable-status-item" id="statusModelItem" title="点击打开声学底模与 ASR 模型管理器" onclick="openModelHubModal()">
+      <div class="status-item status-model-item clickable-status-item" id="statusModelItem" title="点击打开声学底模与 ASR 模型管理器"
+        onclick="openModelHubModal()">
         <cgo-icon name="sparkle" size="13"></cgo-icon>
         <span class="status-model-text" id="modelStatusBadge">底模检测中...</span>
+      </div>
+
+      <div class="status-item clickable-status-item" id="statusAboutItem" title="点击查看关于与帮助、开源协议与QQ交流群"
+        onclick="openAboutHelpModal()">
+        <cgo-icon name="help" size="13"></cgo-icon>
+        <span class="status-help-text">关于与帮助</span>
       </div>
 
       <span class="status-divider">｜</span>
@@ -993,7 +1043,8 @@
           <cgo-icon name="sparkle" size="24"></cgo-icon>
           <div>
             <h3 style="margin: 0; font-size: 16px; font-weight: 600;">CGo Voice 声学大模型与 ASR 管理中心</h3>
-            <p style="margin: 4px 0 0 0; font-size: 12px; color: var(--text-light);">管理 F5-TTS 连续流匹配扩散大模型与 FunASR 工业级台词转录组件</p>
+            <p style="margin: 4px 0 0 0; font-size: 12px; color: var(--text-light);">管理 F5-TTS 连续流匹配扩散大模型与 FunASR
+              工业级台词转录组件</p>
           </div>
         </div>
 
@@ -1028,11 +1079,13 @@
           </div>
 
           <div class="hub-btn-group">
-            <button class="hub-btn hub-btn-secondary" id="recheckStatusBtn" onclick="checkModelHubStatus(true)" title="重新检查并刷新各底模就绪状态">
+            <button class="hub-btn hub-btn-secondary" id="recheckStatusBtn" onclick="checkModelHubStatus(true)"
+              title="重新检查并刷新各底模就绪状态">
               <cgo-icon name="refresh" size="13" id="recheckStatusIcon"></cgo-icon>
               <span>重新检查状态</span>
             </button>
-            <button class="hub-btn hub-btn-primary" id="startDownloadBtn" onclick="triggerModelDownload()" title="从选中的高速镜像节点自动下载所需全部模型">
+            <button class="hub-btn hub-btn-primary" id="startDownloadBtn" onclick="triggerModelDownload()"
+              title="从选中的高速镜像节点自动下载所需全部模型">
               <cgo-icon name="download" size="14"></cgo-icon>
               <span>一键高速下载全部底模</span>
             </button>
@@ -1040,8 +1093,10 @@
         </div>
 
         <!-- 离线使用小提示 -->
-        <div style="margin-top: 14px; padding: 10px 14px; background: rgba(0, 120, 212, 0.05); border-left: 3px solid #0078d4; border-radius: 4px; font-size: 12px; color: var(--text-secondary); line-height: 1.5;">
-          <strong>💡 离线环境与内网服务器指引：</strong> 若服务器处于无公网内网环境，可直接将提前下载的权重拷贝至本机缓存目录 <code>~/.cache/huggingface/hub</code> 与 <code>~/.cache/modelscope</code>，即可离线零流量秒级启动！
+        <div
+          style="margin-top: 14px; padding: 10px 14px; background: rgba(0, 120, 212, 0.05); border-left: 3px solid #0078d4; border-radius: 4px; font-size: 12px; color: var(--text-secondary); line-height: 1.5;">
+          <strong>💡 离线环境与内网服务器指引：</strong> 若服务器处于无公网内网环境，可直接将提前下载的权重拷贝至本机缓存目录 <code>~/.cache/huggingface/hub</code> 与
+          <code>~/.cache/modelscope</code>，即可离线零流量秒级启动！
         </div>
       </div>
     </div>
@@ -1058,7 +1113,8 @@
           <cgo-icon name="view-grid" size="24"></cgo-icon>
           <div>
             <h3 style="margin: 0; font-size: 16px; font-weight: 600;">硬件算力拓扑与推理模式</h3>
-            <p style="margin: 4px 0 0 0; font-size: 12px; color: var(--text-light);">全平台跨平台硬件感知 (NVIDIA CUDA / Apple Silicon / CPU)</p>
+            <p style="margin: 4px 0 0 0; font-size: 12px; color: var(--text-light);">全平台跨平台硬件感知 (NVIDIA CUDA / Apple
+              Silicon / CPU)</p>
           </div>
         </div>
 
@@ -1066,14 +1122,110 @@
           <!-- 动态填充硬件信息 -->
         </div>
 
-        <div id="hardwareTipBox" style="margin-top: 16px; padding: 12px 14px; border-radius: 6px; font-size: 12px; line-height: 1.5;">
+        <div id="hardwareTipBox"
+          style="margin-top: 16px; padding: 12px 14px; border-radius: 6px; font-size: 12px; line-height: 1.5;">
           <!-- 动态填充硬件调优建议 -->
         </div>
       </div>
     </div>
   </div>
 
-  <script src="/static/app.js?v=4"></script>
+  <!-- =====================================================================
+       8. 关于与帮助弹窗 (About & Help Modal)
+       ===================================================================== -->
+  <div class="modal-overlay" id="aboutHelpOverlay" style="display: none;" onclick="closeAboutHelpModal(event)">
+    <div class="modal-dialog" id="aboutHelpModal" style="width: min(680px, 94vw); max-height: 88vh; display: flex; flex-direction: column;" onclick="event.stopPropagation()">
+      <button class="dialog-close-btn" onclick="closeAboutHelpModal()" title="关闭">×</button>
+      
+      <div class="help-header" style="flex-shrink: 0; padding: 20px 24px 14px 24px; border-bottom: 1px solid var(--border-color, rgba(0,0,0,0.08));">
+        <img src="./cgovoice.png" alt="CGo Voice" width="32" height="32" style="object-fit: contain;">
+        <div>
+          <h3 style="margin: 0; font-size: 16px; font-weight: 700; color: var(--text-main);">CGo Voice 播音工厂 · 关于与帮助</h3>
+          <p style="margin: 3px 0 0 0; font-size: 12px; color: var(--text-light);">广播级零样本声音克隆 · 现代化连线拓扑播音工作台 (v1.0.0)</p>
+        </div>
+      </div>
+
+      <div class="help-body" style="overflow-y: auto; padding: 18px 24px; font-size: 13px; line-height: 1.6; color: var(--text-secondary);">
+        <!-- 核心特性卡片 -->
+        <div style="background: var(--card-bg, #fff); border: 1px solid var(--border-color, rgba(0,0,0,0.08)); border-radius: 8px; padding: 14px 16px; margin-bottom: 14px;">
+          <div style="font-weight: 600; font-size: 13px; color: var(--primary-color, #0078d4); margin-bottom: 6px; display: flex; align-items: center; gap: 6px;">
+            <cgo-icon name="sparkle" size="15"></cgo-icon>
+            <span>系统技术架构与核心特性</span>
+          </div>
+          <div style="font-size: 12px; color: var(--text-secondary); line-height: 1.6;">
+            • <strong>广播级零样本声音克隆</strong>：搭载 F5-TTS 连续流匹配扩散大模型与 Vocos 声码器，消除自回归吞字与杂音。<br>
+            • <strong>全平台硬件感知加速</strong>：原生支持 NVIDIA CUDA (FP16)、Apple Silicon (Metal MPS) 及多核 CPU 模式。<br>
+            • <strong>无边界连线搭线网络</strong>：有向无环图 (DAG) 拓扑自动求解，一键批量推导并生成整套地铁线路广播母带。<br>
+            • <strong>短语表格与母带打包</strong>：支持表格与画布双向实时联动、行内快速试听与母带 ZIP 导出。
+          </div>
+        </div>
+
+        <!-- 官方社区交流 -->
+        <div style="background: rgba(0, 120, 212, 0.05); border: 1px solid rgba(0, 120, 212, 0.2); border-radius: 8px; padding: 14px 16px; margin-bottom: 14px;">
+          <div style="font-weight: 600; font-size: 13px; color: var(--primary-color, #0078d4); margin-bottom: 6px; display: flex; align-items: center; gap: 6px;">
+            <cgo-icon name="notification" size="15"></cgo-icon>
+            <span>官方社区交流群 (Central Go Voice)</span>
+          </div>
+          <div style="font-size: 12px; color: var(--text-secondary); line-height: 1.6;">
+            欢迎加入 CGo Voice 官方开源交流群，与核心团队及广大播音、轨道交通开发者交流技术、获取音色调优支持与反馈建议：<br>
+            • <strong>官方 QQ 交流群号</strong>：<strong style="color: var(--primary-color, #0078d4); font-size: 14px;">619357751</strong><br>
+            • <strong>一键直达加群</strong>：<a href="https://qm.qq.com/q/nHfgBDS68o" target="_blank" style="color: var(--primary-color, #0078d4); font-weight: 600; text-decoration: underline;">👉 点击一键加入官方 QQ 群</a>
+          </div>
+        </div>
+
+        <!-- 开源协议与上游致谢 -->
+        <div style="background: var(--card-bg, #fff); border: 1px solid var(--border-color, rgba(0,0,0,0.08)); border-radius: 8px; padding: 14px 16px; margin-bottom: 14px;">
+          <div style="font-weight: 600; font-size: 13px; color: var(--text-main); margin-bottom: 6px; display: flex; align-items: center; gap: 6px;">
+            <cgo-icon name="file" size="15"></cgo-icon>
+            <span>开源许可协议与上游致谢 (License & Credits)</span>
+          </div>
+          <div style="font-size: 12px; color: var(--text-secondary); line-height: 1.6;">
+            • <strong>CGo Voice 核心软件与 Web 引擎</strong>：采用 <strong>MIT License</strong> 开源授权。<br>
+            • <strong>F5-TTS 连续流匹配扩散大模型</strong>：遵循 MIT License (由 SWivid 等开发开源)。<br>
+            • <strong>Vocos 神经 Mel 声码器</strong>：遵循 Apache 2.0 / MIT License (由 Charactr Inc. 开源)。<br>
+            • <strong>FunASR 工业级语音转录组件</strong>：遵循 Apache 2.0 License (由阿里巴巴达摩院开源)。<br>
+            • <strong>CGoUI 标准设计系统</strong>：Central Go 团队统一原生 Web Components 组件生态。
+          </div>
+        </div>
+
+        <!-- AI 声音安全伦理声明 -->
+        <div style="background: rgba(216, 59, 1, 0.06); border: 1px solid rgba(216, 59, 1, 0.2); border-radius: 8px; padding: 14px 16px;">
+          <div style="font-weight: 600; font-size: 13px; color: #d83b01; margin-bottom: 6px; display: flex; align-items: center; gap: 6px;">
+            <cgo-icon name="warning" size="15"></cgo-icon>
+            <span>AI 声音克隆安全伦理与本地隐私红线</span>
+          </div>
+          <div style="font-size: 12px; color: var(--text-secondary); line-height: 1.6;">
+            1. <strong>严禁未经授权克隆他人声音</strong>：克隆真实自然人声音前必须取得原说话人明确知情同意；<br>
+            2. <strong>防范电信欺诈与零容忍</strong>：绝对禁止用于任何电信网络诈骗、虚假身份冒充、非法造谣传谣；<br>
+            3. <strong>本地优先隐私承诺</strong>：所有声学推理在用户本地闭环执行，绝不向云端回传任何声音生物数据。
+          </div>
+        </div>
+      </div>
+
+      <!-- 底部快捷外链栏 -->
+      <div style="flex-shrink: 0; padding: 12px 24px 18px 24px; border-top: 1px solid var(--border-color, rgba(0,0,0,0.08)); display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;">
+        <div style="font-size: 11px; color: var(--text-light);">
+          © 2026 Central Go Team · CGo Voice Contributors
+        </div>
+        <div style="display: flex; align-items: center; gap: 8px;">
+          <a href="./readme.html" target="_blank" class="nav-btn" style="text-decoration: none; font-size: 12px;">
+            <cgo-icon name="file" size="13"></cgo-icon>
+            <span>功能说明文档</span>
+          </a>
+          <a href="./privacy.html" target="_blank" class="nav-btn" style="text-decoration: none; font-size: 12px;">
+            <cgo-icon name="lock" size="13"></cgo-icon>
+            <span>隐私政策</span>
+          </a>
+          <a href="https://github.com/CGo-Project/CGo-Voice" target="_blank" class="nav-btn" style="text-decoration: none; font-size: 12px; border-color: var(--primary-color, #0078d4); color: var(--primary-color, #0078d4);">
+            <cgo-icon name="external" size="13"></cgo-icon>
+            <span>GitHub</span>
+          </a>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="./app.js?v=261017.113000"></script>
 </body>
 
 </html>

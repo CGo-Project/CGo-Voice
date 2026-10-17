@@ -1,59 +1,103 @@
-# CGo Voice · CGo 播音工厂
+<p align="center">
+  <img src="./static/cgovoice.png" alt="CGo Voice Logo" width="96" height="96">
+</p>
 
-<div align="center">
+<h1 align="center">CGo Voice · CGo 播音工厂</h1>
 
-**广播级零样本声音克隆 · 现代化连线拓扑播音工作台**
+<p align="center">
+  <strong>广播级零样本声音克隆 · 现代化连线拓扑播音工作台</strong>
+</p>
 
-[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
-[![Python 3.10+](https://img.shields.io/badge/Python-3.10%2B-brightgreen.svg)](https://www.python.org/)
-[![FastAPI](https://img.shields.io/badge/FastAPI-0.115%2B-009688.svg)](https://fastapi.tiangolo.com/)
-[![F5-TTS](https://img.shields.io/badge/Model-F5--TTS-orange.svg)](https://github.com/SWivid/F5-TTS)
-[![FunASR](https://img.shields.io/badge/ASR-FunASR-blueviolet.svg)](https://github.com/alibaba-damo-academy/FunASR)
+<p align="center">
+  <strong>简体中文</strong> • <a href="./README_EN.md">English</a>
+</p>
 
-[功能特性](#-功能特性) • [全平台硬件加速](#-全平台硬件加速拓扑) • [快速开始](#-快速开始) • [底模管理](#-模型获取与离线部署) • [声音克隆技巧](#-声音克隆最佳实践)
+<p align="center">
+  <a href="./LICENSE"><img src="https://img.shields.io/badge/License-MIT-blue.svg" alt="License"></a>
+  <a href="https://www.python.org/"><img src="https://img.shields.io/badge/Python-3.10%2B-brightgreen.svg" alt="Python 3.10+"></a>
+  <a href="https://fastapi.tiangolo.com/"><img src="https://img.shields.io/badge/FastAPI-0.115%2B-009688.svg" alt="FastAPI"></a>
+  <a href="https://github.com/SWivid/F5-TTS"><img src="https://img.shields.io/badge/Model-F5--TTS-orange.svg" alt="F5-TTS"></a>
+  <a href="https://github.com/alibaba-damo-academy/FunASR"><img src="https://img.shields.io/badge/ASR-FunASR-blueviolet.svg" alt="FunASR"></a>
+  <a href="https://qm.qq.com/q/nHfgBDS68o"><img src="https://img.shields.io/badge/QQ%E7%BE%A4-619357751-12b7f5.svg" alt="QQ Group"></a>
+  <img src="https://img.shields.io/badge/Platform-CUDA%20%7C%20MPS%20%7C%20CPU-success.svg" alt="Hardware Acceleration">
+  <a href="./CONTRIBUTING.md"><img src="https://img.shields.io/badge/PRs-welcome-brightgreen.svg" alt="PRs Welcome"></a>
+</p>
 
-</div>
+<p align="center">
+  <a href="#项目简介">项目简介</a> •
+  <a href="#核心特性">核心特性</a> •
+  <a href="#全平台硬件加速拓扑">硬件加速</a> •
+  <a href="#快速开始">快速开始</a> •
+  <a href="#新手入门与实操手册">新手手册</a> •
+  <a href="#声音克隆最佳实践">克隆技巧</a> •
+  <a href="#连线搭线网络与批量拓扑播音">连线网络</a> •
+  <a href="#模型获取与离线部署">模型管理</a> •
+  <a href="#项目架构">项目架构</a> •
+  <a href="#restful-api-接口">API 接口</a> •
+  <a href="#社区与技术交流">社区交流</a> •
+  <a href="#开源许可协议与安全伦理声明">开源与伦理</a>
+</p>
 
 ---
 
-## 🌟 功能特性
+## 项目简介
 
-1. **广播级零样本声音克隆 (Zero-Shot Voice Cloning)**：
-   - 核心搭载 **F5-TTS (Flow Matching 连续流匹配扩散大模型)**，彻底消除传统自回归模型的吞字、早退、破音、机械电音或生硬叹气现象。
-   - 仅需提供 **3~10 秒参考音频**及对应台词，即可秒级提取说话人声学特征并复刻高保真音色。
-2. **全平台跨平台硬件加速 (Cross-Platform AI Acceleration)**：
-   - **NVIDIA GPU (CUDA)**：原生支持半精度 (FP16)，短语生成实测 **RTF < 0.05**（数十毫秒级吞吐响应）。
-   - **Apple Silicon (Metal MPS)**：原生支持 M1 / M2 / M3 / M4 芯片统一内存与 Metal 硬件加速。
-   - **多核 CPU 模式**：内置算力感知，纯 CPU 模式自适应切换至 16 步高速求解，低配普通 PC 亦可顺畅运行。
-3. **Office Ribbon 现代化播音工坊界面**：
-   - **连线搭线网络 (Wiring Canvas)**：无限边界自由画布，支持多车站、多支路并联连线并批量生成播音音频。
-   - **短语表格清单 (Phrases Table)**：工程化清单视图，支持行内快速试听、分段管理与母带合并。
-   - **声音克隆中心 (Voice Studio)**：支持麦克风 5 秒实时录音（带动态频谱波形）或本地音频上传，集成 FunASR 工业级离线台词自动对齐。
-   - **经典长文本朗读 (Text Reader)**：支持长篇文本智能标点切句与流式生成流水线。
-4. **一键式声学底模管理中心 (Model Hub)**：
-   - 内置模型健康探测器，提供 **ModelScope (国内极速镜像)** 与 HuggingFace 官方源切换，支持一键带进度条下载与离线手动导入。
+**CGo Voice (CGo 播音工厂)** 是一款面向广播级播音、轨道交通智能语音导向、多角色配音以及工业级语音合成场景的现代化声音克隆与播音工作台。
+
+系统底层核心搭载 **F5-TTS 连续流匹配 (Flow Matching) 扩散大模型**，彻底告别传统自回归 TTS 模型频发的“吞字、漏字、早退、破音、机械电音或生硬叹气”痛点。仅需提供 **3~10 秒参考音频**，即可秒级提取说话人的高保真声学特征并复刻其独特音色与语气。
+
+工作台创新性地将**微软 Office Ribbon 现代化功能区**与**无边界连线搭线网络 (Wiring Canvas)** 相结合：用户可像搭积木一样自由创建短语节点、连接多条支路逻辑，一键批量推导并生成整条地铁线路或车站全套广播母带，大幅降低工程化播音部署与音频剪辑成本。
+
+> [!IMPORTANT]
+> **🛡️ AI 声音克隆安全伦理与本地隐私承诺**：  
+> 声音属于受法律严格保护的自然人人格权。**本项目严禁用于任何电信诈骗、虚假身份冒充、非法造谣或未经原声说话人明确许可的声音克隆行为！**  
+> CGo Voice 秉持**本地优先 (Local-First)** 隐私原则，所有声学推理与音频生成均在用户本地算力设备中闭环运行，绝不向任何云端服务器回传或存储用户的声音样本数据。
+
+---
+
+## 核心特性
+
+- **广播级零样本声音克隆 (Zero-Shot Voice Cloning)**：
+  - 基于 F5-TTS 连续流匹配扩散大模型与 Vocos 神经声码器，仅需 3~10 秒极短参考样本即可高精度克隆说话人音色，音质达到 48kHz PCM 广播级保真度。
+- **全平台跨平台硬件感知加速 (Cross-Platform Acceleration)**：
+  - 动态硬件探针感知：自动识别并启用 **NVIDIA GPU (CUDA FP16)**、**Apple Silicon (Metal MPS 统一内存)** 或 **多核 CPU (AVX/OpenMP 16 步加速求解)**，在各操作系统均能实现开箱即用。
+- **无边界连线搭线网络 (Wiring Canvas)**：
+  - 无限视口自由画布，支持短语节点拖拽排布、电线端口自由吸附搭接、支路自动拓扑求解与批量并发合成，特别契合城市轨道交通“前导句 ➔ 站名分支 ➔ 换乘提示 ➔ 后缀提示”的复杂播音链路。
+- **短语表格清单与母带管理 (Phrases Table & Master Studio)**：
+  - 工程化清单视图，支持短语卡片与表格双向实时联动，支持行内一键快速试听、分段管理，以及一键自动缝合母带并导出标准 WAV 与完整 ZIP 压缩包。
+- **声音克隆录音棚 (Voice Studio)**：
+  - 支持浏览器端麦克风 5 秒实时录音（配备动态频谱波形指示器）或本地音频文件上传，无缝集成 **FunASR 工业级离线转录组件**，实现参考台词的一键精准文字对齐。
+- **经典长文本朗读 (Text Reader)**：
+  - 面向小说讲座、文稿与长篇通报的智能分句器，提供标点符号自适应切分与流式生成流水线，大段文字轻松朗读。
+- **一键式声学底模管理中心 (Model Hub)**：
+  - 内置模型健康探测器，提供 **ModelScope (国内极速镜像)** 与 HuggingFace 官方源实时切换，支持可视化带进度条下载与离线内网手动导入。
+- **微软 Office Ribbon 现代化视觉交互**：
+  - 深度融合 **CGoUI** 标准设计系统与 `/all-emil` 物理弹性微交互，完美适配深浅色模式（Dark/Light）与防闪烁策略，提供高阶沉浸式桌面生产力体验。
 
 ---
 
 ## 💻 全平台硬件加速拓扑
 
-| 硬件平台 | 加速驱动 | 计算精度 | 推理延迟 (RTF) | 显存/内存推荐 | 状态 |
+系统内置智能硬件探针 (`_detect_hardware_cached`)，启动后全自动分析算力环境并自适应配置最优精度与求解步数：
+
+| 硬件平台 | 适用驱动 / 架构 | 计算精度 | 推理延迟 (RTF) | 内存 / 显存建议 | 状态 |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| **NVIDIA 显卡 (x86 Linux / Windows)** | CUDA 11.8 / 12.x | FP16 半精度 | **< 0.05** (极速) | 4GB+ VRAM (RTX 30/40系等) | 🟢 官方推荐 |
-| **Apple Silicon (Mac M系列)** | Metal MPS | FP32 / Fallback | **0.2 ~ 0.4** (秒级) | 8GB+ 统一内存 (M1~M4) | 🟢 原生支持 |
-| **通用 CPU (Intel / AMD / 老款)** | 多核 OpenMP / AVX | FP32 (16 步降级) | **1.2 ~ 2.0** (平稳) | 8GB+ 系统内存 | 🟡 自适应兼容 |
+| **NVIDIA 独立显卡 (x86 Linux / Windows)** | CUDA 11.8 / 12.x 原生加速 | FP16 半精度 | **< 0.05** (极速实时) | 4GB+ 独立显存 (RTX 30/40系等) | 🟢 官方推荐 |
+| **Apple Silicon (Mac M1 ~ M4 系列)** | Metal MPS + 统一内存 | FP32 / Fallback | **0.2 ~ 0.4** (秒级吞吐) | 8GB+ 统一系统内存 | 🟢 原生支持 |
+| **通用 CPU (Intel / AMD / 老旧服务器)** | 多核 OpenMP / AVX 指令集 | FP32 (16 步高效求解) | **1.2 ~ 2.0** (平稳可用) | 8GB+ 系统内存 | 🟡 自适应降级 |
 
 ---
 
 ## 🚀 快速开始
 
 ### 1. 环境准备
-推荐使用 Python 3.10 或更高版本，建议安装轻量极速包管理工具 [uv](https://github.com/astral-sh/uv)（可选但强烈推荐）：
+推荐使用 **Python 3.10 或更高版本**。强烈建议安装轻量极速包管理工具 [uv](https://github.com/astral-sh/uv)（安装依赖提速 10~50 倍）：
+
 ```bash
-# macOS / Linux 安装 uv (可选)
+# macOS / Linux 安装 uv (推荐)
 curl -LsSf https://astral.sh/uv/install.sh | sh
 
-# Windows PowerShell 安装 uv (可选)
+# Windows PowerShell 安装 uv (推荐)
 powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"
 ```
 
@@ -61,22 +105,64 @@ powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | ie
 
 #### 🍎 macOS / 🐧 Linux 用户：
 ```bash
-git clone https://github.com/<your-username>/CGo-Voice.git
+# 1. 克隆代码仓库
+git clone https://github.com/CGo-Project/CGo-Voice.git
 cd CGo-Voice
+
+# 2. 赋予脚本执行权限并启动
 chmod +x start.sh
 ./start.sh
 ```
 
 #### 🪟 Windows 用户：
-直接双击运行根目录下的 `start.bat`，或者在终端执行：
+直接双击运行根目录下的 `start.bat`，或者在终端中执行：
 ```bat
-git clone https://github.com/<your-username>/CGo-Voice.git
+git clone https://github.com/CGo-Project/CGo-Voice.git
 cd CGo-Voice
 start.bat
 ```
 
-启动完成后，用浏览器访问播音工作台：
+启动成功后，脚本会自动在浏览器中打开 CGo Voice 播音工作台：  
 👉 **http://127.0.0.1:7860**
+
+---
+
+## 📖 新手入门与实操手册
+
+如果你是第一次使用声音克隆技术或连线搭线网络，请直接查阅我们为你准备的手把手教程：
+
+- **[🚀 新手小白实战手册 (QUICKSTART.md)](./QUICKSTART.md)**：包含工具安装、零代码启动、麦克风 5 秒克隆声音、地铁报站搭线实战与常见避坑指南 (FAQ)。
+- **[🎙️ 声音克隆与声学调优实战指南 (docs/VOICE_CLONING_GUIDE.md)](./docs/VOICE_CLONING_GUIDE.md)**：详述录音时长把控、环境底噪消除、台词文字对齐与情绪韵律迁移的专业秘诀。
+- **[⚡ 全平台硬件算力部署与推理调优手册 (docs/HARDWARE_DEPLOYMENT.md)](./docs/HARDWARE_DEPLOYMENT.md)**：涵盖 NVIDIA CUDA FP16、Apple Silicon Metal、Docker 容器化与无网机房部署规范。
+- **[🛡️ AI 声音克隆安全伦理、人格权与合规守则 (docs/AI_SAFETY_AND_ETHICS.md)](./docs/AI_SAFETY_AND_ETHICS.md)**：法律红线、知情同意协议与电信欺诈防范说明。
+
+---
+
+## 💡 声音克隆最佳实践
+
+为确保流匹配大模型完美复刻你的目标音色，请牢记以下关键要点：
+
+1. **录音黄金时长**：参考音频时长建议控制在 **3 秒 ~ 10 秒** 之间（太短声学特征提取不全，过长容易混入杂音和呼吸破音）。
+2. **底噪与回音控制**：请在相对静音的房间中录制，避免空调风噪、机械键盘敲击声、嘈杂人声或空旷房间的空灵混响。
+3. **参考台词 100% 精准对齐**：参考音频中说了什么字，参考台词文本框中就必须一字不差地输入进去（可使用内置的 **“自动识别台词”** 功能由 FunASR 自动转录校对）。
+4. **语速与情绪表现力**：参考音频中的咬字语速、停顿节奏与情感语气会被大模型完整继承。制作列车播音建议使用字正腔圆的广播腔，日常朗读建议使用平和自然的交流语气。
+
+---
+
+## 🔌 连线搭线网络与批量拓扑播音
+
+在传统的播音制作中，成百上千条报站短语需要人工逐条录音与拼接剪辑。CGo Voice 将工业级有向图 (DAG) 引入播音流水线：
+
+```text
+[ 前导广播语 (A) ] ──┬──> [ 车站 1: 天安门东 (C1) ] ──┬──> [ 尾缀换乘提示 (B) ]  ==> 支路 1
+                    ├──> [ 车站 2: 王府井 (C2) ]   ──┤                          ==> 支路 2
+                    └──> [ 车站 3: 东单 (C3) ]     ──┘                          ==> 支路 3
+```
+
+- **可视化拉线搭接**：拖动端口引出高弹性贝塞尔曲线，自动吸附目标短语端口。
+- **一键载入标准模板**：在 Ribbon 栏中点击 **“载入地铁链路”**，即可秒级生成 `A -> C1..C4 -> B` 标准拓扑。
+- **批量拓扑求解合成**：点击 **“批量合成支路”**，系统全自动进行深度优先路径推导，将公共前缀、车站变化段与尾部提示拼接并由声学大模型流水线高速生成完整音频文件。
+- **母带一键打包**：直接导出全线音频母带包 (`.zip`)，包含各支路独立音频及完整拼接母带。
 
 ---
 
@@ -86,56 +172,124 @@ start.bat
 1. **F5-TTS 连续流匹配主模型** (`SWivid/F5-TTS`，约 1.2GB) 及 Vocos 声码器 (`charactr/vocos-mel-24khz`，约 50MB)
 2. **FunASR 工业级台词转录模型** (`paraformer-zh`，约 800MB)
 
-### 获取方式 A：Web 工作台一键下载（推荐）
+### 方式 1：Web 工作台一键极速下载（强烈推荐）
 打开浏览器进入工作台，点击底部状态栏 **【底模管理中心】**，选择国内镜像源，点击 **“一键高速下载全部底模”**，即可在界面中直观查看下载进度条。
 
-### 获取方式 B：命令行预检与预载
-在启动服务前，亦可通过脚本预先下载模型：
+### 方式 2：命令行预检与预载
+在启动服务前，亦可通过命令行直接预先拉取模型权重：
 ```bash
 # 检查本地模型是否存在
 python download_models.py --check-only
 
-# 一键高速下载（默认使用国内镜像节点）
+# 一键高速下载（默认使用国内 ModelScope 极速镜像节点）
 python download_models.py
 ```
 
-### 获取方式 C：离线机房 / 内网环境手动部署
-若目标服务器处于无法连通公网的环境，可提前在联网机器下载权重，直接将缓存文件夹拷贝至对应目录：
+### 方式 3：离线机房 / 内网无网环境手动部署
+若目标生产服务器处于无法连通外网的机房环境，可提前在联网电脑下载权重，直接将缓存文件夹拷贝至目标机器对应用户主目录：
 - F5-TTS / Vocos：存放在 `~/.cache/huggingface/hub/`
 - FunASR：存放在 `~/.cache/modelscope/`
 
 ---
 
-## 💡 声音克隆最佳实践
-
-为获得最佳音质复刻效果，请注意以下关键细节：
-1. **录音时长**：建议在 **3 秒 ~ 10 秒** 之间（太短声学特征不足，太长容易引入背景杂音）。
-2. **环境静音**：尽量在安静环境下录制，避免回音、风噪和环境人声。
-3. **参考台词精准对齐**：参考音频里说了什么字，参考文本就要一字不差地输入进去（可使用系统内置的 **“自动识别台词”** 功能快速转录）。
-4. **语速与情感**：参考音频中的语调、情绪与断句节奏会被大模型学习迁移，建议录制与目标应用场景相符的自然语气。
-
----
-
-## 🛠️ 项目结构
+## 🛠️ 项目架构
 
 ```text
 CGo-Voice/
-├── server.py              # FastAPI 主后端 (全平台硬件探针、流匹配调度、音色管理 API)
-├── download_models.py     # 声学大模型探测器与镜像下载引擎
-├── voices_manager.py      # 音色库元数据与持久化管理
+├── server.py              # FastAPI 核心主后端 (硬件探针、流匹配调度、音色 API、连线拓扑图引擎)
+├── download_models.py     # 声学大模型探测器与多源镜像下载引擎 (ModelScope / HuggingFace)
+├── voices_manager.py      # 音色库元数据与持久化管理 (元数据 JSON、参考音频校验)
 ├── requirements.txt       # 统一跨平台 Python 运行依赖清单
-├── start.sh               # macOS / Linux 一键自适应启动脚本
-├── start.bat              # Windows 一键自适应启动批处理脚本
-├── static/                # 现代化 Web 前端工作台
-│   ├── index.html         # Ribbon 功能区、画布连线网络与底模管理弹窗
-│   ├── app.js             # 拓扑连线状态机、硬件探针与音频渲染逻辑
-│   ├── style.css          # 暗黑玻璃拟态与微软 Office 标准主题样式
-│   └── cgoui/             # CGoUI 标准组件库
-└── voices/                # 用户音色与参考音频存储目录
+├── start.sh               # macOS / Linux 一键环境自检与自适应启动脚本
+├── start.bat              # Windows 一键环境自检与启动批处理脚本
+├── LICENSE                # 多轨开源许可协议与 AI 声学伦理声明 (MIT)
+├── CONTRIBUTING.md        # 社区贡献指南与开发者规范
+├── QUICKSTART.md          # 新手小白零基础实战手册
+├── AGENTS.md              # 面向 AI Coding Agent 的开发与维护指南
+├── docs/                  # 深度实战与技术专题文档
+│   ├── VOICE_CLONING_GUIDE.md      # 声音克隆与声学调优实战指南
+│   ├── HARDWARE_DEPLOYMENT.md      # 全平台硬件算力部署与推理手册
+│   ├── AI_SAFETY_AND_ETHICS.md     # AI 声音安全伦理与人格权守则
+│   └── API_DOCUMENTATION.md        # RESTful API 与拓扑协议技术规范
+├── static/                # 现代化 Web 前端生产力工作台 (纯原生 Web 标准构建)
+│   ├── index.html         # Ribbon 功能区、连线画布网络、短语表格与弹窗
+│   ├── app.js             # 拓扑连线状态机、硬件探针、Web Audio 播放与录音
+│   ├── style.css          # 暗黑玻璃拟态、微软 Office 标准主题与排版系统
+│   ├── readme.html        # 界面内置功能与开源技术说明独立主页
+│   ├── privacy.html       # 本地隐私保护与人声数据安全说明
+│   ├── cgovoice.png       # 项目官方标志 (单色/透明背景)
+│   ├── favicon.ico        # 网页标志图标
+│   └── cgoui/             # CGoUI 标准原生 Web Components 组件库体系
+├── voices/                # 用户创建的音色库与参考音频存储目录
+└── outputs/               # 生成的支路音频、切片及导出母带存储目录
 ```
 
 ---
 
-## 📄 开源许可证
+## 📡 RESTful API 接口
 
-本项目基于 [MIT 许可证](LICENSE) 开源发布。所依赖的核心声学模型及组件遵循各自的开源协议（F5-TTS / FunASR）。
+系统后端提供完整标准化 RESTful API，方便第三方系统或调度脚本集成：
+
+| 接口路由 | 方法 | 功能描述 | 核心参数 / 返回值 |
+| :--- | :---: | :--- | :--- |
+| `/api/status` | `GET` | 查询服务器运行状态与硬件探针概况 | 返回 device, device_name, engine, acceleration 等 |
+| `/api/models/status` | `GET` | 检查 F5-TTS 与 FunASR 底模本地就绪状态 | 返回 models 对象及各权重就绪布尔值 |
+| `/api/models/download`| `POST`| 触发后台模型镜像下载任务 | 接受 `source` ("modelscope" 或 "huggingface") |
+| `/api/voices` | `GET` | 获取当前本地音色库清单 | 返回各音色 ID、名称、参考音频与文本 |
+| `/api/voices` | `POST`| 创建并保存新的克隆音色 | `multipart/form-data`: voice_id, voice_name, ref_text, ref_audio |
+| `/api/asr/transcribe` | `POST`| 上传音频并自动提取台词文本 (FunASR) | 接受音频切片，返回 `text` 转录结果 |
+| `/api/tts/synthesize` | `POST`| 单句快速声音克隆合成 | 接受 target_text, voice_id 或参考音频，返回音频数据 |
+| `/api/tasks/{task_id}`| `GET` | 查询异步长文本或图合成任务进度 | 返回 progress, status, output_url 等 |
+| `/api/graph/synthesize`| `POST`| 提交搭线拓扑图并批量生成各支路音频 | 接受 nodes 与 wires 数组，启动异步图计算引擎 |
+| `/api/graph/export-zip/{task_id}`| `GET` | 打包下载整组支路生成音频母带 ZIP | 返回可下载的母带压缩包 |
+
+---
+
+## 💬 社区与技术交流
+
+欢迎加入 **Central Go / CGo 播音工厂** 官方社群！无论是讨论声音克隆技巧、广播配音工程、硬件算力优化，还是反馈 Bug 与提交新功能建议，都热烈期待你的参与：
+
+- **官方 QQ 交流群**：**619357751**
+- **一键直达加群**：[👉 点击一键加入 CGo 官方交流群](https://qm.qq.com/q/nHfgBDS68o)
+- **手机 QQ 扫码入群**：
+
+<p align="center">
+  <img src="https://raw.githubusercontent.com/CGo-Project/CGo-OpenMap/main/assets/images/qq.png" alt="CGo 官方 QQ 交流群二维码" width="200" style="border-radius: 12px; box-shadow: 0 4px 16px rgba(0,0,0,0.12);">
+  <br>
+  <em>扫一扫二维码，加入 CGo 官方交流群 (群号: 619357751)</em>
+</p>
+
+- **GitHub Issues & Discussions**：欢迎在仓库提交 Issue 与 Discussion 进行深度技术交流。
+
+---
+
+## 🤝 贡献指南
+
+我们极其欢迎广大开源开发者参与 CGo Voice 的功能演进与性能优化！详细的贡献流程、代码规范与 PR 自查清单请参阅 **[社区贡献指南 (CONTRIBUTING.md)](./CONTRIBUTING.md)**。
+
+---
+
+## 鸣谢与致谢名录
+
+本项目基于并深受以下杰出开源项目的启发与驱动，特此向相关团队与社区致以最诚挚的敬意：
+
+- **[F5-TTS](https://github.com/SWivid/F5-TTS)**：Yushen Chen 等研发团队提出的非自回归连续流匹配扩散大模型架构。
+- **[Vocos](https://github.com/charactr-platform/vocos)**：Charactr 团队开发的高保真超高速神经网络 Mel 声码器。
+- **[FunASR](https://github.com/alibaba-damo-academy/FunASR)**：阿里巴巴达摩院开源的工业级语音识别与强制对齐组件。
+- **[FastAPI](https://fastapi.tiangolo.com/)**：Tiangolo 打造的高性能现代异步 Python Web 框架。
+- **[CGoUI](https://github.com/CGo-Project/CGo-OpenMap)**：Central Go 团队统一设计系统与原生 Web Components 组件生态。
+- **Central Go 核心社区**：所有在官方 QQ 群中参与体验测试、音色调优与反馈改进意见的贡献者与铁路交通播音爱好者们。
+
+---
+
+## 📄 开源许可协议与安全伦理声明
+
+本项目采用核心软件引擎、声学深度学习模型与声音资产分离的授权架构（详见 [LICENSE](./LICENSE)）：
+
+1. **核心引擎与界面代码**：在 **[MIT 许可证](./LICENSE)** 下开源发布。
+2. **依赖算法大模型**：F5-TTS (MIT)、Vocos (Apache 2.0)、FunASR (Apache 2.0) 遵循各自独立的开源协议。
+3. **AI 声音克隆安全伦理准则**：
+   - 严禁未经授权克隆他人声音；
+   - 严禁用于电信欺诈、深度伪造 (Deepfake) 冒名诈骗等违法违规用途；
+   - 坚持本地优先隐私策略，保护自然人人格权与声纹安全。
+4. **品牌与视觉资产**：CGo Voice 与 Central Go 之商标与视觉标志归属 Central Go 团队所有。

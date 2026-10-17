@@ -1,0 +1,227 @@
+<!DOCTYPE html>
+<html lang="zh-CN" glass-mode="liquid" header-mode="floating">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="color-scheme" content="light dark">
+  <title>隐私政策与人声生物数据保护说明 - CGo Voice 播音工厂</title>
+
+  <link rel="icon" type="image/x-icon" href="./favicon.ico">
+  <link rel="shortcut icon" href="./favicon.ico">
+  <link rel="apple-touch-icon" href="./cgovoice2.png">
+
+  <!-- Anti-Flicker 防闪烁主题脚本 -->
+  <script>
+    (function () {
+      var t = localStorage.getItem('app-theme');
+      if (t) document.documentElement.setAttribute('data-theme', t);
+      var hm = localStorage.getItem('root_cgo_header_mode') || localStorage.getItem('cgo_header_mode');
+      if (hm) document.documentElement.setAttribute('header-mode', hm);
+      var gm = localStorage.getItem('cgo_glass_mode');
+      if (gm) document.documentElement.setAttribute('glass-mode', gm);
+    })();
+  </script>
+
+  <!-- CGoUI 官方标准样式表体系 -->
+  <link rel="stylesheet" href="./cgoui/cgo_clr.css?v=261017.113000">
+  <link rel="stylesheet" href="./cgoui/cgo_element.css?v=261017.113000">
+  <link rel="stylesheet" href="./cgoui/cgo_ui.css?v=261017.113000">
+  <link rel="stylesheet" href="./cgoui/cgo_components.css?v=261017.113000">
+  <script type="module" src="./cgoui/cgo-ui.js?v=261017.113000"></script>
+
+  <style>
+    body {
+      min-height: 100dvh;
+      display: flex;
+      flex-direction: column;
+      overflow-y: auto;
+      background-color: var(--bg-color, #f4f6f9);
+      color: var(--text-main, #1c1c1e);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      margin: 0;
+      padding: 0;
+    }
+
+    .policy-navbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      height: 52px;
+      padding: 0 24px;
+      background: var(--nav-bg, rgba(255, 255, 255, 0.85));
+      backdrop-filter: blur(20px);
+      -webkit-backdrop-filter: blur(20px);
+      border-bottom: 1px solid var(--border-color, rgba(0, 0, 0, 0.1));
+      position: sticky;
+      top: 0;
+      z-index: 100;
+    }
+
+    .policy-brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 700;
+      font-size: 15px;
+      color: var(--text-main, #1c1c1e);
+      text-decoration: none;
+    }
+
+    .policy-container {
+      max-width: 820px;
+      margin: 32px auto 60px auto;
+      padding: 0 20px;
+      width: 100%;
+      box-sizing: border-box;
+    }
+
+    .article-card {
+      background: var(--card-bg, #ffffff);
+      border: 1px solid var(--border-color, rgba(0, 0, 0, 0.08));
+      border-radius: 12px;
+      padding: 36px 40px;
+      box-shadow: 0 4px 20px rgba(0, 0, 0, 0.04);
+    }
+
+    h1 {
+      font-size: 26px;
+      font-weight: 700;
+      margin-top: 0;
+      margin-bottom: 16px;
+      color: var(--text-main, #1c1c1e);
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .meta-line {
+      font-size: 13px;
+      color: var(--text-light, #8e8e93);
+      padding-bottom: 18px;
+      border-bottom: 1px solid var(--border-color, rgba(0, 0, 0, 0.08));
+      margin-bottom: 24px;
+    }
+
+    h2 {
+      font-size: 18px;
+      font-weight: 600;
+      margin-top: 28px;
+      margin-bottom: 12px;
+      color: var(--primary-color, #0078d4);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    p, li {
+      font-size: 14px;
+      line-height: 1.8;
+      color: var(--text-secondary, #3a3a3c);
+      margin-bottom: 12px;
+    }
+
+    ul {
+      padding-left: 20px;
+    }
+
+    .highlight-banner {
+      background: rgba(16, 124, 65, 0.08);
+      border: 1px solid rgba(16, 124, 65, 0.25);
+      border-radius: 8px;
+      padding: 16px 20px;
+      margin: 20px 0;
+      font-size: 13px;
+      line-height: 1.7;
+    }
+
+    .back-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 14px;
+      font-size: 13px;
+      border-radius: 6px;
+      border: 1px solid var(--border-color, rgba(0, 0, 0, 0.15));
+      background: var(--btn-bg, #ffffff);
+      color: var(--text-main, #1c1c1e);
+      text-decoration: none;
+      transition: all 0.2s ease;
+      cursor: pointer;
+    }
+
+    .back-btn:hover {
+      background: var(--btn-hover-bg, rgba(0, 0, 0, 0.05));
+    }
+  </style>
+</head>
+
+<body>
+  <nav class="policy-navbar">
+    <a href="./index.html" class="policy-brand" title="返回播音工厂主页">
+      <img src="./cgovoice.png" alt="CGo Voice" width="22" height="22">
+      <span>CGo Voice 播音工厂</span>
+    </a>
+    <div style="display: flex; align-items: center; gap: 12px;">
+      <a href="./readme.html" class="back-btn" title="查看完整功能说明">
+        <cgo-icon name="file" size="14"></cgo-icon>
+        <span>功能说明</span>
+      </a>
+      <a href="./index.html" class="back-btn" title="返回播音工作台" onclick="if(window.history.length > 1) { history.back(); return false; }">
+        <cgo-icon name="arrow-left" size="14"></cgo-icon>
+        <span>返回播音工作台</span>
+      </a>
+      <cgo-theme-toggle></cgo-theme-toggle>
+    </div>
+  </nav>
+
+  <main class="policy-container">
+    <article class="article-card">
+      <h1>
+        <cgo-icon name="lock" size="26"></cgo-icon>
+        <span>隐私政策与人声生物数据保护说明</span>
+      </h1>
+      <div class="meta-line">
+        最后修订版本：2026 年 10 月 17 日 · 适用范围：CGo Voice 全平台客户端与 Web 播音工作台
+      </div>
+
+      <div class="highlight-banner">
+        <strong>🔒 核心隐私承诺（本地优先 Local-First）：</strong><br>
+        CGo Voice 是一款完全在您本地硬件设备运行的开源系统。<strong>您的所有麦克风录音、参考音频样本、克隆生成的声学模型以及导出的母带，均 100% 仅保存在您本地硬盘上，绝不向任何云端服务器或第三方接口回传任何声音生物数据！</strong>
+      </div>
+
+      <h2>1. 我们如何处理您的声音数据</h2>
+      <p>在声音克隆技术中，说话人的音色、基频与音质细节属于敏感生物识别特征。CGo Voice 恪守以下数据处理准则：</p>
+      <ul>
+        <li><strong>本地处理</strong>：麦克风录音直接保存在用户本地 <code>voices/</code> 目录下，声学流匹配推理（F5-TTS）与语音识别对齐（FunASR）均完全在用户本机的 GPU / MPS / CPU 进程内完成；</li>
+        <li><strong>零云端上传</strong>：除初次下载开源模型权重（来自官方开源镜像站）需要网络连接外，系统在离线断网状态下亦可 100% 完整运行；系统源码中不存在任何用户声学数据遥测上报逻辑；</li>
+        <li><strong>完全受控</strong>：您可随时在“声音克隆中心”或直接进入本地文件夹删除任何不需要的参考音频与音色文件，删除后物理擦除，无任何备份残留。</li>
+      </ul>
+
+      <h2>2. 浏览器本地存储 (Local Storage) 说明</h2>
+      <p>为保障良好的使用体验，本平台仅在您的浏览器 <code>localStorage</code> 中存储必要的轻量偏好设置：</p>
+      <ul>
+        <li><code>app-theme</code>：记录您偏好的界面主题（深色 Dark / 浅色 Light / 跟随系统）；</li>
+        <li><code>active-ribbon-tab</code>：记录您上次使用的 Ribbon 功能区选项卡；</li>
+        <li>上述存储纯属无害的界面状态偏好，不包含任何个人身份信息 (PII)。</li>
+      </ul>
+
+      <h2>3. 使用者合规责任与知情同意要求</h2>
+      <p>使用者在使用 CGo Voice 录音或上传外部音频进行音色克隆时，必须恪守法律与道德底线：</p>
+      <ul>
+        <li><strong>知情同意原则</strong>：严禁在未获原始说话人明确许可的前提下，擅自克隆他人声音；</li>
+        <li><strong>禁止电信诈骗与违法用途</strong>：严禁将合成音频用于冒名诈骗、伪造证据、谣言传播或侵害他人声誉；</li>
+        <li>使用者对其在本地生成的一切音频内容承担完全且排他的法律责任。</li>
+      </ul>
+
+      <h2>4. 政策更新与联系方式</h2>
+      <p>随着开源社区法规演进，本说明可能会不定期进行微调。如有任何关于数据安全与开源合规的疑问，欢迎通过以下官方渠道交流：</p>
+      <ul>
+        <li><strong>官方 QQ 交流群</strong>：619357751</li>
+        <li><strong>GitHub 仓库</strong>：<a href="https://github.com/CGo-Project/CGo-Voice" target="_blank" style="color: var(--primary-color);">CGo-Project/CGo-Voice</a></li>
+      </ul>
+    </article>
+  </main>
+</body>
+
+</html>

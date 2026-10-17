@@ -164,11 +164,19 @@ async def get_style():
 
 @app.get("/favicon.ico")
 async def get_favicon():
-    return FileResponse(STATIC_DIR / "cgoui" / "cgo_ui.css", media_type="image/x-icon")
+    return FileResponse(STATIC_DIR / "favicon.ico", media_type="image/x-icon")
 
 @app.get("/app.js")
 async def get_app_js():
     return FileResponse(STATIC_DIR / "app.js", media_type="application/javascript")
+
+@app.get("/readme.html")
+async def get_readme():
+    return FileResponse(STATIC_DIR / "readme.html")
+
+@app.get("/privacy.html")
+async def get_privacy():
+    return FileResponse(STATIC_DIR / "privacy.html")
 
 @app.get("/api/status")
 async def get_status():

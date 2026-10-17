@@ -211,11 +211,14 @@ function initRibbonInteractions() {
     });
   });
 
-  // 键盘快捷键 Ctrl+F1 / Cmd+F1 快速折叠/展开 Ribbon
+  // 键盘快捷键 F1 打开关于与帮助；Ctrl+F1 / Cmd+F1 快速折叠/展开 Ribbon
   window.addEventListener('keydown', (e) => {
     if ((e.ctrlKey || e.metaKey) && (e.key === 'F1' || e.keyCode === 112)) {
       e.preventDefault();
       toggleRibbonCollapse();
+    } else if (e.key === 'F1' || e.keyCode === 112) {
+      e.preventDefault();
+      openAboutHelpModal();
     }
   });
 }
@@ -527,6 +530,24 @@ function closeHardwareModal(e) {
   const overlay = document.getElementById('hardwareOverlay');
   if (overlay) overlay.style.display = 'none';
 }
+
+// 打开关于与帮助详情弹窗
+function openAboutHelpModal() {
+  const overlay = document.getElementById('aboutHelpOverlay');
+  if (overlay) overlay.style.display = 'block';
+}
+
+// 关闭关于与帮助详情弹窗
+function closeAboutHelpModal(e) {
+  if (e && e.target && e.target !== document.getElementById('aboutHelpOverlay') && !e.target.classList.contains('dialog-close-btn')) {
+    return;
+  }
+  const overlay = document.getElementById('aboutHelpOverlay');
+  if (overlay) overlay.style.display = 'none';
+}
+
+window.openAboutHelpModal = openAboutHelpModal;
+window.closeAboutHelpModal = closeAboutHelpModal;
 
 // 加载音色列表
 async function loadVoices() {

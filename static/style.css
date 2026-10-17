@@ -98,6 +98,15 @@ body.office-app-shell {
   display: flex;
   align-items: center;
   justify-content: center;
+  flex-shrink: 0;
+}
+
+.office-app-icon img,
+.office-app-logo {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
 }
 
 .office-doc-title {
@@ -171,7 +180,30 @@ body.office-app-shell {
 .title-bar-right {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 10px;
+}
+
+.title-bar-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 26px;
+  padding: 0 10px;
+  border-radius: 4px;
+  border: 1px solid var(--office-border, rgba(0, 0, 0, 0.15));
+  background: var(--card-bg, #ffffff);
+  color: var(--text-main);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  user-select: none;
+}
+
+.title-bar-btn:hover {
+  background: var(--office-ribbon-hover, rgba(0, 0, 0, 0.06));
+  border-color: var(--primary-color, #0078d4);
+  color: var(--primary-color, #0078d4);
 }
 
 .title-bar-right cgo-theme-toggle,

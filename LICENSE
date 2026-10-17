@@ -1,6 +1,54 @@
-MIT License
+CGo Voice Multi-Tier Open Source License & Ethical AI Declaration (多轨开源许可协议与 AI 声学伦理声明)
+================================================================================
 
-Copyright (c) 2026 CGo Voice Contributors
+本项目 (CGo Voice / CGo 播音工厂) 采用核心软件引擎、声学深度学习模型与人声生物特征分离的多轨开源授权与安全合规体系：
+
+1. 核心软件引擎与代码 (Software Engine & Source Code):
+   本项目根目录下的所有代码及核心引擎组件（包括但不限于 server.py、download_models.py、
+   voices_manager.py、static/index.html、static/app.js、static/style.css 及相关工具脚本）
+   均在 MIT 许可证 (MIT License) 下获得许可。
+   
+   任何个人或组织可自由使用、复制、修改、合并、出版发行、散布、再许可及贩售本软件及其副本，
+   并受本文档末尾 MIT 许可证标准条款约束。
+
+2. 上游 AI 大模型与核心算法组件遵循协议说明 (Upstream AI Models & Components):
+   本项目整合并调度了业界顶尖的开源声学与语音识别大模型，各组件遵循其各自独立的开源协议：
+   - F5-TTS (Flow Matching 连续流匹配扩散大模型): 遵循 MIT License (由 SWivid 等开发团队开源).
+   - Vocos (高性能 Mel 声码器): 遵循 Apache License 2.0 / MIT License (由 Charactr Inc. 开源).
+   - FunASR / Paraformer (工业级离线台词转录与强制对齐组件): 遵循 Apache License 2.0 (由阿里巴巴达摩院语音实验室开源).
+   - PyTorch (深度学习张量加速底座): 遵循 Modified BSD License.
+   - FastAPI & Uvicorn (高性能异步 Web 服务底座): 遵循 MIT License.
+   - Pydub & FFmpeg (多媒体与音频切分工程): 遵循 MIT License / LGPLv2.1+ / GPL.
+
+3. AI 声音克隆安全伦理、人格权与合规守则 (Ethical AI Voice Cloning & Compliance Code):
+   声音属于受法律严格保护的自然人人格权与生物识别特征。使用本项目克隆或合成声音时，
+   所有用户必须严格遵循以下伦理红线：
+   
+   - 知情同意权与声音人格权保障: 
+     严禁在未经原始说话人书面或口头明确授权同意的情况下，录制、上传、克隆或合成任何真实自然人
+     （包括在世或已故公众人物、亲友或陌生人）的声音模型。
+   
+   - 防范电信诈骗与深度伪造 (Zero Tolerance for Deepfake & Fraud):
+     绝对禁止将本项目用于任何形式的电信网络诈骗、AI 变声冒充亲友借贷、金融欺诈、非法伪造证据、
+     造谣传谣、敲诈勒索、恶意诋毁他人名誉或干扰司法与公共秩序。
+   
+   - 本地优先隐私原则 (Local-First Biometric Privacy):
+     本项目默认设计为完全本地运行，所有声音提取、台词识别与扩散求解均在用户本地算力设备中执行，
+     未经用户授权绝不向任何云端服务上传用户的声音切片或参考音色。用户需对本地存储的声音资产承担保管责任。
+   
+   - 商业使用与衍生音频免责声明:
+     CGo Voice 项目官方作者与所有贡献者对任何第三方使用本项目所生成的音频、衍生作品及其引发的
+     任何民事、刑事或行政法律纠纷概不承担任何连带责任。使用者须对自身一切生成行为承担 100% 完全法律责任。
+
+4. 品牌与视觉资产说明 (Brand & Visual Identity):
+   Central Go、CGo、CGo Voice、CGo 播音工厂、CGoUI 之品牌名称、矢量标志与官方主题样式，
+   其相关知识产权归属于 Central Go 核心团队所有。
+
+================================================================================
+MIT LICENSE
+================================================================================
+
+Copyright (c) 2026 Central Go Team & CGo Voice Contributors
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal

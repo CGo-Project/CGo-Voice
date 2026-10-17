@@ -1,0 +1,383 @@
+<!DOCTYPE html>
+<html lang="zh-CN" glass-mode="liquid" header-mode="floating">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="color-scheme" content="light dark">
+  <meta name="description" content="CGo Voice 播音工厂 - 广播级零样本声音克隆、连线搭线网络、全平台硬件加速与开源协议说明。">
+  <title>功能与开源说明 - CGo Voice 播音工厂</title>
+
+  <link rel="icon" type="image/x-icon" href="./favicon.ico">
+  <link rel="shortcut icon" href="./favicon.ico">
+  <link rel="apple-touch-icon" href="./cgovoice2.png">
+
+  <!-- Anti-Flicker 防闪烁主题脚本 -->
+  <script>
+    (function () {
+      var t = localStorage.getItem('app-theme');
+      if (t) document.documentElement.setAttribute('data-theme', t);
+      var hm = localStorage.getItem('root_cgo_header_mode') || localStorage.getItem('cgo_header_mode');
+      if (hm) document.documentElement.setAttribute('header-mode', hm);
+      var gm = localStorage.getItem('cgo_glass_mode');
+      if (gm) document.documentElement.setAttribute('glass-mode', gm);
+    })();
+  </script>
+
+  <!-- CGoUI 官方标准样式表体系 -->
+  <link rel="stylesheet" href="./cgoui/cgo_clr.css?v=261017.113000">
+  <link rel="stylesheet" href="./cgoui/cgo_element.css?v=261017.113000">
+  <link rel="stylesheet" href="./cgoui/cgo_ui.css?v=261017.113000">
+  <link rel="stylesheet" href="./cgoui/cgo_components.css?v=261017.113000">
+  <script type="module" src="./cgoui/cgo-ui.js?v=261017.113000"></script>
+
+  <style>
+    body {
+      min-height: 100dvh;
+      display: flex;
+      flex-direction: column;
+      overflow-y: auto;
+      background-color: var(--bg-color, #f4f6f9);
+      color: var(--text-main, #1c1c1e);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      margin: 0;
+      padding: 0;
+    }
+
+    .doc-navbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      height: 52px;
+      padding: 0 24px;
+      background: var(--nav-bg, rgba(255, 255, 255, 0.85));
+      backdrop-filter: blur(20px);
+      -webkit-backdrop-filter: blur(20px);
+      border-bottom: 1px solid var(--border-color, rgba(0, 0, 0, 0.1));
+      position: sticky;
+      top: 0;
+      z-index: 100;
+    }
+
+    .doc-brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 700;
+      font-size: 15px;
+      color: var(--text-main, #1c1c1e);
+      text-decoration: none;
+    }
+
+    .doc-layout {
+      max-width: 960px;
+      margin: 28px auto 60px auto;
+      padding: 0 20px;
+      width: 100%;
+      box-sizing: border-box;
+    }
+
+    .doc-card {
+      background: var(--card-bg, #ffffff);
+      border: 1px solid var(--border-color, rgba(0, 0, 0, 0.08));
+      border-radius: 12px;
+      padding: 36px 44px;
+      box-shadow: 0 4px 20px rgba(0, 0, 0, 0.04);
+    }
+
+    .hero-banner {
+      display: flex;
+      align-items: center;
+      gap: 20px;
+      padding-bottom: 24px;
+      border-bottom: 1px solid var(--border-color, rgba(0, 0, 0, 0.08));
+      margin-bottom: 28px;
+    }
+
+    .hero-title h1 {
+      margin: 0 0 6px 0;
+      font-size: 26px;
+      font-weight: 700;
+      color: var(--text-main, #1c1c1e);
+    }
+
+    .hero-title p {
+      margin: 0;
+      font-size: 14px;
+      color: var(--text-light, #8e8e93);
+    }
+
+    h2 {
+      font-size: 18px;
+      font-weight: 600;
+      margin-top: 32px;
+      margin-bottom: 14px;
+      color: var(--primary-color, #0078d4);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      border-left: 4px solid var(--primary-color, #0078d4);
+      padding-left: 10px;
+    }
+
+    h3 {
+      font-size: 15px;
+      font-weight: 600;
+      margin-top: 20px;
+      margin-bottom: 8px;
+      color: var(--text-main, #1c1c1e);
+    }
+
+    p, li {
+      font-size: 14px;
+      line-height: 1.8;
+      color: var(--text-secondary, #3a3a3c);
+      margin-bottom: 10px;
+    }
+
+    ul, ol {
+      padding-left: 20px;
+      margin-top: 4px;
+      margin-bottom: 14px;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 16px 0 24px 0;
+      font-size: 13px;
+    }
+
+    th, td {
+      border: 1px solid var(--border-color, rgba(0, 0, 0, 0.1));
+      padding: 10px 14px;
+      text-align: left;
+    }
+
+    th {
+      background: var(--table-header-bg, rgba(0, 0, 0, 0.03));
+      font-weight: 600;
+    }
+
+    .code-box {
+      background: var(--code-bg, rgba(0, 0, 0, 0.04));
+      border: 1px solid var(--border-color, rgba(0, 0, 0, 0.08));
+      border-radius: 6px;
+      padding: 12px 16px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 13px;
+      overflow-x: auto;
+      margin: 12px 0 16px 0;
+      line-height: 1.5;
+    }
+
+    .feature-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+      gap: 16px;
+      margin: 16px 0 24px 0;
+    }
+
+    .feature-item {
+      padding: 16px;
+      background: var(--feature-card-bg, rgba(0, 0, 0, 0.02));
+      border: 1px solid var(--border-color, rgba(0, 0, 0, 0.06));
+      border-radius: 8px;
+    }
+
+    .feature-item h4 {
+      margin: 0 0 6px 0;
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--text-main, #1c1c1e);
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .feature-item p {
+      margin: 0;
+      font-size: 12px;
+      color: var(--text-secondary, #3a3a3c);
+      line-height: 1.6;
+    }
+
+    .nav-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 14px;
+      font-size: 13px;
+      border-radius: 6px;
+      border: 1px solid var(--border-color, rgba(0, 0, 0, 0.15));
+      background: var(--btn-bg, #ffffff);
+      color: var(--text-main, #1c1c1e);
+      text-decoration: none;
+      transition: all 0.2s ease;
+      cursor: pointer;
+    }
+
+    .nav-btn:hover {
+      background: var(--btn-hover-bg, rgba(0, 0, 0, 0.05));
+    }
+
+    .alert-box {
+      padding: 14px 18px;
+      border-radius: 8px;
+      margin: 18px 0;
+      font-size: 13px;
+      line-height: 1.7;
+    }
+
+    .alert-warning {
+      background: rgba(216, 59, 1, 0.08);
+      border: 1px solid rgba(216, 59, 1, 0.25);
+    }
+
+    .alert-success {
+      background: rgba(16, 124, 65, 0.08);
+      border: 1px solid rgba(16, 124, 65, 0.25);
+    }
+  </style>
+</head>
+
+<body>
+  <nav class="doc-navbar">
+    <a href="./index.html" class="doc-brand" title="返回播音工厂主页">
+      <img src="./cgovoice.png" alt="CGo Voice" width="22" height="22">
+      <span>CGo Voice 播音工厂</span>
+    </a>
+    <div style="display: flex; align-items: center; gap: 12px;">
+      <a href="./privacy.html" class="nav-btn" title="查看隐私政策与生物数据保护说明">
+        <cgo-icon name="lock" size="14"></cgo-icon>
+        <span>隐私政策</span>
+      </a>
+      <a href="./index.html" class="nav-btn" title="返回播音工作台" onclick="if(window.history.length > 1) { history.back(); return false; }">
+        <cgo-icon name="arrow-left" size="14"></cgo-icon>
+        <span>返回工作台</span>
+      </a>
+      <cgo-theme-toggle></cgo-theme-toggle>
+    </div>
+  </nav>
+
+  <main class="doc-layout">
+    <article class="doc-card">
+      <div class="hero-banner">
+        <img src="./cgovoice.png" alt="CGo Voice Logo" width="64" height="64">
+        <div class="hero-title">
+          <h1>CGo Voice 功能架构与开源说明</h1>
+          <p>广播级零样本声音克隆 · 现代化连线拓扑播音工作台 · 全平台硬件加速</p>
+        </div>
+      </div>
+
+      <h2>1. 平台简介与核心定位</h2>
+      <p><strong>CGo Voice (CGo 播音工厂)</strong> 是一款专注于轨道交通广播报站、交通枢纽导向播报、多角色有声配音及高保真语音合成的现代化开源生产力工具。底层搭载 <strong>F5-TTS 连续流匹配 (Flow Matching) 扩散大模型</strong>，消除了传统自回归语音合成存在的吞字、叹气、杂音与断句失真，仅需 3~10 秒参考音频即可高保真复刻说话人的声学特征。</p>
+
+      <div class="feature-grid">
+        <div class="feature-item">
+          <h4><cgo-icon name="copy" size="16"></cgo-icon> 零样本声音克隆</h4>
+          <p>仅需 3~10 秒录音样本秒级提取说话人音色，达到 48kHz PCM 广播级保真度，支持中英文双语混合合成。</p>
+        </div>
+        <div class="feature-item">
+          <h4><cgo-icon name="view-grid" size="16"></cgo-icon> 全平台算力感知</h4>
+          <p>动态探测 NVIDIA GPU (CUDA FP16)、Apple Silicon (Metal MPS) 及多核 CPU，开箱即用自适应调优。</p>
+        </div>
+        <div class="feature-item">
+          <h4><cgo-icon name="train" size="16"></cgo-icon> 连线搭线网络</h4>
+          <p>无边界自由画布，可视化拖拽端口连线，自动计算有向无环图 (DAG) 支路并批量生成整套广播音频。</p>
+        </div>
+        <div class="feature-item">
+          <h4><cgo-icon name="view-list" size="16"></cgo-icon> 短语清单与母带</h4>
+          <p>支持行内快速试听、分段管理、多支路自动串联缝合，一键导出完整 WAV 与 ZIP 母带压缩包。</p>
+        </div>
+      </div>
+
+      <h2>2. 全平台硬件算力拓扑矩阵</h2>
+      <table>
+        <thead>
+          <tr>
+            <th>硬件平台</th>
+            <th>加速驱动</th>
+            <th>计算精度</th>
+            <th>实时比 (RTF)</th>
+            <th>内存 / 显存建议</th>
+            <th>支持状态</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><strong>NVIDIA 独立显卡</strong></td>
+            <td>CUDA 11.8 / 12.x</td>
+            <td>FP16 半精度</td>
+            <td><strong>&lt; 0.05</strong> (极速实时)</td>
+            <td>4GB+ VRAM (RTX 30/40系等)</td>
+            <td>🟢 官方推荐</td>
+          </tr>
+          <tr>
+            <td><strong>Apple Silicon (Mac)</strong></td>
+            <td>Metal MPS</td>
+            <td>FP32 / Fallback</td>
+            <td><strong>0.2 ~ 0.4</strong> (秒级吞吐)</td>
+            <td>8GB+ 统一系统内存</td>
+            <td>🟢 原生支持</td>
+          </tr>
+          <tr>
+            <td><strong>通用 x86/ARM CPU</strong></td>
+            <td>多核 OpenMP / AVX</td>
+            <td>FP32 (16 步加速)</td>
+            <td><strong>1.2 ~ 2.0</strong> (平稳可用)</td>
+            <td>8GB+ 系统内存</td>
+            <td>🟡 自适应兼容</td>
+          </tr>
+        </tbody>
+      </table>
+
+      <h2>3. 连线搭线网络 (Wiring Canvas) 拓扑逻辑</h2>
+      <p>在交通播音中，典型的报站由固定句式与可变站点拼接而成：</p>
+      <div class="code-box">
+[ 前导广播语 (A) ] ──┬──> [ 车站 1: 天安门东 (C1) ] ──┬──> [ 尾缀换乘提示 (B) ]  ==> 支路 1
+                    ├──> [ 车站 2: 王府井 (C2) ]   ──┤                          ==> 支路 2
+                    └──> [ 车站 3: 东单 (C3) ]     ──┘                          ==> 支路 3
+      </div>
+      <p>在搭线网络中：</p>
+      <ol>
+        <li>从前导语节点右侧拉出电线分别连至各车站节点；</li>
+        <li>从各车站节点右侧连至最终的尾缀提示节点；</li>
+        <li>点击 <strong>【批量合成支路】</strong>，系统会自动去重生成短语切片并无缝拼接为各车站完整音频；</li>
+        <li>在 <strong>短语表格清单</strong> 中点击 <strong>【导出母带 ZIP】</strong> 即可直接下载整条线网的音频资产包。</li>
+      </ol>
+
+      <h2>4. AI 声音克隆安全伦理与本地隐私承诺</h2>
+      <div class="alert-box alert-success">
+        <strong>🔒 本地优先隐私策略 (Local-First)：</strong><br>
+        CGo Voice 核心声学模型完全在您本地硬件设备上闭环运行。未经您的允许，系统绝不向任何第三方或云端服务器上传、存储或分析您的声音生物数据。
+      </div>
+
+      <div class="alert-box alert-warning">
+        <strong>⚠️ 法律红线与严正禁止项：</strong><br>
+        1. 严禁在未经原始说话人书面或口头明确授权的情况下擅自克隆他人声音；<br>
+        2. 严禁将本项目用于任何电信网络诈骗、虚假身份冒充、非法造谣传播或侵犯他人名誉权；<br>
+        3. 使用者须对其在本地生成的一切音频内容承担 100% 完全法律责任。
+      </div>
+
+      <h2>5. 开源许可协议与上游致谢</h2>
+      <p>本项目采用核心引擎、声学深度学习模型与声音资产分离的授权架构：</p>
+      <ul>
+        <li><strong>核心软件引擎与 Web 代码</strong>：遵循 <strong>MIT License</strong> 开源发布；</li>
+        <li><strong>F5-TTS 声学模型</strong>：遵循 MIT License (由 SWivid 等研发开源)；</li>
+        <li><strong>Vocos 声码器</strong>：遵循 Apache 2.0 License (由 Charactr Inc. 开源)；</li>
+        <li><strong>FunASR 转录组件</strong>：遵循 Apache 2.0 License (由阿里巴巴达摩院开源)；</li>
+        <li><strong>CGoUI 设计系统</strong>：Central Go 团队统一原生 Web Components 生态。</li>
+      </ul>
+
+      <h2>6. 官方社区与技术交流</h2>
+      <p>欢迎加入官方社区与广大开发者及播音爱好者深入交流：</p>
+      <ul>
+        <li><strong>官方 QQ 交流群</strong>：<strong>619357751</strong>（<a href="https://qm.qq.com/q/nHfgBDS68o" target="_blank" style="color: var(--primary-color);">点击一键加入</a>）</li>
+        <li><strong>GitHub 仓库</strong>：<a href="https://github.com/CGo-Project/CGo-Voice" target="_blank" style="color: var(--primary-color);">https://github.com/CGo-Project/CGo-Voice</a></li>
+      </ul>
+    </article>
+  </main>
+</body>
+
+</html>
