@@ -293,6 +293,13 @@ function closeModelHubModal(e) {
 
 // 检查模型状态
 async function checkModelHubStatus(isManual = false) {
+  const recheckBtn = document.getElementById('recheckStatusBtn');
+  const recheckIcon = document.getElementById('recheckStatusIcon');
+  if (isManual && recheckBtn && recheckIcon) {
+    recheckBtn.disabled = true;
+    recheckIcon.classList.add('cgo-spin');
+  }
+
   try {
     const res = await fetch('/api/models/status');
     const data = await res.json();
@@ -318,7 +325,26 @@ async function checkModelHubStatus(isManual = false) {
     }
   } catch (err) {
     console.error('Failed to check model status:', err);
+    if (isManual) showToast('模型状态探测失败: ' + err.message, 'danger');
+  } finally {
+    if (isManual && recheckBtn && recheckIcon) {
+      setTimeout(() => {
+        recheckBtn.disabled = false;
+        recheckIcon.classList.remove('cgo-spin');
+      }, 400);
+    }
   }
+}
+
+// 辅助函数：友好缩短并美化模型缓存路径
+function formatModelPath(path) {
+  if (!path) return '未就绪';
+  if (path === 'ModelScope Cache') return 'ModelScope 官方缓存 (自动就绪)';
+  // 将常见的 macOS / Linux 用户目录路径前缀缩短为 ~
+  let p = path.replace(/^\/(?:Users|home)\/[^\/]+/, '~');
+  // 提取长哈希快照路径中的关键信息，消除几十位十六进制的视觉噪音
+  p = p.replace(/\/snapshots\/[a-f0-9]{20,}\//, '/.../');
+  return p;
 }
 
 // 渲染模型组件列表
@@ -332,22 +358,42 @@ function renderModelCards(data) {
     { key: 'asr', ...data.asr }
   ];
 
-  container.innerHTML = models.map(m => `
-    <div class="model-spec-card">
-      <div style="display: flex; align-items: center; gap: 12px;">
-        <cgo-icon name="${m.ready ? 'check-circle' : 'time'}" size="20" style="color: ${m.ready ? '#107c41' : '#d83b01'};"></cgo-icon>
-        <div>
-          <div style="font-size: 13px; font-weight: 600; color: var(--text-main);">${escapeHtml(m.name)}</div>
-          <div style="font-size: 11px; color: var(--text-light); margin-top: 2px;">
-            规格体积: <strong>${m.approx_size}</strong> · ${m.ready ? `已缓存: <span style="color: var(--office-excel-primary); font-family: monospace;">${escapeHtml(m.path || '就绪')}</span>` : '<span style="color: #d83b01;">尚未下载</span>'}
+  container.innerHTML = models.map(m => {
+    const formattedPath = formatModelPath(m.path);
+    return `
+      <div class="model-spec-card ${m.ready ? 'is-ready' : 'is-missing'}">
+        <div class="model-spec-main">
+          <div class="model-spec-icon-badge ${m.ready ? 'ready' : 'missing'}">
+            <cgo-icon name="${m.ready ? 'check-circle' : 'time'}" size="18"></cgo-icon>
+          </div>
+          <div class="model-spec-content">
+            <div class="model-spec-header-line">
+              <span class="model-spec-name" title="${escapeHtml(m.name)}">${escapeHtml(m.name)}</span>
+              <span class="model-spec-size-badge">${escapeHtml(m.approx_size)}</span>
+            </div>
+            <div class="model-spec-sub-line">
+              ${m.ready ? `
+                <span class="model-spec-path-label">已缓存:</span>
+                <span class="model-spec-path-pill" title="${escapeHtml(m.path || '本地已缓存')}">
+                  <span class="path-text">${escapeHtml(formattedPath)}</span>
+                </span>
+              ` : `
+                <span class="model-spec-missing-pill">
+                  <span class="missing-dot"></span> 待下载（缺少本地权重）
+                </span>
+              `}
+            </div>
+          </div>
+        </div>
+        <div class="model-spec-status-col">
+          <div class="model-status-chip ${m.ready ? 'ready' : 'missing'}">
+            <span class="status-chip-dot"></span>
+            <span class="status-chip-text">${m.ready ? '已就绪' : '未就绪'}</span>
           </div>
         </div>
       </div>
-      <div>
-        <cgo-badge variant="${m.ready ? 'success' : 'danger'}">${m.ready ? '已就绪' : '未就绪'}</cgo-badge>
-      </div>
-    </div>
-  `).join('');
+    `;
+  }).join('');
 }
 
 // 触发后台下载任务
@@ -359,8 +405,10 @@ async function triggerModelDownload() {
   formData.append('mirror', mirror);
 
   try {
-    btn.disabled = true;
-    btn.innerText = '正在提交请求...';
+    if (btn) {
+      btn.disabled = true;
+      btn.innerHTML = '<cgo-icon name="time" size="14" class="cgo-spin"></cgo-icon> <span>正在提交请求...</span>';
+    }
     const res = await fetch('/api/models/download', {
       method: 'POST',
       body: formData
@@ -368,12 +416,15 @@ async function triggerModelDownload() {
     const result = await res.json();
     showToast(result.message, 'info');
 
-    document.getElementById('modelDownloadProgressRow').style.display = 'block';
+    const progressRow = document.getElementById('modelDownloadProgressRow');
+    if (progressRow) progressRow.style.display = 'block';
     startPollingModelDownload();
   } catch (e) {
     showToast('启动下载任务失败: ' + e.message, 'danger');
-    btn.disabled = false;
-    btn.innerHTML = '<cgo-icon name="download" size="13"></cgo-icon> 一键高速下载全部底模';
+    if (btn) {
+      btn.disabled = false;
+      btn.innerHTML = '<cgo-icon name="download" size="14"></cgo-icon> <span>一键高速下载全部底模</span>';
+    }
   }
 }
 
@@ -397,14 +448,18 @@ function startPollingModelDownload() {
 
       if (data.status === 'success') {
         clearInterval(modelDownloadPollTimer);
-        btn.disabled = false;
-        btn.innerHTML = '<cgo-icon name="check" size="13"></cgo-icon> 下载完成，已就绪';
+        if (btn) {
+          btn.disabled = false;
+          btn.innerHTML = '<cgo-icon name="check" size="14"></cgo-icon> <span>下载完成，已就绪</span>';
+        }
         showToast('🎉 声学底模与 ASR 组件下载完成！', 'success');
         checkModelHubStatus();
       } else if (data.status === 'failed') {
         clearInterval(modelDownloadPollTimer);
-        btn.disabled = false;
-        btn.innerHTML = '<cgo-icon name="refresh" size="13"></cgo-icon> 重新尝试下载';
+        if (btn) {
+          btn.disabled = false;
+          btn.innerHTML = '<cgo-icon name="refresh" size="14"></cgo-icon> <span>重新尝试下载</span>';
+        }
         showToast('下载中断：' + data.message, 'danger');
       }
     } catch (err) {
@@ -1781,6 +1836,9 @@ function renderWires() {
       ? matchingBranches.map(b => `${b.title}\n“${b.full_text}”`).join('\n\n')
       : '点击剪断电线';
 
+    const badgeWidth = badgeLabel ? (badgeLabel.length <= 1 ? 20 : Math.max(20, badgeLabel.length * 6.5 + 8)) : 0;
+    const deleteOffset = badgeLabel ? (badgeWidth / 2 + 10) : 0;
+
     return `
       <g class="wire-item ${spotlightClass}" id="wire-${e.from}-${e.to}" data-from="${e.from}" data-to="${e.to}" style="--wire-color: ${wireColor};">
         <path class="canvas-wire-path-outer" d="${d}" style="stroke: ${wireColor};" />
@@ -1791,12 +1849,16 @@ function renderWires() {
           <g class="wire-channel-badge" transform="translate(${midX}, ${midY})" 
              onclick="toggleSelectBranch(${primaryBranch.id})"
              title="${escapeHtml(badgeTitle)}">
-            <circle cx="0" cy="0" r="10" stroke="${wireColor}" fill="var(--card-bg, #1e293b)" />
-            <text x="0" y="0">${badgeLabel}</text>
+            ${badgeLabel.length <= 1 ? `
+              <circle cx="0" cy="0" r="10" stroke="${wireColor}" fill="var(--card-bg, #ffffff)" />
+            ` : `
+              <rect x="${-badgeWidth / 2}" y="-10" width="${badgeWidth}" height="20" rx="10" ry="10" stroke="${wireColor}" fill="var(--card-bg, #ffffff)" />
+            `}
+            <text x="0" y="0" fill="var(--text-main, #00263b)">${badgeLabel}</text>
           </g>
         ` : ''}
 
-        <g class="wire-delete-badge" transform="translate(${midX + (badgeLabel ? 16 : 0)}, ${midY})" onclick="deleteWire('${e.from}', '${e.to}')" title="点击剪断电线">
+        <g class="wire-delete-badge" transform="translate(${midX + deleteOffset}, ${midY})" onclick="deleteWire('${e.from}', '${e.to}')" title="点击剪断电线">
           <circle cx="0" cy="0" r="8" />
           <text x="0" y="0">×</text>
         </g>

@@ -11,10 +11,10 @@
   <link rel="stylesheet" href="/static/cgoui/cgo_element.css">
   <link rel="stylesheet" href="/static/cgoui/cgo_components.css">
   <link rel="stylesheet" href="/static/cgoui/cgo_ui.css">
-  <link rel="stylesheet" href="/static/style.css">
+  <link rel="stylesheet" href="/static/style.css?v=2">
 
   <!-- CGoUI 标准 Web Components -->
-  <script type="module" src="/static/cgoui/cgo-ui.js"></script>
+  <script type="module" src="/static/cgoui/cgo-ui.js?v=2"></script>
 </head>
 
 <body class="office-app-shell">
@@ -986,7 +986,7 @@
        6. 声学底模管理中心弹窗 (Model Hub Modal)
        ===================================================================== -->
   <div class="modal-overlay" id="modelHubOverlay" style="display: none;" onclick="closeModelHubModal(event)">
-    <div class="modal-dialog" id="modelHubModal" style="width: min(620px, 94vw);" onclick="event.stopPropagation()">
+    <div class="modal-dialog" id="modelHubModal" style="width: min(650px, 94vw);" onclick="event.stopPropagation()">
       <button class="dialog-close-btn" onclick="closeModelHubModal()" title="关闭">×</button>
       <div class="help-container" style="padding-bottom: 24px;">
         <div class="help-header">
@@ -1003,31 +1003,38 @@
         </div>
 
         <!-- 下载控制与进度面板 -->
-        <div class="model-download-box" id="modelDownloadBox" style="margin-top: 16px; background: rgba(0, 38, 59, 0.03); border: 1px solid var(--office-border); border-radius: 8px; padding: 14px;">
-          <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;">
-            <span style="font-size: 13px; font-weight: 600;">模型拉取与镜像节点选择:</span>
-            <select id="modelMirrorSelect" style="padding: 4px 8px; border-radius: 4px; border: 1px solid var(--office-border); background: var(--panel-bg); color: var(--text-main); font-size: 12px;">
-              <option value="https://hf-mirror.com">ModelScope / HF 国内极速镜像 (推荐)</option>
-              <option value="">Hugging Face 官方节点 (海外用户)</option>
-            </select>
-          </div>
-
-          <div id="modelDownloadProgressRow" style="display: none; margin-bottom: 12px;">
-            <div style="display: flex; justify-content: space-between; font-size: 12px; margin-bottom: 5px;">
-              <span id="modelProgressText">正在准备下载...</span>
-              <strong id="modelProgressPct">0%</strong>
+        <div class="model-download-box" id="modelDownloadBox">
+          <div class="model-download-top-row">
+            <div class="model-download-label">
+              <cgo-icon name="server" size="14" style="color: var(--office-primary);"></cgo-icon>
+              <span>模型拉取与镜像节点选择:</span>
             </div>
-            <div style="height: 6px; background: rgba(0,0,0,0.08); border-radius: 3px; overflow: hidden;">
-              <div id="modelProgressBar" style="width: 0%; height: 100%; background: var(--office-excel-primary, #107c41); transition: width 0.3s ease;"></div>
+            <div class="model-mirror-select-wrapper">
+              <select id="modelMirrorSelect" class="hub-select">
+                <option value="https://hf-mirror.com">ModelScope / HF 国内极速镜像 (推荐)</option>
+                <option value="">Hugging Face 官方节点 (海外用户)</option>
+              </select>
             </div>
           </div>
 
-          <div style="display: flex; gap: 8px; justify-content: flex-end;">
-            <button class="cgo-btn" style="padding: 6px 12px; font-size: 12px;" onclick="checkModelHubStatus(true)">
-              <cgo-icon name="refresh" size="13"></cgo-icon> 重新检查状态
+          <div id="modelDownloadProgressRow" class="hub-progress-section" style="display: none;">
+            <div class="hub-progress-header">
+              <span id="modelProgressText" class="hub-progress-status">正在准备下载...</span>
+              <strong id="modelProgressPct" class="hub-progress-pct">0%</strong>
+            </div>
+            <div class="hub-progress-track">
+              <div id="modelProgressBar" class="hub-progress-bar"></div>
+            </div>
+          </div>
+
+          <div class="hub-btn-group">
+            <button class="hub-btn hub-btn-secondary" id="recheckStatusBtn" onclick="checkModelHubStatus(true)" title="重新检查并刷新各底模就绪状态">
+              <cgo-icon name="refresh" size="13" id="recheckStatusIcon"></cgo-icon>
+              <span>重新检查状态</span>
             </button>
-            <button class="cgo-btn primary" id="startDownloadBtn" style="padding: 6px 14px; font-size: 12px;" onclick="triggerModelDownload()">
-              <cgo-icon name="download" size="13"></cgo-icon> 一键高速下载全部底模
+            <button class="hub-btn hub-btn-primary" id="startDownloadBtn" onclick="triggerModelDownload()" title="从选中的高速镜像节点自动下载所需全部模型">
+              <cgo-icon name="download" size="14"></cgo-icon>
+              <span>一键高速下载全部底模</span>
             </button>
           </div>
         </div>
