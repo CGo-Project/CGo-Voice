@@ -1,0 +1,38 @@
+[
+  {
+    "id": "custom_4e63492c",
+    "name": "王欣",
+    "category": "custom",
+    "prompt_text": "列车即将到站，请小心站台空隙。本次列车开往嘉会湖，及沿途各站。",
+    "audio_filename": "custom_4e63492c.wav",
+    "is_preset": false,
+    "created_at": "刚刚"
+  },
+  {
+    "id": "custom_16abb627",
+    "name": "黄华",
+    "category": "custom",
+    "prompt_text": "乘客您好，欢迎乘坐地铁九号线列车，本次列车终点站是国家图书馆站。",
+    "audio_filename": "custom_16abb627.wav",
+    "is_preset": false,
+    "created_at": "刚刚"
+  },
+  {
+    "id": "preset_gentle_female",
+    "name": "知性温婉·若澜 (示例)",
+    "category": "female",
+    "prompt_text": "这是一个测试音频，用于克隆出自然温和的中文声音。",
+    "audio_filename": "sample_female.wav",
+    "is_preset": true,
+    "created_at": "2026-10-12"
+  },
+  {
+    "id": "preset_calm_male",
+    "name": "沉稳故事·泽宇 (示例)",
+    "category": "male",
+    "prompt_text": "夜色渐深，城市的霓虹依然闪烁着温暖的光芒。",
+    "audio_filename": "sample_male.wav",
+    "is_preset": true,
+    "created_at": "2026-10-12"
+  }
+]

@@ -1,0 +1,27 @@
+# CGo Voice (CGo 播音工厂) 核心运行依赖清单
+# 支持 macOS (Apple Silicon MPS)、Linux/Windows (NVIDIA CUDA) 以及纯 CPU 模式
+
+# Web 框架与服务端组件
+fastapi>=0.115.0
+uvicorn>=0.30.0
+pydantic>=2.7.0
+python-multipart>=0.0.9
+
+# 核心声学大模型引擎 (F5-TTS 连续流匹配扩散大模型)
+f5-tts>=1.1.20
+
+# 智能语音识别 ASR 引擎 (FunASR 工业级离线转录)
+funasr>=1.3.0
+modelscope>=1.30.0
+
+# 音频与媒体处理
+pydub>=0.25.1
+imageio-ffmpeg>=0.5.1
+soundfile>=0.12.1
+
+# 深度学习计算底座 (PyTorch)
+# 注：常规 pip 安装默认支持 CPU / Apple Silicon MPS
+# 若使用 Windows/Linux NVIDIA 显卡加速，建议使用官方 CUDA 轮子安装：
+#   pip install torch torchaudio --index-url https://download.pytorch.org/whl/cu121
+torch>=2.2.0
+torchaudio>=2.2.0

@@ -1,0 +1,142 @@
+#!/usr/bin/env python3
+"""
+CGo Voice - 预训练声学大模型与 ASR 资源自动管理器
+支持：
+1. 快速检查 F5-TTS 与 FunASR 模型完整性
+2. 命令行一键预下载（支持国内高速镜像 hf-mirror 与官方源）
+3. 供 server.py API 调用的后台下载与状态检测模块
+"""
+
+import os
+import sys
+import argparse
+from pathlib import Path
+
+# 默认启用国内极速镜像
+os.environ.setdefault("HF_ENDPOINT", "https://hf-mirror.com")
+
+def get_cache_paths():
+    hf_cache = Path(os.environ.get("HF_HOME", Path.home() / ".cache" / "huggingface" / "hub"))
+    ms_cache = Path(os.environ.get("MODELSCOPE_CACHE", Path.home() / ".cache" / "modelscope"))
+    return hf_cache, ms_cache
+
+def check_models_status():
+    """
+    检查 F5-TTS 底模、Vocos 声码器与 FunASR 离线语音识别模型就绪情况
+    """
+    hf_cache, ms_cache = get_cache_paths()
+    
+    # 1. 检查 F5-TTS 模型
+    f5_files = list(hf_cache.glob("models--SWivid--F5-TTS/**/model_*.safetensors")) if hf_cache.exists() else []
+    f5_ok = len(f5_files) > 0
+    
+    # 2. 检查 Vocos 声码器
+    vocos_files = list(hf_cache.glob("models--charactr--vocos-mel-24khz/**/pytorch_model.bin")) if hf_cache.exists() else []
+    vocos_ok = len(vocos_files) > 0
+    
+    # 3. 检查 FunASR (paraformer-zh)
+    asr_ok = False
+    if ms_cache.exists():
+        asr_matches = list(ms_cache.glob("**/*paraformer*/**/model.pt")) + \
+                      list(ms_cache.glob("**/*paraformer*/**/am.mvn")) + \
+                      list(ms_cache.glob("**/*paraformer*/**/model.pb"))
+        asr_ok = len(asr_matches) > 0
+
+    all_ready = f5_ok and vocos_ok and asr_ok
+
+    return {
+        "all_ready": all_ready,
+        "f5_tts": {
+            "name": "F5-TTS 连续流匹配扩散大模型 (F5TTS_v1_Base)",
+            "ready": f5_ok,
+            "approx_size": "1.2 GB",
+            "path": str(f5_files[0]) if f5_ok else None
+        },
+        "vocos": {
+            "name": "Vocos 24kHz 声码器 (vocos-mel-24khz)",
+            "ready": vocos_ok,
+            "approx_size": "50 MB",
+            "path": str(vocos_files[0]) if vocos_ok else None
+        },
+        "asr": {
+            "name": "FunASR 中文语音识别模型 (paraformer-zh)",
+            "ready": asr_ok,
+            "approx_size": "800 MB",
+            "path": "ModelScope Cache" if asr_ok else None
+        }
+    }
+
+def download_models(mirror="https://hf-mirror.com", progress_callback=None):
+    """
+    下载所需的声学大模型与 ASR 模型
+    """
+    if mirror:
+        os.environ["HF_ENDPOINT"] = mirror
+        
+    print("=" * 60)
+    print("  CGo Voice · 预训练声学大模型自动配置与下载器")
+    print(f"  镜像节点: {os.environ.get('HF_ENDPOINT', '默认官方源')}")
+    print("=" * 60)
+
+    # 1. 预载 F5-TTS 与 Vocos
+    if progress_callback:
+        progress_callback("正在准备获取 F5-TTS 连续流匹配扩散大模型 (约 1.2GB)...", 20)
+    print("\n[1/2] 正在校验/下载 F5-TTS 与 Vocos 声学底模...")
+    try:
+        from f5_tts.api import F5TTS
+        # 初始化时会通过 cached_path 自动从 HuggingFace/hf-mirror 下载到本地缓存
+        # 强制指定设备为 cpu，仅触发模型拉取
+        _ = F5TTS(device="cpu")
+        print("  ✓ F5-TTS 与 Vocos 模型就绪！")
+    except Exception as e:
+        print(f"  ✕ F5-TTS 模型获取出现异常: {e}")
+        if progress_callback:
+            progress_callback(f"F5-TTS 下载异常: {e}", -1)
+        return False
+
+    # 2. 预载 FunASR
+    if progress_callback:
+        progress_callback("正在准备获取 FunASR paraformer-zh 语音识别模型 (约 800MB)...", 70)
+    print("\n[2/2] 正在校验/下载 FunASR 工业级离线转录模型...")
+    try:
+        from funasr import AutoModel
+        _ = AutoModel(model='paraformer-zh', disable_update=True)
+        print("  ✓ FunASR 识别模型就绪！")
+    except Exception as e:
+        print(f"  ✕ FunASR 模型获取出现异常: {e}")
+        if progress_callback:
+            progress_callback(f"FunASR 下载异常: {e}", -1)
+        return False
+
+    if progress_callback:
+        progress_callback("所有模型组件校验并准备就绪！", 100)
+    print("\n🎉 [完成] 所有声学与识别模型配置就绪，可直接启动 CGo Voice 播音工厂！")
+    return True
+
+def main():
+    parser = argparse.ArgumentParser(description="CGo Voice 模型下载与健康状态检查器")
+    parser.add_argument("--check-only", action="store_true", help="仅检查本地模型状态，不执行下载")
+    parser.add_argument("--official", action="store_true", help="使用 Hugging Face 官方源 (非国内镜像)")
+    args = parser.parse_args()
+
+    status = check_models_status()
+    print("\n--- 本地模型就绪检测 ---")
+    for key in ["f5_tts", "vocos", "asr"]:
+        item = status[key]
+        mark = "✓ 已就绪" if item["ready"] else "✕ 缺失"
+        print(f"  [{mark}] {item['name']} ({item['approx_size']})")
+        if item.get("path"):
+            print(f"         位置: {item['path']}")
+
+    if args.check_only:
+        sys.exit(0 if status["all_ready"] else 1)
+
+    if not status["all_ready"]:
+        mirror = None if args.official else "https://hf-mirror.com"
+        success = download_models(mirror=mirror)
+        sys.exit(0 if success else 1)
+    else:
+        print("\n所有组件均已就绪，无需重复下载！")
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,63 @@
+# Python & Virtual Environments
+.venv/
+venv/
+env/
+ENV/
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+build/
+develop-eggs/
+dist/
+downloads/
+eggs/
+.eggs/
+lib/
+lib64/
+parts/
+sdist/
+var/
+wheels/
+*.egg-info/
+.installed.cfg
+*.egg
+
+# CGo Voice Output & Cache
+outputs/*
+!outputs/.gitkeep
+temp_download.zip
+*.zip
+*.tar.gz
+*.tar
+
+# Model Checkpoints (avoid large weights in git)
+*.ckpt
+*.safetensors
+*.pth
+*.bin
+models/
+checkpoints/
+core_engine/
+
+# User Voice Recordings (Keep sample presets only)
+voices/custom_*.wav
+voices/clean_*.wav
+voices/temp_*.wav
+voices/asr_tmp_*.wav
+
+# OS & Editor Files
+.DS_Store
+.AppleDouble
+.LSOverride
+._*
+.Spotlight-V100
+.Trashes
+Thumbs.db
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# Logs
+*.log

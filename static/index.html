@@ -1,0 +1,1072 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>CGo Voice 播音工厂</title>
+
+  <!-- CGoUI 官方标准样式表体系 -->
+  <link rel="stylesheet" href="/static/cgoui/cgo_clr.css">
+  <link rel="stylesheet" href="/static/cgoui/cgo_element.css">
+  <link rel="stylesheet" href="/static/cgoui/cgo_components.css">
+  <link rel="stylesheet" href="/static/cgoui/cgo_ui.css">
+  <link rel="stylesheet" href="/static/style.css">
+
+  <!-- CGoUI 标准 Web Components -->
+  <script type="module" src="/static/cgoui/cgo-ui.js"></script>
+</head>
+
+<body class="office-app-shell">
+
+  <!-- =====================================================================
+       1. 微软 Office 风格顶部标题栏 (Title Bar)
+       ===================================================================== -->
+  <header class="office-title-bar">
+    <div class="title-bar-left">
+      <div class="office-app-icon">
+        <cgo-icon name="speaker" size="20"></cgo-icon>
+      </div>
+      <div class="office-doc-title">
+        <span class="app-brand">CGo Voice</span>
+        <span class="doc-sep"> </span>
+        <span class="doc-name">播音工厂</span>
+      </div>
+    </div>
+
+    <!-- 顶部中央：当前全局音色快捷切换器 -->
+    <div class="title-bar-center">
+      <div class="global-voice-pill">
+        <span class="voice-pill-label">当前全局音色:</span>
+        <select id="titleGlobalVoiceSelect" class="title-voice-dropdown" onchange="selectVoice(this.value)">
+          <!-- 动态填充音色 -->
+        </select>
+        <button class="voice-listen-quick-btn" id="previewActiveAudioBtn" title="试听参考音色">
+          <cgo-icon name="play" size="14"></cgo-icon>
+        </button>
+      </div>
+    </div>
+
+    <!-- 顶部右侧：主题切换与辅助功能 -->
+    <div class="title-bar-right">
+      <cgo-theme-toggle></cgo-theme-toggle>
+    </div>
+  </header>
+
+  <!-- =====================================================================
+       2. 微软 Office 风格 Ribbon 功能区 (Ribbon Menu & Toolbar)
+       深度融合 CGoUI 视觉规范、响应式宽度弹性自适应与 /all-emil 物理微交互
+       ===================================================================== -->
+  <nav class="office-ribbon-container" id="officeRibbonContainer">
+    <!-- Ribbon 选项卡标签行 -->
+    <div class="ribbon-tabs-row" id="ribbonTabsRow">
+      <div class="ribbon-tabs-left">
+        <button class="ribbon-tab-btn active" id="ribTabWiring" onclick="switchRibbonTab('wiring')"
+          title="切换到连线搭线网络 (双击可折叠/展开功能区)">
+          <cgo-icon name="train" size="14"></cgo-icon>
+          <span class="tab-label-text">连线搭线网络</span>
+        </button>
+        <button class="ribbon-tab-btn" id="ribTabPhrases" onclick="switchRibbonTab('phrases')"
+          title="切换到短语表格清单 (双击可折叠/展开功能区)">
+          <cgo-icon name="view-list" size="14"></cgo-icon>
+          <span class="tab-label-text">短语表格清单</span>
+        </button>
+        <button class="ribbon-tab-btn" id="ribTabVoices" onclick="switchRibbonTab('voices')"
+          title="切换到声音克隆中心 (双击可折叠/展开功能区)">
+          <cgo-icon name="copy" size="14"></cgo-icon>
+          <span class="tab-label-text">声音克隆中心</span>
+        </button>
+        <button class="ribbon-tab-btn" id="ribTabReader" onclick="switchRibbonTab('reader')"
+          title="切换到经典长文本朗读 (双击可折叠/展开功能区)">
+          <cgo-icon name="vi-text" size="14"></cgo-icon>
+          <span class="tab-label-text">经典长文本朗读</span>
+        </button>
+      </div>
+
+      <!-- 右侧控制区：折叠功能区按钮 -->
+      <div class="ribbon-tabs-right">
+        <button class="ribbon-collapse-toggle-btn" id="ribbonCollapseBtn" onclick="toggleRibbonCollapse()"
+          title="折叠/展开功能区 (双击选项卡亦可)">
+          <cgo-icon name="expand-less" size="13" id="ribbonCollapseIcon"></cgo-icon>
+          <span id="ribbonCollapseLabel">折叠功能区</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Ribbon 工具栏主体：各命令分组卡片 (按选项卡动态切换) -->
+    <div class="ribbon-toolbar-body" id="ribbonToolbarBody">
+
+      <!-- ==================== TAB 1: 连线搭线网络 (Wiring Flow) ==================== -->
+      <div class="ribbon-tab-content-group active" id="ribbonGroupSet_wiring">
+        <!-- 分组 1: 短语节点编辑 -->
+        <div class="ribbon-group">
+          <div class="ribbon-group-controls">
+            <button class="ribbon-action-btn-lg" onclick="addNewPhraseNode()" title="添加新的短语卡片到画布">
+              <div class="ribbon-icon"><cgo-icon name="add" size="20"></cgo-icon></div>
+              <span class="btn-text">添加短语</span>
+            </button>
+
+            <button class="ribbon-action-btn-lg btn-wide highlight-action" onclick="loadSubwayTemplate()"
+              title="一键载入标准地铁报站链路 (A -> C1..C4 -> B)">
+              <div class="ribbon-icon"><cgo-icon name="beijing" size="20"></cgo-icon></div>
+              <span class="btn-text">大兴机场线模板</span>
+            </button>
+
+            <button class="ribbon-action-btn-lg btn-wide" onclick="loadLargeSubwayTemplate()"
+              title="一键载入包含30个车站的大型干线工程，体验30条平行总线与探照灯聚焦区分">
+              <div class="ribbon-icon"><cgo-icon name="sparkle" size="20"></cgo-icon></div>
+              <span class="btn-text">30站干线演示</span>
+            </button>
+
+            <div class="ribbon-v-stack">
+              <button class="ribbon-btn-sm" onclick="duplicateFirstSelectedNode()" title="快速复制短语">
+                <cgo-icon name="copy" size="13"></cgo-icon> <span>复制短语</span>
+              </button>
+              <button class="ribbon-btn-sm danger" onclick="clearAllPhraseNodes()" title="清空全部短语">
+                <cgo-icon name="delete" size="13"></cgo-icon> <span>清空短语</span>
+              </button>
+            </div>
+          </div>
+          <div class="ribbon-group-label">短语节点</div>
+        </div>
+
+        <div class="ribbon-divider"></div>
+
+        <!-- 分组 2: 搭线与视口 -->
+        <div class="ribbon-group">
+          <div class="ribbon-group-controls">
+            <button class="ribbon-action-btn-lg" onclick="autoLayoutNodes()" title="自动根据前缀、车站、后缀层级对齐所有节点">
+              <div class="ribbon-icon"><cgo-icon name="sparkle" size="20"></cgo-icon></div>
+              <span class="btn-text">智能排版</span>
+            </button>
+
+            <button class="ribbon-action-btn-lg btn-wide" id="ribbonPassThroughBtn" onclick="togglePassThroughMode()"
+              title="切换公共短语中继透传模式 (防止笛卡尔积组合爆炸)">
+              <div class="ribbon-icon"><cgo-icon name="filter" size="20"></cgo-icon></div>
+              <span class="btn-text" id="ribbonPassThroughText">中继透传: 开启</span>
+            </button>
+
+            <button class="ribbon-action-btn-lg" onclick="resolveGraphBranches()" title="重新计算所有连通支路">
+              <div class="ribbon-icon"><cgo-icon name="refresh" size="20"></cgo-icon></div>
+              <span class="btn-text">刷新支路</span>
+            </button>
+
+            <button class="ribbon-action-btn-lg" onclick="zoomToFit()" title="苹果无边记风格：全局自适应概览">
+              <div class="ribbon-icon"><cgo-icon name="zoom-reset" size="20"></cgo-icon></div>
+              <span class="btn-text">全局概览</span>
+            </button>
+
+            <div class="ribbon-v-stack">
+              <button class="ribbon-btn-sm" onclick="clearAllWires()" title="清除所有电线连线">
+                <cgo-icon name="delete" size="13"></cgo-icon> <span>清空电线</span>
+              </button>
+              <button class="ribbon-btn-sm" onclick="resetZoom()" title="重置为 100% 原始比例">
+                <cgo-icon name="zoom-in" size="13"></cgo-icon> <span>重置 100%</span>
+              </button>
+            </div>
+          </div>
+          <div class="ribbon-group-label">搭线与视口</div>
+        </div>
+
+        <div class="ribbon-divider"></div>
+
+        <!-- 分组 3: 合成与工程 -->
+        <div class="ribbon-group">
+          <div class="ribbon-group-controls">
+            <button class="ribbon-action-btn-lg btn-wide primary-action" id="startGraphSynthBtn"
+              onclick="startGraphSynthesis()" title="根据电线连接关系去重生成并批量拼接所有支路音频">
+              <div class="ribbon-icon"><cgo-icon name="sparkle" size="20"></cgo-icon></div>
+              <span class="btn-text" id="startGraphSynthBtnText">批量合成支路</span>
+            </button>
+
+            <button class="ribbon-action-btn-lg btn-wide" id="exportZipBtn" onclick="exportGraphZip()" disabled
+              title="一键将所有支路 WAV 打包下载为 ZIP 压缩包">
+              <div class="ribbon-icon"><cgo-icon name="export-zip" size="20"></cgo-icon></div>
+              <span class="btn-text">打包导出 ZIP</span>
+            </button>
+
+            <button class="ribbon-action-btn-lg btn-wide" onclick="saveGraphToJson()"
+              title="参考地铁模板格式，将当前连接的短语模块和电线保存为 JSON 文件">
+              <div class="ribbon-icon"><cgo-icon name="export-json" size="20"></cgo-icon></div>
+              <span class="btn-text">保存拓扑 JSON</span>
+            </button>
+
+            <div class="ribbon-v-stack">
+              <button class="ribbon-btn-sm" onclick="triggerImportJson()" title="载入预先保存的拓扑 JSON 文件">
+                <cgo-icon name="upload" size="13"></cgo-icon> <span>导入 JSON</span>
+              </button>
+              <button class="ribbon-btn-sm" onclick="copyGraphJsonToClipboard()" title="复制拓扑结构 JSON 到剪贴板">
+                <cgo-icon name="copy" size="13"></cgo-icon> <span>复制 JSON</span>
+              </button>
+            </div>
+
+            <button class="ribbon-action-btn-lg btn-wide" onclick="toggleSidebar(true)"
+              title="展开右侧支路管理侧边栏，查看所有识别出的支路与试听卡片">
+              <div class="ribbon-icon"><cgo-icon name="view-list" size="20"></cgo-icon></div>
+              <span class="btn-text">查看支路列表</span>
+            </button>
+          </div>
+          <div class="ribbon-group-label">母带合成与工程</div>
+        </div>
+
+        <div class="ribbon-divider"></div>
+
+        <!-- 分组 4: 声学语速参数 -->
+        <div class="ribbon-group">
+          <div class="ribbon-group-controls">
+            <div class="ribbon-param-box">
+              <div class="param-label-row">
+                <span>全局语速:</span>
+                <strong id="speedVal" onclick="onSpeedSliderChange(1.0)" title="点击恢复 1.0x 标准语速">1.0x</strong>
+              </div>
+              <div class="param-slider-row">
+                <button class="param-step-btn" onclick="stepSpeed(-0.1)" title="减慢 0.1x">
+                  <cgo-icon name="zoom-out" size="12"></cgo-icon>
+                </button>
+                <input type="range" id="speedSlider" min="0.6" max="1.8" step="0.1" value="1.0"
+                  oninput="onSpeedSliderChange(this.value)">
+                <button class="param-step-btn" onclick="stepSpeed(0.1)" title="加快 0.1x">
+                  <cgo-icon name="zoom-in" size="12"></cgo-icon>
+                </button>
+                <button class="param-step-btn" onclick="onSpeedSliderChange(1.0)" title="恢复 1.0x">
+                  <cgo-icon name="zoom-reset" size="12"></cgo-icon>
+                </button>
+              </div>
+            </div>
+          </div>
+          <div class="ribbon-group-label">声学语速</div>
+        </div>
+      </div>
+
+      <!-- ==================== TAB 2: 短语表格清单 (Phrases) ==================== -->
+      <div class="ribbon-tab-content-group" id="ribbonGroupSet_phrases">
+        <!-- 分组 1: 短语数据操作 -->
+        <div class="ribbon-group">
+          <div class="ribbon-group-controls">
+            <button class="ribbon-action-btn-lg primary-action" onclick="addNewPhraseNode(); renderPhrasesTable();"
+              title="添加新的短语行">
+              <div class="ribbon-icon"><cgo-icon name="add" size="20"></cgo-icon></div>
+              <span class="btn-text">添加短语</span>
+            </button>
+
+            <button class="ribbon-action-btn-lg btn-wide highlight-action"
+              onclick="loadSubwayTemplate(); renderPhrasesTable();" title="载入标准地铁报站短语数据">
+              <div class="ribbon-icon"><cgo-icon name="beijing" size="20"></cgo-icon></div>
+              <span class="btn-text">大兴机场线模板</span>
+            </button>
+
+            <button class="ribbon-action-btn-lg btn-wide" onclick="loadLargeSubwayTemplate(); renderPhrasesTable();"
+              title="载入30个大型车站短语">
+              <div class="ribbon-icon"><cgo-icon name="sparkle" size="20"></cgo-icon></div>
+              <span class="btn-text">30站干线工程</span>
+            </button>
+
+            <div class="ribbon-v-stack">
+              <button class="ribbon-btn-sm danger" onclick="clearAllPhraseNodes(); renderPhrasesTable();"
+                title="清空全部短语">
+                <cgo-icon name="delete" size="13"></cgo-icon> <span>清空短语</span>
+              </button>
+              <button class="ribbon-btn-sm" onclick="duplicateFirstSelectedNode(); renderPhrasesTable();"
+                title="复制选中的短语">
+                <cgo-icon name="copy" size="13"></cgo-icon> <span>复制短语</span>
+              </button>
+            </div>
+          </div>
+          <div class="ribbon-group-label">短语数据操作</div>
+        </div>
+
+        <div class="ribbon-divider"></div>
+
+        <!-- 分组 2: 导入与导出 -->
+        <div class="ribbon-group">
+          <div class="ribbon-group-controls">
+            <button class="ribbon-action-btn-lg" onclick="saveGraphToJson()" title="保存所有短语与拓扑结构为 JSON">
+              <div class="ribbon-icon"><cgo-icon name="export-json" size="20"></cgo-icon></div>
+              <span class="btn-text">导出 JSON</span>
+            </button>
+
+            <button class="ribbon-action-btn-lg" onclick="triggerImportJson()" title="从外部导入拓扑短语 JSON">
+              <div class="ribbon-icon"><cgo-icon name="upload" size="20"></cgo-icon></div>
+              <span class="btn-text">导入 JSON</span>
+            </button>
+
+            <button class="ribbon-action-btn-lg btn-wide" onclick="copyGraphJsonToClipboard()" title="复制 JSON 到系统剪贴板">
+              <div class="ribbon-icon"><cgo-icon name="copy" size="20"></cgo-icon></div>
+              <span class="btn-text">复制 JSON 文本</span>
+            </button>
+          </div>
+          <div class="ribbon-group-label">导入与导出</div>
+        </div>
+
+        <div class="ribbon-divider"></div>
+
+        <!-- 分组 3: 流程与视图联动 -->
+        <div class="ribbon-group">
+          <div class="ribbon-group-controls">
+            <button class="ribbon-action-btn-lg btn-wide" onclick="switchRibbonTab('wiring')" title="切换到无边界画布查看并连线">
+              <div class="ribbon-icon"><cgo-icon name="train" size="20"></cgo-icon></div>
+              <span class="btn-text">返回搭线画布</span>
+            </button>
+
+            <button class="ribbon-action-btn-lg btn-wide primary-action" onclick="startGraphSynthesis()"
+              title="根据电线连接关系批量合成支路">
+              <div class="ribbon-icon"><cgo-icon name="sparkle" size="20"></cgo-icon></div>
+              <span class="btn-text">批量合成支路</span>
+            </button>
+
+            <button class="ribbon-action-btn-lg" onclick="renderPhrasesTable()" title="重新扫描并刷新表格数据">
+              <div class="ribbon-icon"><cgo-icon name="refresh" size="20"></cgo-icon></div>
+              <span class="btn-text">刷新表格</span>
+            </button>
+          </div>
+          <div class="ribbon-group-label">流程与视图联动</div>
+        </div>
+
+        <div class="ribbon-divider"></div>
+
+        <!-- 分组 4: 声学语速参数 -->
+        <div class="ribbon-group">
+          <div class="ribbon-group-controls">
+            <div class="ribbon-param-box">
+              <div class="param-label-row">
+                <span>全局语速:</span>
+                <strong id="phrasesSpeedVal" onclick="onSpeedSliderChange(1.0)" title="点击恢复 1.0x 标准语速">1.0x</strong>
+              </div>
+              <div class="param-slider-row">
+                <button class="param-step-btn" onclick="stepSpeed(-0.1)" title="减慢 0.1x">
+                  <cgo-icon name="zoom-out" size="12"></cgo-icon>
+                </button>
+                <input type="range" id="phrasesSpeedSlider" min="0.6" max="1.8" step="0.1" value="1.0"
+                  oninput="onSpeedSliderChange(this.value)">
+                <button class="param-step-btn" onclick="stepSpeed(0.1)" title="加快 0.1x">
+                  <cgo-icon name="zoom-in" size="12"></cgo-icon>
+                </button>
+                <button class="param-step-btn" onclick="onSpeedSliderChange(1.0)" title="恢复 1.0x">
+                  <cgo-icon name="zoom-reset" size="12"></cgo-icon>
+                </button>
+              </div>
+            </div>
+          </div>
+          <div class="ribbon-group-label">声学语速</div>
+        </div>
+      </div>
+
+      <!-- ==================== TAB 3: 声音克隆中心 (Voice Studio) ==================== -->
+      <div class="ribbon-tab-content-group" id="ribbonGroupSet_voices">
+        <!-- 分组 1: 零样本克隆 -->
+        <div class="ribbon-group">
+          <div class="ribbon-group-controls">
+            <button class="ribbon-action-btn-lg primary-action"
+              onclick="switchAudioSource('record'); document.getElementById('recordBtn')?.focus();"
+              title="切换到麦克风实时录音模式">
+              <div class="ribbon-icon"><cgo-icon name="speaker" size="20"></cgo-icon></div>
+              <span class="btn-text">5秒录音克隆</span>
+            </button>
+
+            <button class="ribbon-action-btn-lg btn-wide"
+              onclick="switchAudioSource('upload'); document.getElementById('audioFileInput')?.click();"
+              title="上传本地 3~10 秒参考音频">
+              <div class="ribbon-icon"><cgo-icon name="upload" size="20"></cgo-icon></div>
+              <span class="btn-text">上传参考音频</span>
+            </button>
+
+            <button class="ribbon-action-btn-lg btn-wide" onclick="autoTranscribeAudio()"
+              title="利用 ASR 自动转录录音或上传音频中的台词">
+              <div class="ribbon-icon"><cgo-icon name="chat-bubble" size="20"></cgo-icon></div>
+              <span class="btn-text">自动识别台词</span>
+            </button>
+          </div>
+          <div class="ribbon-group-label">零样本克隆</div>
+        </div>
+
+        <div class="ribbon-divider"></div>
+
+        <!-- 分组 2: 音色库维护 -->
+        <div class="ribbon-group">
+          <div class="ribbon-group-controls">
+            <button class="ribbon-action-btn-lg" onclick="loadVoices()" title="从服务器重新获取所有已就绪音色">
+              <div class="ribbon-icon"><cgo-icon name="refresh" size="20"></cgo-icon></div>
+              <span class="btn-text">刷新音色库</span>
+            </button>
+
+            <button class="ribbon-action-btn-lg btn-wide" onclick="handleResetVoiceLibrary()" title="恢复系统内置官方示例预设音色">
+              <div class="ribbon-icon"><cgo-icon name="save" size="20"></cgo-icon></div>
+              <span class="btn-text">重置预设音色</span>
+            </button>
+
+            <div class="ribbon-v-stack">
+              <button class="ribbon-btn-sm danger" onclick="handleClearVoiceLibrary()" title="清空全部自定义音色">
+                <cgo-icon name="delete" size="13"></cgo-icon> <span>清空音色库</span>
+              </button>
+              <button class="ribbon-btn-sm" onclick="document.getElementById('previewActiveAudioBtn')?.click()"
+                title="试听当前全局激活的音色参考音频">
+                <cgo-icon name="play" size="13"></cgo-icon> <span>试听当前音色</span>
+              </button>
+            </div>
+          </div>
+          <div class="ribbon-group-label">音色库维护</div>
+        </div>
+
+        <div class="ribbon-divider"></div>
+
+        <!-- 分组 3: 底模与算力管理 -->
+        <div class="ribbon-group">
+          <div class="ribbon-group-controls">
+            <button class="ribbon-action-btn-lg highlight-action" onclick="openModelHubModal()" title="检查并管理 F5-TTS 与 FunASR 声学底模">
+              <div class="ribbon-icon"><cgo-icon name="sparkle" size="20"></cgo-icon></div>
+              <span class="btn-text">底模管理中心</span>
+            </button>
+            <button class="ribbon-action-btn-lg" onclick="openHardwareModal()" title="查看当前系统的 GPU / MPS / CPU 硬件算力拓扑与推理模式">
+              <div class="ribbon-icon"><cgo-icon name="view-grid" size="20"></cgo-icon></div>
+              <span class="btn-text">硬件算力拓扑</span>
+            </button>
+          </div>
+          <div class="ribbon-group-label">底模与算力</div>
+        </div>
+
+        <div class="ribbon-divider"></div>
+
+        <!-- 分组 3: 流程联动 -->
+        <div class="ribbon-group">
+          <div class="ribbon-group-controls">
+            <button class="ribbon-action-btn-lg btn-wide" onclick="switchRibbonTab('wiring')" title="切换到无边界画布查看并连线">
+              <div class="ribbon-icon"><cgo-icon name="train" size="20"></cgo-icon></div>
+              <span class="btn-text">返回搭线画布</span>
+            </button>
+
+            <button class="ribbon-action-btn-lg btn-wide primary-action" onclick="startGraphSynthesis()"
+              title="根据电线连接关系批量合成支路">
+              <div class="ribbon-icon"><cgo-icon name="sparkle" size="20"></cgo-icon></div>
+              <span class="btn-text">批量合成支路</span>
+            </button>
+          </div>
+          <div class="ribbon-group-label">流程联动</div>
+        </div>
+
+        <div class="ribbon-divider"></div>
+
+        <!-- 分组 4: 声学语速参数 -->
+        <div class="ribbon-group">
+          <div class="ribbon-group-controls">
+            <div class="ribbon-param-box">
+              <div class="param-label-row">
+                <span>全局语速:</span>
+                <strong id="voicesSpeedVal" onclick="onSpeedSliderChange(1.0)" title="点击恢复 1.0x 标准语速">1.0x</strong>
+              </div>
+              <div class="param-slider-row">
+                <button class="param-step-btn" onclick="stepSpeed(-0.1)" title="减慢 0.1x">
+                  <cgo-icon name="zoom-out" size="12"></cgo-icon>
+                </button>
+                <input type="range" id="voicesSpeedSlider" min="0.6" max="1.8" step="0.1" value="1.0"
+                  oninput="onSpeedSliderChange(this.value)">
+                <button class="param-step-btn" onclick="stepSpeed(0.1)" title="加快 0.1x">
+                  <cgo-icon name="zoom-in" size="12"></cgo-icon>
+                </button>
+                <button class="param-step-btn" onclick="onSpeedSliderChange(1.0)" title="恢复 1.0x">
+                  <cgo-icon name="zoom-reset" size="12"></cgo-icon>
+                </button>
+              </div>
+            </div>
+          </div>
+          <div class="ribbon-group-label">声学语速</div>
+        </div>
+      </div>
+
+      <!-- ==================== TAB 4: 经典长文本朗读 (Reader) ==================== -->
+      <div class="ribbon-tab-content-group" id="ribbonGroupSet_reader">
+        <!-- 分组 1: 长篇范例预设 -->
+        <div class="ribbon-group">
+          <div class="ribbon-group-controls">
+            <button class="ribbon-action-btn-lg btn-wide" onclick="loadSampleText('prose')" title="载入精选散文样例文本">
+              <div class="ribbon-icon"><cgo-icon name="edit" size="20"></cgo-icon></div>
+              <span class="btn-text">散文样例文本</span>
+            </button>
+
+            <button class="ribbon-action-btn-lg btn-wide" onclick="loadSampleText('tech')" title="载入科技资讯样例文本">
+              <div class="ribbon-icon"><cgo-icon name="file" size="20"></cgo-icon></div>
+              <span class="btn-text">科技样例文本</span>
+            </button>
+
+            <button class="ribbon-action-btn-lg btn-wide" onclick="loadSampleText('story')" title="载入小说故事样例文本">
+              <div class="ribbon-icon"><cgo-icon name="speaker" size="20"></cgo-icon></div>
+              <span class="btn-text">小说样例文本</span>
+            </button>
+          </div>
+          <div class="ribbon-group-label">长篇范例预设</div>
+        </div>
+
+        <div class="ribbon-divider"></div>
+
+        <!-- 分组 2: 朗读流水线 -->
+        <div class="ribbon-group">
+          <div class="ribbon-group-controls">
+            <button class="ribbon-action-btn-lg btn-wide primary-action" id="readerRibbonSynthBtn"
+              onclick="startSynthesis()" title="智能分句并启动全文克隆朗读">
+              <div class="ribbon-icon"><cgo-icon name="sparkle" size="20"></cgo-icon></div>
+              <span class="btn-text">启动朗读合成</span>
+            </button>
+
+            <button class="ribbon-action-btn-lg btn-wide" onclick="toggleMasterPlay()" title="播放/暂停当前合成的母带长音频">
+              <div class="ribbon-icon"><cgo-icon name="play" size="20"></cgo-icon></div>
+              <span class="btn-text">播放/暂停母带</span>
+            </button>
+
+            <div class="ribbon-v-stack">
+              <button class="ribbon-btn-sm danger" onclick="clearText()" title="清空文本输入框与分句结果">
+                <cgo-icon name="delete" size="13"></cgo-icon> <span>清空输入</span>
+              </button>
+              <button class="ribbon-btn-sm" onclick="document.getElementById('previewActiveAudioBtn')?.click()"
+                title="试听当前全局激活的音色参考音频">
+                <cgo-icon name="play" size="13"></cgo-icon> <span>试听音色</span>
+              </button>
+            </div>
+          </div>
+          <div class="ribbon-group-label">朗读流水线</div>
+        </div>
+
+        <div class="ribbon-divider"></div>
+
+        <!-- 分组 3: 流程联动 -->
+        <div class="ribbon-group">
+          <div class="ribbon-group-controls">
+            <button class="ribbon-action-btn-lg btn-wide" onclick="switchRibbonTab('wiring')" title="切换到无边界画布查看并连线">
+              <div class="ribbon-icon"><cgo-icon name="train" size="20"></cgo-icon></div>
+              <span class="btn-text">返回搭线画布</span>
+            </button>
+
+            <button class="ribbon-action-btn-lg" onclick="loadVoices()" title="刷新可用音色">
+              <div class="ribbon-icon"><cgo-icon name="refresh" size="20"></cgo-icon></div>
+              <span class="btn-text">刷新音色</span>
+            </button>
+          </div>
+          <div class="ribbon-group-label">流程联动</div>
+        </div>
+
+        <div class="ribbon-divider"></div>
+
+        <!-- 分组 4: 声学语速参数 -->
+        <div class="ribbon-group">
+          <div class="ribbon-group-controls">
+            <div class="ribbon-param-box">
+              <div class="param-label-row">
+                <span>全局语速:</span>
+                <strong id="readerSpeedVal" onclick="onSpeedSliderChange(1.0)" title="点击恢复 1.0x 标准语速">1.0x</strong>
+              </div>
+              <div class="param-slider-row">
+                <button class="param-step-btn" onclick="stepSpeed(-0.1)" title="减慢 0.1x">
+                  <cgo-icon name="zoom-out" size="12"></cgo-icon>
+                </button>
+                <input type="range" id="readerSpeedSlider" min="0.6" max="1.8" step="0.1" value="1.0"
+                  oninput="onSpeedSliderChange(this.value)">
+                <button class="param-step-btn" onclick="stepSpeed(0.1)" title="加快 0.1x">
+                  <cgo-icon name="zoom-in" size="12"></cgo-icon>
+                </button>
+                <button class="param-step-btn" onclick="onSpeedSliderChange(1.0)" title="恢复 1.0x">
+                  <cgo-icon name="zoom-reset" size="12"></cgo-icon>
+                </button>
+              </div>
+            </div>
+          </div>
+          <div class="ribbon-group-label">声学语速</div>
+        </div>
+      </div>
+
+    </div>
+  </nav>
+
+  <!-- =====================================================================
+       3. 下方主要工作区：主要是搭电线的区域 (Main Wiring Workspace)
+          升级为苹果「无边记」(Freeform) 无边界无限漫游与缩放画布
+       ===================================================================== -->
+  <main class="office-main-workspace" id="officeMainWorkspace">
+
+    <!-- 视图 1：主搭电线画布 (Main Wiring Canvas) - 无边界画布区域 -->
+    <section class="main-canvas-wrapper" id="mainCanvasWrapper">
+
+      <!-- 支路独占编辑模式顶部导航条 (用户激活某条支路时展示) -->
+      <div class="branch-focus-bar hidden" id="branchFocusBar">
+        <div class="focus-bar-left">
+          <span class="focus-track-pill" id="focusTrackPill">轨道 1</span>
+          <strong class="focus-branch-title" id="focusBranchTitle">支路 1</strong>
+          <span class="focus-badge-tag">独占编辑模式 · 其他支路已自动隔离过滤</span>
+        </div>
+        <div class="focus-bar-right">
+          <button class="ribbon-btn-sm" onclick="stepActiveBranch(-1)" title="切换到上一条支路">◀ 上一站</button>
+          <button class="ribbon-btn-sm" onclick="stepActiveBranch(1)" title="切换到下一条支路">下一站 ▶</button>
+          <button class="ribbon-btn-sm highlight-action" onclick="addNodeToActiveBranch()" title="为当前支路追加新短语节点">
+            <cgo-icon name="add" size="12"></cgo-icon> 追加短语
+          </button>
+          <button class="ribbon-btn-sm" onclick="exitBranchFocus()" title="退出专属编辑，恢复全网彩虹总览">
+            <cgo-icon name="zoom-reset" size="12"></cgo-icon> 退出隔离 · 显示全网
+          </button>
+        </div>
+      </div>
+
+      <!-- 核心无边界视口 (Apple Freeform 无边界架构) -->
+      <div class="cgo-canvas-viewport" id="canvasViewport">
+
+        <!-- 苹果无边记世界空间变换容器 (随 Pan 和 Zoom 整体平移缩放) -->
+        <div class="freeform-world-container" id="freeformWorld">
+          <!-- 广袤工程蓝图网格 -->
+          <div class="cgo-blueprint-grid" id="blueprintGrid"></div>
+
+          <!-- SVG 电线层 (在世界空间内像素级精确定位，无边界不裁剪) -->
+          <svg class="wires-svg-layer" id="wiresSvgLayer" overflow="visible" style="overflow: visible;">
+            <defs>
+              <linearGradient id="wireGradientDefault" x1="0%" y1="0%" x2="100%" y2="0%">
+                <stop offset="0%" stop-color="#006098" />
+                <stop offset="50%" stop-color="#0088cc" />
+                <stop offset="100%" stop-color="#00263b" />
+              </linearGradient>
+            </defs>
+            <g id="wiresGroup"></g>
+            <!-- 实时正在拖拽拉出的临时电线 -->
+            <path id="tempDraftWire" class="temp-draft-wire hidden" d=""></path>
+          </svg>
+
+          <!-- 节点元素层 (DOM 卡片层) -->
+          <div class="canvas-nodes-layer" id="canvasNodesLayer">
+            <!-- 动态渲染短语节点卡片 -->
+          </div>
+        </div>
+
+      </div>
+
+      <!-- 右侧常驻展开/折叠支路管理侧边栏 (Right Sidebar Inspector) -->
+      <aside class="right-branch-sidebar" id="rightBranchSidebar">
+        <!-- 侧边栏顶部 Header -->
+        <div class="sidebar-header">
+          <div class="sidebar-header-left">
+            <cgo-icon name="view-list" size="16"></cgo-icon>
+            <strong>支路播报管理</strong>
+            <cgo-badge variant="info" id="drawerBranchCountBadge">0 条支路</cgo-badge>
+          </div>
+          <div class="sidebar-header-right">
+            <button class="sidebar-collapse-btn" onclick="toggleSidebar(false)" title="收起侧边栏，释放更多画布空间">
+              <cgo-icon name="chevron-right" size="14"></cgo-icon>
+            </button>
+          </div>
+        </div>
+
+        <!-- 侧边栏工具栏区 (搜索、合成、透传模式) -->
+        <div class="sidebar-toolbar">
+          <div class="sidebar-actions-row">
+            <cgo-button variant="primary" size="sm" icon="sparkle" onclick="startGraphSynthesis()"
+              style="flex: 1;">批量合成</cgo-button>
+            <cgo-button variant="info" size="sm" icon="export-zip" id="drawerExportZipBtn" onclick="exportGraphZip()"
+              disabled>导出 ZIP</cgo-button>
+          </div>
+
+          <div class="sidebar-search-row">
+            <input type="text" id="branchFilterInput" class="branch-filter-input" placeholder="搜索支路 (输入站名/编号)..."
+              oninput="onBranchFilterChange(this.value)" />
+          </div>
+
+          <div class="sidebar-mode-row">
+            <button class="sidebar-pass-btn" id="drawerPassThroughBtn" onclick="togglePassThroughMode()"
+              title="切换公共短语中继透传模式">
+              <cgo-icon name="sparkle" size="12"></cgo-icon>
+              <span id="drawerPassThroughText">中继透传: 开启</span>
+            </button>
+            <button class="sidebar-pass-btn ghost" id="clearSpotlightBtn" onclick="clearBranchHighlight()"
+              title="退出当前高亮，恢复全网概览">
+              <cgo-icon name="zoom-reset" size="12"></cgo-icon> 重置高亮
+            </button>
+          </div>
+        </div>
+
+        <!-- 合成进度条 -->
+        <div class="graph-progress-wrap hidden" id="graphProgressWrap">
+          <div class="graph-progress-info">
+            <span id="graphProgressStep">正在准备声学推理...</span>
+            <strong id="graphProgressPct">0%</strong>
+          </div>
+          <div class="progress-bar-track">
+            <div class="progress-bar-fill" id="graphProgressFill"></div>
+          </div>
+        </div>
+
+        <!-- 支路卡片列表滚动容器 -->
+        <div class="sidebar-cards-scroll-wrap cgo-scrollbar" id="branchesCardsContainer">
+          <div class="empty-hint">在左侧搭好电线后，系统将在此列出所有检测到的支路</div>
+        </div>
+      </aside>
+
+      <!-- 侧边栏收起时贴在右上边缘的浮动展开按钮 -->
+      <button class="sidebar-floating-toggle-btn hidden" id="sidebarFloatingToggleBtn" onclick="toggleSidebar(true)"
+        title="展开支路管理侧边栏">
+        <cgo-icon name="view-list" size="14"></cgo-icon>
+        <span id="floatingToggleBadge">4 条支路</span>
+        <cgo-icon name="chevron-left" size="12"></cgo-icon>
+      </button>
+
+    </section>
+
+    <!-- 视图 2：短语表格管理面板 (可选选项卡视图) -->
+    <section class="office-sub-panel hidden" id="phrasesTablePanel">
+      <div class="panel-inner-container">
+        <div class="panel-header-row">
+          <div>
+            <h2>短语清单管理</h2>
+            <p>集中查看与批量编辑所有短语节点文字、音色分配与出入度连线</p>
+          </div>
+          <div class="panel-header-actions">
+            <cgo-button variant="primary" icon="add" onclick="addNewPhraseNode()">添加短语</cgo-button>
+            <cgo-button variant="info" icon="train" onclick="loadSubwayTemplate()">载入地铁模板</cgo-button>
+            <cgo-button variant="secondary" icon="export-json" onclick="saveGraphToJson()">保存 JSON</cgo-button>
+            <cgo-button variant="secondary" icon="upload" onclick="triggerImportJson()">导入 JSON</cgo-button>
+          </div>
+        </div>
+
+        <div class="phrases-table-wrap cgo-scrollbar">
+          <table class="cgo-table" id="phrasesDataTable">
+            <thead>
+              <tr>
+                <th style="width: 70px;">代号</th>
+                <th>短语文本内容</th>
+                <th style="width: 220px;">指定音色</th>
+                <th style="width: 140px;">单句试听</th>
+                <th style="width: 120px;">操作</th>
+              </tr>
+            </thead>
+            <tbody id="phrasesTableBody">
+              <!-- 动态表格数据 -->
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- 视图 3：音色管理与克隆中心 (可选选项卡视图) -->
+    <section class="office-sub-panel hidden" id="voicesStudioPanel">
+      <div class="panel-inner-container">
+        <div class="panel-header-row">
+          <div>
+            <h2>音色中心 (Voice Studio)</h2>
+            <p>选择当前朗读音色，或使用 3~10 秒录音零样本极速克隆新声音</p>
+          </div>
+        </div>
+
+        <div class="voice-management-grid">
+          <!-- 左侧：已有音色库 -->
+          <div class="voice-cards-column">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;">
+              <h3 style="margin: 0;">已就绪音色库</h3>
+              <div style="display: flex; gap: 8px;">
+                <cgo-button variant="danger" size="sm" icon="delete" id="clearVoicesBtn"
+                  onclick="handleClearVoiceLibrary()">清空音色库</cgo-button>
+                <cgo-button variant="ghost" size="sm" icon="refresh" id="resetVoicesBtn"
+                  onclick="handleResetVoiceLibrary()" title="恢复官方示例预设音色">重置预设</cgo-button>
+              </div>
+            </div>
+            <div class="voice-list-grid cgo-scrollbar" id="voiceListContainer">
+              <!-- 动态音色卡片 -->
+            </div>
+          </div>
+
+          <!-- 右侧：5秒克隆新声音表单 -->
+          <div class="voice-clone-column">
+            <cgo-card>
+              <h3 style="margin-top: 0; margin-bottom: 8px;">
+                <cgo-icon name="speaker" size="20"></cgo-icon> 5秒极简零样本克隆新声音
+              </h3>
+              <p style="font-size: var(--font-size-base, 14px); color: var(--text-light); margin-bottom: 16px;">
+                录制或上传 3~10 秒清晰人声，并一字不差输入对应台词，系统即可解耦音色。
+              </p>
+
+              <form id="cloneForm" onsubmit="handleCloneSubmit(event)">
+                <div class="form-row">
+                  <label>音色名称 <span style="color: red;">*</span></label>
+                  <input type="text" id="newVoiceName" class="cgo-native-input" placeholder="例如：地铁播音员、解说男声..." required>
+                </div>
+
+                <div class="form-row">
+                  <label>参考音频录制 / 上传 <span style="color: red;">*</span></label>
+                  <div class="tab-pill-group" style="margin-bottom: 8px;">
+                    <button type="button" class="tab-btn active" id="subtabRecord"
+                      onclick="switchAudioSource('record')">
+                      <cgo-icon name="speaker" size="14"></cgo-icon> 实时录音
+                    </button>
+                    <button type="button" class="tab-btn" id="subtabUpload" onclick="switchAudioSource('upload')">
+                      <cgo-icon name="export-img" size="14"></cgo-icon> 本地上传
+                    </button>
+                  </div>
+
+                  <div class="record-area" id="recordArea">
+                    <canvas id="recordVisualizer" width="400" height="50"
+                      style="width: 100%; border-radius: 6px; background: #000;"></canvas>
+                    <div style="display: flex; justify-content: space-between; align-items: center; margin-top: 8px;">
+                      <span id="recordTimer" style="font-weight: 700;">00:00</span>
+                      <cgo-button type="button" variant="danger" id="recordBtn" onclick="toggleRecording()">开始录音 (读 5~10
+                        秒)</cgo-button>
+                    </div>
+                  </div>
+
+                  <div class="upload-area hidden" id="uploadArea">
+                    <input type="file" id="audioFileInput" accept="audio/*" onchange="handleFileSelected(event)">
+                  </div>
+
+                  <div class="ready-audio-preview hidden" id="readyAudioPreview" style="margin-top: 8px;">
+                    <audio id="audioPreviewPlayer" controls style="width: 100%;"></audio>
+                  </div>
+                </div>
+
+                <div class="form-row">
+                  <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px;">
+                    <label style="margin: 0;">参考音频台词 <span style="color: red;">*</span></label>
+                    <button type="button" class="btn-mini-asr" onclick="autoTranscribeAudio()">
+                      <cgo-icon name="chat-bubble" size="14"></cgo-icon> 自动识别台词
+                    </button>
+                  </div>
+                  <textarea id="promptText" rows="2" class="cgo-native-textarea" placeholder="例如：乘客您好，欢迎乘坐地铁九号线列车..."
+                    required></textarea>
+                </div>
+
+                <div style="margin-top: 16px;">
+                  <cgo-button type="submit" id="saveVoiceBtn" variant="primary" style="width: 100%;"
+                    onclick="handleCloneSubmit(event)">保存并设为当前全局音色</cgo-button>
+                </div>
+              </form>
+            </cgo-card>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 视图 4：经典长文本朗读 (Reader Studio) -->
+    <section class="office-sub-panel hidden" id="readerStudioPanel">
+      <div class="panel-inner-container">
+        <div class="panel-header-row">
+          <div>
+            <h2>经典长文本朗读工坊</h2>
+            <p>输入长篇小说、文章或新闻，自动智能分句并克隆朗读</p>
+          </div>
+          <div class="panel-header-actions">
+            <cgo-button variant="ghost" size="sm" onclick="loadSampleText('prose')">散文样例文本</cgo-button>
+            <cgo-button variant="ghost" size="sm" onclick="loadSampleText('tech')">科技样例文本</cgo-button>
+            <cgo-button variant="ghost" size="sm" onclick="loadSampleText('story')">小说样例文本</cgo-button>
+          </div>
+        </div>
+
+        <textarea id="ttsTextInput" class="cgo-reader-textarea" placeholder="在此输入想要朗读的长文本内容..."
+          oninput="updateTextStats()"></textarea>
+
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-top: 12px;">
+          <div style="font-size: var(--font-size-base, 14px); color: var(--text-light);">
+            <span id="charCount">0</span> 字 · 预计朗读 <span id="estDuration">0</span> 秒 · 切分预估 <span
+              id="estSegments">0</span> 句
+          </div>
+          <div style="display: flex; gap: 10px;">
+            <cgo-button variant="ghost" onclick="clearText()">清空</cgo-button>
+            <cgo-button variant="primary" icon="sparkle" id="generateBtn" onclick="startSynthesis()">启动朗读合成</cgo-button>
+          </div>
+        </div>
+
+        <div class="pipeline-section" id="pipelineSection" style="margin-top: 20px;">
+          <div class="segment-cards-list" id="segmentCardsList"></div>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- =====================================================================
+       4. 底部常驻悬浮 Master 音频播放器 (Bottom Player Bar)
+       ===================================================================== -->
+  <footer class="office-master-player hidden" id="masterPlayerBar">
+    <div class="player-left">
+      <strong id="masterTrackTitle">当前播放音频</strong>
+      <span id="masterTrackMeta">48kHz PCM 母带音轨</span>
+    </div>
+
+    <div class="player-center">
+      <div class="player-controls">
+        <button class="player-btn" onclick="seekRelative(-5)">-5s</button>
+        <button class="player-btn-main" id="masterPlayBtn" onclick="toggleMasterPlay()">
+          <span id="masterPlayIcon"><cgo-icon name="play" size="14"></cgo-icon></span>
+        </button>
+        <button class="player-btn" onclick="seekRelative(5)">+5s</button>
+      </div>
+      <div class="progress-wrap">
+        <span id="masterCurTime">00:00</span>
+        <div class="seek-track" id="masterSeekBar" onclick="seekMasterAudio(event)">
+          <div class="seek-fill" id="masterSeekFill"></div>
+        </div>
+        <span id="masterTotalTime">00:00</span>
+      </div>
+    </div>
+
+    <div class="player-right">
+      <button class="player-rate-btn" id="playbackRateBtn" onclick="cyclePlaybackRate()">1.0x</button>
+      <a class="cgo-native-dl-btn" id="downloadAudioLink" download="cloned_audio.wav" href="#">下载 WAV</a>
+    </div>
+
+    <audio id="masterAudioElement"></audio>
+  </footer>
+
+  <!-- =====================================================================
+       5. 微软 Office / CGoUI 全局底部状态底栏 (Bottom Status Bar)
+       ===================================================================== -->
+  <footer class="status-bar office-status-bar" id="appStatusBar">
+    <!-- 左侧：CPU与Metal加速状态 + 各选项卡统计指标 -->
+    <div class="status-left">
+      <div class="status-item status-device-item clickable-status-item" id="statusDeviceItem" title="点击查看硬件算力拓扑与推理配置" onclick="openHardwareModal()">
+        <cgo-icon name="view-grid" size="14"></cgo-icon>
+        <span class="status-device-text" id="deviceStatusBadge">检测硬件算力中...</span>
+      </div>
+
+      <div class="status-item status-model-item clickable-status-item" id="statusModelItem" title="点击打开声学底模与 ASR 模型管理器" onclick="openModelHubModal()">
+        <cgo-icon name="sparkle" size="13"></cgo-icon>
+        <span class="status-model-text" id="modelStatusBadge">底模检测中...</span>
+      </div>
+
+      <span class="status-divider">｜</span>
+
+      <!-- 选项卡 1 拓扑连线统计 (网络拓扑概览) -->
+      <div class="status-tab-stats" id="statusStats_wiring">
+        <span class="status-item"><span class="status-stat-label">短语总数:</span> <cgo-badge
+            id="ribbonPhraseCount">0</cgo-badge></span>
+        <span class="status-item"><span class="status-stat-label">搭接电线:</span> <cgo-badge
+            id="ribbonWireCount">0</cgo-badge></span>
+        <span class="status-item"><span class="status-stat-label">检测支路:</span> <cgo-badge variant="success"
+            id="ribbonBranchCount">0 条</cgo-badge></span>
+      </div>
+
+      <!-- 选项卡 2 短语表格清单统计 (短语清单统计) -->
+      <div class="status-tab-stats hidden" id="statusStats_phrases">
+        <span class="status-item"><span class="status-stat-label">短语清单条数:</span> <cgo-badge variant="info"
+            id="phrasesTableCountBadge">0 条</cgo-badge></span>
+        <span class="status-item"><span class="status-stat-label">搭接电线数:</span> <cgo-badge
+            id="phrasesTableWireCountBadge">0 条</cgo-badge></span>
+        <span class="status-item"><span class="status-stat-label">检测支路数:</span> <cgo-badge variant="success"
+            id="phrasesTableBranchCountBadge">0 条</cgo-badge></span>
+      </div>
+
+      <!-- 选项卡 3 声学音色克隆统计 (声学推理状态) -->
+      <div class="status-tab-stats hidden" id="statusStats_voices">
+        <span class="status-item"><span class="status-stat-label">已就绪音色:</span> <cgo-badge variant="brand-vitool"
+            id="ribbonVoiceTotalBadge">0 种</cgo-badge></span>
+        <span class="status-item"><span class="status-stat-label">推理后端:</span> <cgo-badge variant="info"
+            id="ribbonBackendBadge">自动探针</cgo-badge></span>
+        <span class="status-item"><span class="status-stat-label">采样率规格:</span> <cgo-badge>48kHz PCM</cgo-badge></span>
+      </div>
+
+      <!-- 选项卡 4 经典长文本朗读统计 (文本分析指标) -->
+      <div class="status-tab-stats hidden" id="statusStats_reader">
+        <span class="status-item"><span class="status-stat-label">字数统计:</span> <cgo-badge id="ribbonCharCountBadge">0
+            字</cgo-badge></span>
+        <span class="status-item"><span class="status-stat-label">切分分句:</span> <cgo-badge id="ribbonSegmentCountBadge">0
+            句</cgo-badge></span>
+        <span class="status-item"><span class="status-stat-label">预估时长:</span> <cgo-badge variant="info"
+            id="ribbonEstDurationBadge">0 秒</cgo-badge></span>
+      </div>
+    </div>
+
+    <!-- 右侧：无边记面板缩放控件 (参考 vitool.html 状态栏缩放控件规范) -->
+    <div class="status-right">
+      <div class="zoom-controls" id="canvasZoomControls">
+        <button id="zoom-out-btn" class="zoom-btn" title="缩小" onclick="zoomCanvas(0.85)">
+          <cgo-icon name="zoom-out" size="14"></cgo-icon>
+        </button>
+        <input type="range" id="zoom-slider" min="0.2" max="2.4" step="0.05" value="1.0"
+          oninput="handleZoomSlider(this.value)">
+        <button id="zoom-in-btn" class="zoom-btn" title="放大" onclick="zoomCanvas(1.15)">
+          <cgo-icon name="zoom-in" size="14"></cgo-icon>
+        </button>
+        <span id="zoom-value" style="min-width: 42px; text-align: center; font-variant-numeric: tabular-nums;"
+          onclick="resetZoom()" title="点击恢复 100% 缩放">100%</span>
+        <button id="reset-zoom-btn" class="zoom-btn" title="恢复默认 100% 缩放" onclick="resetZoom()">
+          <cgo-icon name="zoom-reset" size="14"></cgo-icon>
+        </button>
+      </div>
+    </div>
+  </footer>
+
+  <!-- =====================================================================
+       6. 声学底模管理中心弹窗 (Model Hub Modal)
+       ===================================================================== -->
+  <div class="modal-overlay" id="modelHubOverlay" style="display: none;" onclick="closeModelHubModal(event)">
+    <div class="modal-dialog" id="modelHubModal" style="width: min(620px, 94vw);" onclick="event.stopPropagation()">
+      <button class="dialog-close-btn" onclick="closeModelHubModal()" title="关闭">×</button>
+      <div class="help-container" style="padding-bottom: 24px;">
+        <div class="help-header">
+          <cgo-icon name="sparkle" size="24"></cgo-icon>
+          <div>
+            <h3 style="margin: 0; font-size: 16px; font-weight: 600;">CGo Voice 声学大模型与 ASR 管理中心</h3>
+            <p style="margin: 4px 0 0 0; font-size: 12px; color: var(--text-light);">管理 F5-TTS 连续流匹配扩散大模型与 FunASR 工业级台词转录组件</p>
+          </div>
+        </div>
+
+        <!-- 模型列表卡片 -->
+        <div id="modelSpecsContainer">
+          <!-- 动态填充模型卡片 -->
+        </div>
+
+        <!-- 下载控制与进度面板 -->
+        <div class="model-download-box" id="modelDownloadBox" style="margin-top: 16px; background: rgba(0, 38, 59, 0.03); border: 1px solid var(--office-border); border-radius: 8px; padding: 14px;">
+          <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;">
+            <span style="font-size: 13px; font-weight: 600;">模型拉取与镜像节点选择:</span>
+            <select id="modelMirrorSelect" style="padding: 4px 8px; border-radius: 4px; border: 1px solid var(--office-border); background: var(--panel-bg); color: var(--text-main); font-size: 12px;">
+              <option value="https://hf-mirror.com">ModelScope / HF 国内极速镜像 (推荐)</option>
+              <option value="">Hugging Face 官方节点 (海外用户)</option>
+            </select>
+          </div>
+
+          <div id="modelDownloadProgressRow" style="display: none; margin-bottom: 12px;">
+            <div style="display: flex; justify-content: space-between; font-size: 12px; margin-bottom: 5px;">
+              <span id="modelProgressText">正在准备下载...</span>
+              <strong id="modelProgressPct">0%</strong>
+            </div>
+            <div style="height: 6px; background: rgba(0,0,0,0.08); border-radius: 3px; overflow: hidden;">
+              <div id="modelProgressBar" style="width: 0%; height: 100%; background: var(--office-excel-primary, #107c41); transition: width 0.3s ease;"></div>
+            </div>
+          </div>
+
+          <div style="display: flex; gap: 8px; justify-content: flex-end;">
+            <button class="cgo-btn" style="padding: 6px 12px; font-size: 12px;" onclick="checkModelHubStatus(true)">
+              <cgo-icon name="refresh" size="13"></cgo-icon> 重新检查状态
+            </button>
+            <button class="cgo-btn primary" id="startDownloadBtn" style="padding: 6px 14px; font-size: 12px;" onclick="triggerModelDownload()">
+              <cgo-icon name="download" size="13"></cgo-icon> 一键高速下载全部底模
+            </button>
+          </div>
+        </div>
+
+        <!-- 离线使用小提示 -->
+        <div style="margin-top: 14px; padding: 10px 14px; background: rgba(0, 120, 212, 0.05); border-left: 3px solid #0078d4; border-radius: 4px; font-size: 12px; color: var(--text-secondary); line-height: 1.5;">
+          <strong>💡 离线环境与内网服务器指引：</strong> 若服务器处于无公网内网环境，可直接将提前下载的权重拷贝至本机缓存目录 <code>~/.cache/huggingface/hub</code> 与 <code>~/.cache/modelscope</code>，即可离线零流量秒级启动！
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- =====================================================================
+       7. 硬件算力与推理拓扑弹窗 (Hardware Topology Modal)
+       ===================================================================== -->
+  <div class="modal-overlay" id="hardwareOverlay" style="display: none;" onclick="closeHardwareModal(event)">
+    <div class="modal-dialog" id="hardwareModal" style="width: min(560px, 92vw);" onclick="event.stopPropagation()">
+      <button class="dialog-close-btn" onclick="closeHardwareModal()" title="关闭">×</button>
+      <div class="help-container" style="padding-bottom: 24px;">
+        <div class="help-header">
+          <cgo-icon name="view-grid" size="24"></cgo-icon>
+          <div>
+            <h3 style="margin: 0; font-size: 16px; font-weight: 600;">硬件算力拓扑与推理模式</h3>
+            <p style="margin: 4px 0 0 0; font-size: 12px; color: var(--text-light);">全平台跨平台硬件感知 (NVIDIA CUDA / Apple Silicon / CPU)</p>
+          </div>
+        </div>
+
+        <div id="hardwareInfoCard" style="display: flex; flex-direction: column; gap: 10px;">
+          <!-- 动态填充硬件信息 -->
+        </div>
+
+        <div id="hardwareTipBox" style="margin-top: 16px; padding: 12px 14px; border-radius: 6px; font-size: 12px; line-height: 1.5;">
+          <!-- 动态填充硬件调优建议 -->
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="/static/app.js?v=4"></script>
+</body>
+
+</html>
