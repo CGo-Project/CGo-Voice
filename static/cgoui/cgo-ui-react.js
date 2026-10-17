@@ -2348,19 +2348,15 @@ var g2=Object.defineProperty;var v2=(a,e,t)=>e in a?g2(a,e,{enumerable:!0,config
         `}},s(e1,"properties",{storageKey:{type:String,attribute:"storage-key"},_theme:{state:!0},_tip:{state:!0}}),s(e1,"styles",b`
         :host {
             display: inline-flex;
-            width: var(--cgo-theme-toggle-size, 26px);
-            height: var(--cgo-theme-toggle-size, 26px);
-            align-items: center;
-            justify-content: center;
         }
         button {
             display: inline-flex;
             align-items: center;
             justify-content: center;
-            width: var(--cgo-theme-toggle-size, 26px);
-            height: var(--cgo-theme-toggle-size, 26px);
+            width: 34px;
+            height: 34px;
             padding: 0;
-            border-radius: var(--radius-xs, 5px);
+            border-radius: var(--radius-xs, 4px);
             border: 1px solid var(--border-color, #dee2e6);
             background: var(--btn-info-bg, #f1f3f5);
             color: var(--text-main, #00263b);
@@ -2380,8 +2376,8 @@ var g2=Object.defineProperty;var v2=(a,e,t)=>e in a?g2(a,e,{enumerable:!0,config
             transition-duration: 80ms;
         }
         svg {
-            width: var(--cgo-theme-toggle-icon-size, 15px);
-            height: var(--cgo-theme-toggle-icon-size, 15px);
+            width: 20px;
+            height: 20px;
             fill: currentColor;
             pointer-events: none;
             /* C-07: 图标切换时旋转淡入动效 */
