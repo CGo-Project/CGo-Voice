@@ -14,6 +14,7 @@ import zipfile
 import asyncio
 import threading
 import subprocess
+import functools
 from pathlib import Path
 from typing import Optional, List, Any, Dict
 
@@ -68,8 +69,9 @@ TASKS_DB = {}
 os.environ["HF_ENDPOINT"] = os.environ.get("HF_ENDPOINT", "https://hf-mirror.com")
 os.environ["PYTORCH_ENABLE_MPS_FALLBACK"] = "1"
 
-# 跨平台硬件探针
-def detect_hardware() -> Dict[str, Any]:
+# 跨平台硬件探针 (带 LRU 缓存，避免高频调用重复触发系统进程开销)
+@functools.lru_cache(maxsize=1)
+def _detect_hardware_cached() -> Dict[str, Any]:
     """
     智能探针：动态检测可用算力加速环境 (NVIDIA CUDA / Apple Silicon MPS / CPU)
     彻底告别芯片型号硬编码，原生跨平台支持
@@ -121,6 +123,9 @@ def detect_hardware() -> Dict[str, Any]:
         "precision": "fp32",
         "is_gpu": False
     }
+
+def detect_hardware() -> Dict[str, Any]:
+    return dict(_detect_hardware_cached())
 
 # F5-TTS 连续流匹配模型单例
 f5_instance = None
