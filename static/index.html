@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="zh-CN">
+<html lang="zh-CN" glass-mode="liquid">
 
 <head>
   <meta charset="UTF-8">
@@ -7,6 +7,18 @@
   <meta name="color-scheme" content="light dark">
 
   <title>CGo Voice 播音工厂 - 广播级零样本声音克隆与现代化连线拓扑播音工作台</title>
+
+  <!-- Anti-Flicker 防闪烁主题脚本 -->
+  <script>
+    (function () {
+      var t = localStorage.getItem('app-theme');
+      if (t) document.documentElement.setAttribute('data-theme', t);
+      var hm = localStorage.getItem('root_cgo_header_mode') || localStorage.getItem('cgo_header_mode');
+      if (hm) document.documentElement.setAttribute('header-mode', hm);
+      var gm = localStorage.getItem('cgo_glass_mode') || 'liquid';
+      if (gm) document.documentElement.setAttribute('glass-mode', gm);
+    })();
+  </script>
 
   <!-- SEO 基础元数据 -->
   <meta name="description"
@@ -30,6 +42,7 @@
   <meta name="twitter:image" content="./cgovoice.png">
 
   <!-- 移动端与 PWA 体验优化 -->
+  <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="apple-mobile-web-app-title" content="CGo Voice">
@@ -42,15 +55,28 @@
   <link rel="icon" type="image/png" sizes="300x300" href="./cgovoice.png">
   <link rel="apple-touch-icon" sizes="384x384" href="./cgovoice2.png">
 
-  <!-- CGoUI 官方标准样式表体系 -->
-  <link rel="stylesheet" href="./cgoui/cgo_clr.css?v=261019.122645">
-  <link rel="stylesheet" href="./cgoui/cgo_element.css?v=261019.122645">
-  <link rel="stylesheet" href="./cgoui/cgo_components.css?v=261019.122645">
-  <link rel="stylesheet" href="./cgoui/cgo_ui.css?v=261019.122645">
+  <!-- CGoUI 官方标准样式表体系（严格依赖顺序：clr -> element -> ui -> components） -->
+  <link rel="stylesheet" href="./cgoui/cgo_clr.css?v=261022.215836">
+  <link rel="stylesheet" href="./cgoui/cgo_element.css?v=261022.215836">
+  <link rel="stylesheet" href="./cgoui/cgo_ui.css?v=261022.215836">
+  <link rel="stylesheet" href="./cgoui/cgo_components.css?v=261022.215836">
   <link rel="stylesheet" href="./style.css?v=261017.113000">
 
   <!-- CGoUI 标准 Web Components -->
-  <script type="module" src="./cgoui/cgo-ui.js?v=261019.122645"></script>
+  <script type="module" src="./cgoui/cgo-ui.js?v=261022.215836"></script>
+
+  <style>
+    /* Web Components 防无样式闪烁 (FOUC 防护) */
+    cgo-icon:not(:defined),
+    cgo-button:not(:defined),
+    cgo-theme-toggle:not(:defined),
+    cgo-badge:not(:defined),
+    cgo-card:not(:defined) {
+      display: inline-flex;
+      visibility: visible;
+      opacity: 0.6;
+    }
+  </style>
 </head>
 
 <body class="office-app-shell">

@@ -31,17 +31,22 @@ BASE_DIR = Path(__file__).resolve().parent
 VOICES_DIR = BASE_DIR / "voices"
 OUTPUTS_DIR = BASE_DIR / "outputs"
 STATIC_DIR = BASE_DIR / "static"
-VENV_BIN = BASE_DIR / ".venv" / "bin"
+IS_WIN = sys.platform == "win32"
+VENV_BIN = BASE_DIR / ".venv" / ("Scripts" if IS_WIN else "bin")
 
 # 优先确保并引入虚拟环境中的 ffmpeg，供 pydub 与多媒体引擎无警告调用
-ffmpeg_bin = VENV_BIN / "ffmpeg"
+ffmpeg_name = "ffmpeg.exe" if IS_WIN else "ffmpeg"
+ffmpeg_bin = VENV_BIN / ffmpeg_name
 if not ffmpeg_bin.exists():
     try:
         import imageio_ffmpeg
         ffmpeg_exe = Path(imageio_ffmpeg.get_ffmpeg_exe())
         if ffmpeg_exe.exists():
-            ffmpeg_bin.unlink(missing_ok=True)
-            ffmpeg_bin.symlink_to(ffmpeg_exe)
+            try:
+                ffmpeg_bin.unlink(missing_ok=True)
+                ffmpeg_bin.symlink_to(ffmpeg_exe)
+            except Exception:
+                shutil.copy2(ffmpeg_exe, ffmpeg_bin)
     except Exception:
         pass
 
@@ -149,7 +154,8 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(title="CGo Voice - CGo 播音工厂", lifespan=lifespan)
 
-# 挂载静态文件
+# 挂载静态文件与 CGoUI 核心资源目录
+app.mount("/cgoui", StaticFiles(directory=str(STATIC_DIR / "cgoui")), name="cgoui")
 app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
 app.mount("/voices", StaticFiles(directory=str(VOICES_DIR)), name="voices")
 app.mount("/outputs", StaticFiles(directory=str(OUTPUTS_DIR)), name="outputs")
@@ -169,6 +175,14 @@ async def get_favicon():
 @app.get("/app.js")
 async def get_app_js():
     return FileResponse(STATIC_DIR / "app.js", media_type="application/javascript")
+
+@app.get("/cgovoice.png")
+async def get_cgovoice_png():
+    return FileResponse(STATIC_DIR / "cgovoice.png", media_type="image/png")
+
+@app.get("/cgovoice2.png")
+async def get_cgovoice2_png():
+    return FileResponse(STATIC_DIR / "cgovoice2.png", media_type="image/png")
 
 @app.get("/readme.html")
 async def get_readme():

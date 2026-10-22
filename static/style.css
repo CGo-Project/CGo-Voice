@@ -3035,3 +3035,114 @@ cgo-theme-toggle {
     transition-duration: 0.01ms !important;
   }
 }
+
+/* ==========================================================================
+   CGoUI 补全样式与组件适配类 (Missing UI Utility & Component Styles)
+   ========================================================================== */
+.empty-hint {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 32px 16px;
+  color: var(--text-light, #636f75);
+  font-size: 13px;
+  line-height: 1.6;
+  border: 1px dashed var(--office-border);
+  border-radius: 8px;
+  background: var(--office-primary-light);
+  user-select: none;
+}
+
+.nav-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: 6px;
+  border: 1px solid var(--office-border);
+  background: var(--card-bg, #ffffff);
+  color: var(--text-main);
+  text-decoration: none;
+  font-size: 12px;
+  font-weight: 500;
+  transition: all var(--dur-fast) var(--ease-out);
+}
+.nav-btn:hover {
+  background: var(--office-hover);
+  border-color: var(--office-primary);
+  color: var(--office-primary);
+}
+[data-theme="dark"] .nav-btn {
+  background: var(--card-bg, #1f2020);
+  border-color: var(--office-border);
+  color: var(--text-main);
+}
+[data-theme="dark"] .nav-btn:hover {
+  background: var(--office-hover);
+  border-color: var(--office-primary);
+  color: var(--office-primary);
+}
+
+.voice-cards-column,
+.voice-clone-column {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
+.pipeline-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.segment-cards-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 320px;
+  overflow-y: auto;
+}
+
+.status-model-text,
+.status-help-text {
+  font-size: var(--font-size-base-sub, 12px);
+  color: inherit;
+}
+
+.tab-label-text {
+  font-size: inherit;
+  white-space: nowrap;
+}
+
+.ready-audio-preview {
+  margin-top: 8px;
+  width: 100%;
+}
+
+.missing-dot {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--danger-color, #ea4335);
+  margin-right: 4px;
+}
+
+.status-chip-text {
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.help-body {
+  overflow-y: auto;
+  padding: 18px 24px;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--text-light, #636f75);
+}
+[data-theme="dark"] .help-body {
+  color: var(--text-light, #a0b0b9);
+}

@@ -15,13 +15,22 @@ if not exist ".venv" (
     if %ERRORLEVEL% equ 0 (
         echo [*] 检测到 uv，正在通过 uv 极速构建虚拟环境...
         uv venv --python 3.10 --prompt "CGo-Voice"
-        uv pip install -r requirements.txt
+        uv pip install -r requirements.txt --python .venv\Scripts\python.exe
     ) else (
         echo [*] 正在通过 Python 构建虚拟环境...
         python -m venv .venv
         call .venv\Scripts\activate.bat
         python -m pip install --upgrade pip
         pip install -r requirements.txt
+    )
+)
+
+rem 确保虚拟环境中存在 ffmpeg.exe (供多媒体与语音对齐引擎直接调用)
+if not exist ".venv\Scripts\ffmpeg.exe" (
+    if exist ".venv\Scripts\python.exe" (
+        for /f "delims=" %%i in ('".venv\Scripts\python.exe" -c "import imageio_ffmpeg; print(imageio_ffmpeg.get_ffmpeg_exe())" 2^>nul') do (
+            if exist "%%i" copy /y "%%i" ".venv\Scripts\ffmpeg.exe" >nul 2>nul
+        )
     )
 )
 
