@@ -20,7 +20,8 @@ from typing import Optional, List, Any, Dict
 
 tts_engine_lock = threading.Lock()
 
-from fastapi import FastAPI, UploadFile, File, Form, HTTPException, BackgroundTasks
+from fastapi import FastAPI, Request, UploadFile, File, Form, HTTPException, BackgroundTasks
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel, Field
@@ -153,6 +154,23 @@ async def lifespan(app: FastAPI):
     yield
 
 app = FastAPI(title="CGo Voice - CGo 播音工厂", lifespan=lifespan)
+
+# 允许同机或局域网前端设计工具（如 CGo TrainLCD）直连调用语音合成接口
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_credentials=False,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+
+@app.middleware("http")
+async def allow_private_network_preflight(request: Request, call_next):
+    response = await call_next(request)
+    if request.headers.get("access-control-request-private-network", "").lower() == "true":
+        response.headers["Access-Control-Allow-Private-Network"] = "true"
+    return response
 
 # 挂载静态文件与 CGoUI 核心资源目录
 app.mount("/cgoui", StaticFiles(directory=str(STATIC_DIR / "cgoui")), name="cgoui")
