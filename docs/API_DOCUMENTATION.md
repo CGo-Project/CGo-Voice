@@ -28,17 +28,24 @@
 - **响应体示例**：
   ```json
   {
-    "status": "online",
-    "version": "1.0.0",
-    "hardware": {
-      "device": "mps",
-      "device_name": "Apple M4 Max (Metal MPS 硬件加速)",
-      "short_name": "Apple M4 Max",
-      "acceleration": "Metal MPS · 36GB 统一内存",
-      "precision": "fp32",
-      "is_gpu": true,
-      "engine": "F5-TTS (Flow Matching 连续流匹配扩散大模型)"
-    }
+    "device": "mps",
+    "device_name": "Apple M4 Max · Metal 加速",
+    "short_name": "Apple M4 Max",
+    "acceleration": "Apple Metal MPS 硬件加速",
+    "precision": "fp16",
+    "is_gpu": true,
+    "engine": "F5-TTS (Flow Matching 连续流匹配扩散大模型)",
+    "realtime_api": true,
+    "models_ready": true,
+    "model_details": { "all_ready": true },
+    "network": {
+      "bind_host": "0.0.0.0",
+      "bind_port": 7860,
+      "lan_accessible": true,
+      "lan_urls": ["http://192.168.1.20:7860"],
+      "auth_required": false
+    },
+    "status_msg": "全系统与声学底模已就绪"
   }
   ```
 
@@ -52,21 +59,18 @@
 - **响应体示例**：
   ```json
   {
-    "models": {
-      "f5_tts": true,
-      "vocos": true,
-      "funasr": true
-    },
     "all_ready": true,
-    "cache_dir": "/Users/username/.cache"
+    "f5_tts": { "name": "F5-TTS 连续流匹配扩散大模型 (F5TTS_v1_Base)", "ready": true, "approx_size": "1.2 GB", "path": "..." },
+    "vocos": { "name": "Vocos 24kHz 声码器 (vocos-mel-24khz)", "ready": true, "approx_size": "50 MB", "path": "..." },
+    "asr": { "name": "FunASR 中文语音识别模型 (paraformer-zh)", "ready": true, "approx_size": "800 MB", "path": "ModelScope Cache" }
   }
   ```
 
 #### `POST /api/models/download`
 在后台触发预训练大模型的下载与校验。
 
-- **请求参数 (JSON)**：
-  - `source` (`string`): 镜像源选择，可选 `"modelscope"` (国内极速) 或 `"huggingface"` (官方源)。
+- **请求参数 (`multipart/form-data` / Form)**：
+  - `mirror` (`string`, 可选): 镜像源地址，默认为 `"https://hf-mirror.com"`；传入空字符串 `""` 时使用 Hugging Face 官方源。
 - **响应体示例**：
   ```json
   {
@@ -81,10 +85,9 @@
 - **响应体示例**：
   ```json
   {
-    "is_downloading": true,
-    "progress": 0.65,
-    "step_name": "正在下载 F5-TTS 连续流匹配主权重 (65%)...",
-    "error": null
+    "status": "downloading",
+    "message": "正在准备获取 F5-TTS 连续流匹配扩散大模型 (约 1.2GB)...",
+    "progress": 20
   }
   ```
 
@@ -99,12 +102,13 @@
   ```json
   [
     {
-      "id": "standard_female",
-      "name": "标准广播女声",
-      "audio_filename": "standard_female.wav",
-      "prompt_text": "欢迎乘坐北京轨道交通列车，本次列车终点站是天安门东。",
-      "audio_url": "/voices/standard_female.wav",
-      "is_default": true
+      "id": "preset_gentle_female",
+      "name": "知性温婉·若澜 (示例)",
+      "category": "female",
+      "prompt_text": "这是一个测试音频，用于克隆出自然温和的中文声音。",
+      "audio_filename": "sample_female.wav",
+      "is_preset": true,
+      "created_at": "2026-10-12"
     }
   ]
   ```
@@ -144,6 +148,20 @@
 
 ### 2.5 单句快速试听与合成
 
+#### `POST /api/phrase/realtime`
+低延迟实时语音合成接口（零落盘内存 WAV 直出，支持前端工具跨域及 Private Network Access 直连）。
+
+- **请求体 (JSON)**：
+  ```json
+  {
+    "text": "下一站，草桥。",
+    "voice_id": "preset_gentle_female",
+    "speed": 1.0,
+    "quality": "fast"
+  }
+  ```
+- **响应**：`200 OK`，`Content-Type: audio/wav` 二进制音频流，响应头包含 `X-Infer-Ms` 与 `X-Voice-Quality`。
+
 #### `POST /api/phrase/preview`
 单句短语快速试听，生成临时预览音频。
 
@@ -151,7 +169,7 @@
   ```json
   {
     "text": "列车运行前方是王府井站。",
-    "voice_id": "standard_female",
+    "voice_id": "preset_gentle_female",
     "speed": 1.0
   }
   ```
@@ -163,6 +181,19 @@
   }
   ```
 
+#### `POST /api/synthesize`
+提交长文本分句异步合成任务。
+
+- **请求体 (JSON)**：
+  ```json
+  {
+    "text": "第一句。第二句。",
+    "voice_id": "preset_gentle_female",
+    "speed": 1.0
+  }
+  ```
+- **响应体**：返回 `task_id` 与分段列表 `segments`，通过 `GET /api/tasks/{task_id}` 轮询状态。
+
 ---
 
 ### 2.6 拓扑连线图批量合成接口
@@ -173,19 +204,20 @@
 - **请求体 (JSON)**：
   ```json
   {
-    "global_voice_id": "standard_female",
+    "global_voice_id": "preset_gentle_female",
     "global_speed": 1.0,
+    "pass_through_mode": true,
     "nodes": [
       { "id": "n1", "text": "列车运行前方是", "label": "前导语" },
       { "id": "n2", "text": "天安门东", "label": "车站1" },
       { "id": "n3", "text": "王府井", "label": "车站2" },
       { "id": "n4", "text": "，请乘客从左侧车门下车。", "label": "尾缀" }
     ],
-    "wires": [
-      { "source_id": "n1", "target_id": "n2" },
-      { "source_id": "n1", "target_id": "n3" },
-      { "source_id": "n2", "target_id": "n4" },
-      { "source_id": "n3", "target_id": "n4" }
+    "edges": [
+      { "from": "n1", "to": "n2" },
+      { "from": "n1", "to": "n3" },
+      { "from": "n2", "to": "n4" },
+      { "from": "n3", "to": "n4" }
     ]
   }
   ```
@@ -193,8 +225,8 @@
   ```json
   {
     "task_id": "graph_e5f6g7h8",
-    "status": "processing",
-    "total_branches": 2
+    "branch_count": 2,
+    "branches": [ ... ]
   }
   ```
 
@@ -205,22 +237,18 @@
   ```json
   {
     "task_id": "graph_e5f6g7h8",
+    "type": "graph",
     "status": "completed",
     "progress": 1.0,
     "step_desc": "全部 2 条支路音频合成完成！",
     "branches": [
       {
-        "branch_index": 1,
-        "path_texts": ["列车运行前方是", "天安门东", "，请乘客从左侧车门下车。"],
+        "id": 1,
+        "title": "音频 1 (前导语 ➔ 车站1 ➔ 尾缀)",
+        "path_labels": ["前导语", "车站1", "尾缀"],
+        "path_node_ids": ["n1", "n2", "n4"],
         "full_text": "列车运行前方是天安门东，请乘客从左侧车门下车。",
         "audio_url": "/outputs/graph_e5f6g7h8_branch_1.wav",
-        "status": "done"
-      },
-      {
-        "branch_index": 2,
-        "path_texts": ["列车运行前方是", "王府井", "，请乘客从左侧车门下车。"],
-        "full_text": "列车运行前方是王府井，请乘客从左侧车门下车。",
-        "audio_url": "/outputs/graph_e5f6g7h8_branch_2.wav",
         "status": "done"
       }
     ],
@@ -230,3 +258,32 @@
 
 #### `GET /api/graph/export-zip/{task_id}`
 将合成完成的所有支路音频以及母带清单一键打包下载为 `.zip` 压缩包。
+
+---
+
+### 2.7 移动端伴侣协同草稿接口
+
+#### `GET /api/mobile/drafts`
+获取移动端推送至桌面收件箱的路径草稿与补录干声列表（最多保留最近 30 条）。
+
+#### `POST /api/mobile/drafts/path`
+保存移动端拖拽拼装的简易路径草稿。
+
+- **请求体 (JSON)**：`title`、`nodes`（非空数组）、`edges`、`summary`。
+
+#### `POST /api/mobile/drafts/take`
+上传移动端补录干声并自动转码为 48kHz 单声道 WAV（单文件最大 25 MB）。
+
+- **请求参数 (`multipart/form-data`)**：`title`、`transcript`、`phrase_label`、`audio_file`。
+
+#### `DELETE /api/mobile/drafts/{draft_id}`
+删除指定草稿并清理关联的干声 `.wav` 文件。
+
+---
+
+## 3. 安全与口令鉴权约定（`--token` / `CGOVOICE_TOKEN`）
+
+- 服务端启动时传入 `--token <口令>` 或设置环境变量 `CGOVOICE_TOKEN` 后，除静态资源与 `GET /api/status` 外，所有 `/api/*`、`/voices/*` 与 `/outputs/*` 请求均需携带：
+  - 请求头 `X-CGo-Token: <口令>` 或 `Authorization: Bearer <口令>`；
+  - 或用于媒体播放/下载的查询参数 `?token=<口令>`。
+- 音频上传接口（`/api/transcribe`、`/api/voices`、`/api/mobile/drafts/take`）统一限制单次上传体积不超过 **25 MB**（超限返回 `413`）。

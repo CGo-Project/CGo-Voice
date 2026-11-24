@@ -16,8 +16,18 @@ from pathlib import Path
 os.environ.setdefault("HF_ENDPOINT", "https://hf-mirror.com")
 
 def get_cache_paths():
-    hf_cache = Path(os.environ.get("HF_HOME", Path.home() / ".cache" / "huggingface" / "hub"))
-    ms_cache = Path(os.environ.get("MODELSCOPE_CACHE", Path.home() / ".cache" / "modelscope"))
+    hf_hub_cache = os.environ.get("HF_HUB_CACHE", "").strip()
+    hf_home = os.environ.get("HF_HOME", "").strip()
+    if hf_hub_cache:
+        hf_cache = Path(hf_hub_cache)
+    elif hf_home:
+        hf_home_path = Path(hf_home)
+        hf_cache = hf_home_path / "hub" if (hf_home_path / "hub").exists() else hf_home_path
+    else:
+        hf_cache = Path.home() / ".cache" / "huggingface" / "hub"
+
+    ms_cache_env = os.environ.get("MODELSCOPE_CACHE", "").strip()
+    ms_cache = Path(ms_cache_env) if ms_cache_env else (Path.home() / ".cache" / "modelscope")
     return hf_cache, ms_cache
 
 def check_models_status():
@@ -25,13 +35,30 @@ def check_models_status():
     检查 F5-TTS 底模、Vocos 声码器与 FunASR 离线语音识别模型就绪情况
     """
     hf_cache, ms_cache = get_cache_paths()
-    
+    hf_candidates = [hf_cache]
+    hf_home = os.environ.get("HF_HOME", "").strip()
+    if hf_home and not os.environ.get("HF_HUB_CACHE", "").strip():
+        hf_home_path = Path(hf_home)
+        for p in (hf_home_path / "hub", hf_home_path):
+            if p not in hf_candidates:
+                hf_candidates.append(p)
+
     # 1. 检查 F5-TTS 模型
-    f5_files = list(hf_cache.glob("models--SWivid--F5-TTS/**/model_*.safetensors")) if hf_cache.exists() else []
+    f5_files = []
+    for cand in hf_candidates:
+        if cand.exists():
+            f5_files = list(cand.glob("models--SWivid--F5-TTS/**/model_*.safetensors"))
+            if f5_files:
+                break
     f5_ok = len(f5_files) > 0
-    
+
     # 2. 检查 Vocos 声码器
-    vocos_files = list(hf_cache.glob("models--charactr--vocos-mel-24khz/**/pytorch_model.bin")) if hf_cache.exists() else []
+    vocos_files = []
+    for cand in hf_candidates:
+        if cand.exists():
+            vocos_files = list(cand.glob("models--charactr--vocos-mel-24khz/**/pytorch_model.bin"))
+            if vocos_files:
+                break
     vocos_ok = len(vocos_files) > 0
     
     # 3. 检查 FunASR (paraformer-zh)
@@ -70,8 +97,10 @@ def download_models(mirror="https://hf-mirror.com", progress_callback=None):
     """
     下载所需的声学大模型与 ASR 模型
     """
-    if mirror:
-        os.environ["HF_ENDPOINT"] = mirror
+    if mirror and str(mirror).strip():
+        os.environ["HF_ENDPOINT"] = str(mirror).strip()
+    else:
+        os.environ["HF_ENDPOINT"] = "https://huggingface.co"
         
     print("=" * 60)
     print("  CGo Voice · 预训练声学大模型自动配置与下载器")
@@ -100,7 +129,7 @@ def download_models(mirror="https://hf-mirror.com", progress_callback=None):
     print("\n[2/2] 正在校验/下载 FunASR 工业级离线转录模型...")
     try:
         from funasr import AutoModel
-        _ = AutoModel(model='paraformer-zh', disable_update=True)
+        _ = AutoModel(model='paraformer-zh', device='cpu', disable_update=True)
         print("  ✓ FunASR 识别模型就绪！")
     except Exception as e:
         print(f"  ✕ FunASR 模型获取出现异常: {e}")
@@ -110,7 +139,7 @@ def download_models(mirror="https://hf-mirror.com", progress_callback=None):
 
     if progress_callback:
         progress_callback("所有模型组件校验并准备就绪！", 100)
-    print("\n🎉 [完成] 所有声学与识别模型配置就绪，可直接启动 CGo Voice 播音工厂！")
+    print("\n[完成] 所有声学与识别模型配置就绪，可直接启动 CGo Voice 播音工厂！")
     return True
 
 def main():

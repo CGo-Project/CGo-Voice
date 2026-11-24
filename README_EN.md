@@ -222,16 +222,20 @@ CGo-Voice/
 
 | Endpoint | Method | Description | Parameters / Payload |
 | :--- | :---: | :--- | :--- |
-| `/api/status` | `GET` | Server status and hardware probe details | Returns device, engine, acceleration info |
-| `/api/models/status` | `GET` | Status of F5-TTS and FunASR weights | Returns readiness booleans for all models |
-| `/api/models/download`| `POST`| Trigger background model download | Accepts `source`: "modelscope" or "huggingface" |
+| `/api/status` | `GET` | Server status and hardware probe details | Returns `device`, `device_name`, `engine`, `acceleration`, `models_ready` |
+| `/api/models/status` | `GET` | Status of F5-TTS, Vocos, and FunASR weights | Returns `all_ready` and `f5_tts` / `vocos` / `asr` details |
+| `/api/models/download`| `POST`| Trigger background model download | Form field `mirror` (e.g. `"https://hf-mirror.com"` or `""` for official) |
+| `/api/models/progress`| `GET` | Query background model download progress | Returns `status`, `message`, `progress` (0–100) |
 | `/api/voices` | `GET` | List all available cloned voices | Returns array of voice objects |
-| `/api/voices` | `POST`| Upload and register new cloned voice | `multipart/form-data`: voice_id, voice_name, ref_text, ref_audio |
-| `/api/asr/transcribe` | `POST`| Speech-to-text alignment via FunASR | Accepts audio slice, returns transcribed text |
-| `/api/tts/synthesize` | `POST`| Single-sentence voice synthesis | Accepts target_text, voice_id, returns audio |
-| `/api/tasks/{task_id}`| `GET` | Query task execution status | Returns progress, status, output_url |
-| `/api/graph/synthesize`| `POST`| Submit wiring DAG and batch generate | Accepts nodes and wires arrays |
-| `/api/graph/export-zip/{task_id}`| `GET` | Export all synthesized branches as ZIP | Returns downloadable zip archive |
+| `/api/voices` | `POST`| Upload and register new cloned voice | `multipart/form-data`: `name`, `prompt_text`, `audio_file` |
+| `/api/voices/{voice_id}`| `DELETE`| Delete a custom cloned voice | Path param `voice_id` |
+| `/api/transcribe` | `POST`| Speech-to-text alignment via FunASR | `multipart/form-data`: `audio_file`, returns `text` |
+| `/api/phrase/realtime`| `POST`| Low-latency realtime WAV synthesis | JSON: `text`, `voice_id`, `speed`, `quality` (`ultra`/`fast`/`standard`) |
+| `/api/phrase/preview` | `POST`| Single-phrase preview synthesis | JSON: `text`, `voice_id`, `speed`, returns `audio_url` |
+| `/api/synthesize` | `POST`| Submit async long-text synthesis task | JSON: `text`, `voice_id`, `speed`, returns `task_id` & `segments` |
+| `/api/tasks/{task_id}`| `GET` | Query task execution status | Returns `progress`, `status`, `audio_url` / `branches` |
+| `/api/graph/synthesize`| `POST`| Submit wiring DAG and batch generate | JSON: `nodes`, `edges`, `branches`, `global_voice_id`, `global_speed` |
+| `/api/graph/export-zip/{task_id}`| `GET` | Export all synthesized branches as ZIP | Returns downloadable `.zip` archive |
 
 ---
 

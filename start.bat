@@ -7,7 +7,7 @@ echo           CGo Voice · CGo 播音工厂
 echo  (基于 F5-TTS 连续流匹配大模型 · 智能全平台硬件加速)
 echo ==========================================================
 
-set HF_ENDPOINT=https://hf-mirror.com
+if not defined HF_ENDPOINT set HF_ENDPOINT=https://hf-mirror.com
 
 if not exist ".venv" (
     echo [*] 未检测到虚拟环境，正在自动初始化环境...
@@ -36,13 +36,14 @@ if not exist ".venv\Scripts\ffmpeg.exe" (
 
 echo [*] 正在启动 CGo 播音工厂服务端 (Port 7860)...
 echo ----------------------------------------------------------
-echo   🚀 浏览器访问地址: http://127.0.0.1:7860
+echo   本机浏览器访问: http://127.0.0.1:7860
+echo   如需手机/平板局域网连接，请使用: start.bat --lan
 echo ----------------------------------------------------------
 
 if exist ".venv\Scripts\python.exe" (
-    ".venv\Scripts\python.exe" server.py
+    ".venv\Scripts\python.exe" server.py %*
 ) else (
-    python server.py
+    python server.py %*
 )
 
 pause
