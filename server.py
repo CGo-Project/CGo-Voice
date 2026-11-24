@@ -7,21 +7,27 @@ import os
 import sys
 import re
 import io
+import copy
+import hmac
+import math
 import wave
 import time
 import json
 import uuid
 import shutil
+import hashlib
 import zipfile
 import asyncio
 import threading
 import subprocess
 import functools
+from datetime import datetime, timezone
 from pathlib import Path
-from typing import Optional, List, Any, Dict
+from typing import Optional, List, Any, Dict, Callable, Tuple
 import numpy as np
 
 tts_engine_lock = threading.Lock()
+tasks_lock = threading.RLock()
 
 from fastapi import FastAPI, Request, UploadFile, File, Form, HTTPException, BackgroundTasks
 from fastapi.middleware.cors import CORSMiddleware
@@ -73,8 +79,17 @@ from text_normalizer import preprocess_text_for_tts
 
 from contextlib import asynccontextmanager
 
-# 任务状态存储
-TASKS_DB = {}
+# 任务状态存储与幂等索引
+TASKS_DB: Dict[str, Dict[str, Any]] = {}
+IDEMPOTENCY_DB: Dict[str, Dict[str, Any]] = {}
+
+DEFAULT_TASK_TTL_SECONDS = int(os.environ.get("CGO_VOICE_TASK_TTL_SECONDS", "3600"))
+DEFAULT_TASK_TIMEOUT_SECONDS = float(os.environ.get("CGO_VOICE_TASK_TIMEOUT_SECONDS", "300"))
+DEFAULT_REALTIME_TIMEOUT_SECONDS = float(os.environ.get("CGO_VOICE_REALTIME_TIMEOUT_SECONDS", "60"))
+TTL_SWEEP_INTERVAL_SECONDS = float(os.environ.get("CGO_VOICE_TTL_SWEEP_INTERVAL_SECONDS", "30"))
+
+# 可注入的音色鉴权钩子: fn(request, voice_id, voice) -> bool | (bool, reason)
+voice_auth_hook: Optional[Callable[..., Any]] = None
 
 os.environ["HF_ENDPOINT"] = os.environ.get("HF_ENDPOINT", "https://hf-mirror.com")
 os.environ["PYTORCH_ENABLE_MPS_FALLBACK"] = "1"
@@ -231,12 +246,371 @@ def _encode_wav_bytes(wav: np.ndarray, sr: int) -> bytes:
         wf.writeframes(pcm.tobytes())
     return buf.getvalue()
 
+def _extract_request_id(request: Optional[Request] = None) -> str:
+    if request is not None:
+        state_rid = getattr(getattr(request, "state", None), "request_id", None)
+        if state_rid:
+            return str(state_rid)
+        header_rid = request.headers.get("X-Request-Id") or request.headers.get("x-request-id")
+        if header_rid and header_rid.strip():
+            return header_rid.strip()
+    return uuid.uuid4().hex
+
+
+def _error_response(
+    status_code: int,
+    code: str,
+    detail: str,
+    request_id: Optional[str] = None,
+    extra: Optional[Dict[str, Any]] = None,
+) -> JSONResponse:
+    rid = request_id or uuid.uuid4().hex
+    payload: Dict[str, Any] = {
+        "detail": str(detail),
+        "message": str(detail),
+        "code": code,
+        "error_code": code,
+        "errorCode": code,
+        "requestId": rid,
+        "request_id": rid,
+    }
+    if extra:
+        for k, v in extra.items():
+            if k not in payload:
+                payload[k] = v
+    return JSONResponse(
+        status_code=status_code,
+        content=payload,
+        headers={"X-Request-Id": rid},
+    )
+
+
+def _iso_utc_from_ts(ts: float) -> str:
+    return datetime.fromtimestamp(ts, tz=timezone.utc).isoformat().replace("+00:00", "Z")
+
+
+def _iso_utc_now() -> str:
+    return _iso_utc_from_ts(time.time())
+
+
+def _is_env_truthy(val: Optional[str]) -> bool:
+    return str(val or "").strip().lower() in ("1", "true", "yes", "on")
+
+
+def _get_task_timeout_seconds() -> float:
+    raw = os.environ.get("CGO_VOICE_TASK_TIMEOUT_SECONDS")
+    if raw:
+        try:
+            val = float(raw)
+            if val > 0:
+                return val
+        except (TypeError, ValueError):
+            pass
+    return float(DEFAULT_TASK_TIMEOUT_SECONDS)
+
+
+def _get_realtime_timeout_seconds() -> float:
+    raw = os.environ.get("CGO_VOICE_REALTIME_TIMEOUT_SECONDS")
+    if raw:
+        try:
+            val = float(raw)
+            if val > 0:
+                return val
+        except (TypeError, ValueError):
+            pass
+    return float(DEFAULT_REALTIME_TIMEOUT_SECONDS)
+
+
+def _ensure_models_ready(request_id: str) -> Optional[JSONResponse]:
+    try:
+        status = check_models_status()
+    except Exception as exc:
+        return _error_response(
+            503,
+            "MODEL_NOT_READY",
+            f"声学底模状态检测失败: {exc}",
+            request_id=request_id,
+        )
+    if not isinstance(status, dict) or not bool(status.get("all_ready")):
+        return _error_response(
+            503,
+            "MODEL_NOT_READY",
+            "声学底模尚未就绪，请先完成模型下载或初始化",
+            request_id=request_id,
+            extra={"model_details": status if isinstance(status, dict) else None},
+        )
+    return None
+
+
+def _extract_auth_token(request: Optional[Request]) -> Optional[str]:
+    if request is None:
+        return None
+    auth_header = request.headers.get("Authorization") or request.headers.get("authorization") or ""
+    if auth_header:
+        parts = auth_header.strip().split(None, 1)
+        if len(parts) == 2 and parts[0].lower() == "bearer" and parts[1].strip():
+            return parts[1].strip()
+    for hdr in ("X-API-Key", "x-api-key", "X-Voice-Token", "x-voice-token"):
+        val = request.headers.get(hdr)
+        if val and val.strip():
+            return val.strip()
+    return None
+
+
+def _is_auth_required() -> bool:
+    return (
+        _is_env_truthy(os.environ.get("CGO_VOICE_REQUIRE_AUTH"))
+        or _is_env_truthy(os.environ.get("CGO_VOICE_ENFORCE_AUTH"))
+    )
+
+
+def _get_expected_auth_tokens() -> List[str]:
+    return [
+        tok
+        for tok in (
+            os.environ.get("CGO_VOICE_AUTH_TOKEN", "").strip(),
+            os.environ.get("CGO_VOICE_API_KEY", "").strip(),
+        )
+        if tok
+    ]
+
+
+def _is_auth_active() -> bool:
+    return voice_auth_hook is not None or _is_auth_required() or bool(_get_expected_auth_tokens())
+
+
+def check_voice_authorization(
+    request: Optional[Request],
+    voice_id: Optional[str],
+    voice: Optional[dict] = None,
+) -> Tuple[bool, str]:
+    if voice_auth_hook is not None:
+        try:
+            hook_res = voice_auth_hook(request, voice_id, voice)
+        except Exception:
+            return (False, "音色访问未授权")
+        if isinstance(hook_res, tuple) and len(hook_res) >= 2:
+            allowed = bool(hook_res[0])
+            reason = str(hook_res[1] or "音色访问未授权")
+            return (allowed, "" if allowed else reason)
+        allowed = bool(hook_res)
+        return (allowed, "" if allowed else "音色访问未授权")
+
+    require_auth = _is_auth_required()
+    expected_tokens = _get_expected_auth_tokens()
+    is_restricted = isinstance(voice, dict) and bool(voice.get("restricted") or voice.get("private"))
+
+    if not require_auth and not expected_tokens and not is_restricted:
+        return (True, "")
+
+    provided = _extract_auth_token(request)
+    if not provided or not expected_tokens:
+        return (False, "音色访问未授权")
+    for expected in expected_tokens:
+        if hmac.compare_digest(provided, expected):
+            return (True, "")
+    return (False, "音色访问未授权")
+
+
+def _resolve_voice(
+    voice_id: Optional[str],
+    allow_default: bool,
+    request_id: str,
+) -> Tuple[Optional[dict], Optional[JSONResponse]]:
+    cleaned = str(voice_id).strip() if voice_id is not None else ""
+    if cleaned:
+        voice = voice_mgr.get_by_id(cleaned)
+        if not voice:
+            return None, _error_response(
+                404,
+                "VOICE_NOT_FOUND",
+                f"未找到指定音色: {cleaned}",
+                request_id=request_id,
+            )
+        return voice, None
+    if allow_default:
+        all_voices = voice_mgr.get_all()
+        if all_voices:
+            return all_voices[0], None
+    return None, _error_response(
+        404,
+        "VOICE_NOT_FOUND",
+        "未找到可用音色",
+        request_id=request_id,
+    )
+
+
+def _resolve_idempotency_key(
+    request: Request,
+    body_key: Optional[str],
+    request_id: str,
+) -> Tuple[Optional[str], Optional[JSONResponse]]:
+    header_raw = request.headers.get("Idempotency-Key") or request.headers.get("idempotency-key")
+    header_key = header_raw.strip() if header_raw and header_raw.strip() else None
+    body_clean = body_key.strip() if body_key and str(body_key).strip() else None
+    if header_key and body_clean and header_key != body_clean:
+        return None, _error_response(
+            400,
+            "INVALID_REQUEST",
+            "请求头 Idempotency-Key 与请求体 idempotency_key 不一致",
+            request_id=request_id,
+        )
+    return (header_key or body_clean), None
+
+
+MAX_TTL_SECONDS = 86400.0 * 365.0
+MIN_SPEED = 0.25
+MAX_SPEED = 4.0
+
+
+def _validate_ttl_seconds(ttl_seconds: Optional[float], request_id: str) -> Tuple[float, Optional[JSONResponse]]:
+    if ttl_seconds is None:
+        return float(DEFAULT_TASK_TTL_SECONDS), None
+    if isinstance(ttl_seconds, bool):
+        return 0.0, _error_response(400, "INVALID_REQUEST", "ttl_seconds 必须为有效数字", request_id=request_id)
+    try:
+        val = float(ttl_seconds)
+    except (TypeError, ValueError):
+        return 0.0, _error_response(400, "INVALID_REQUEST", "ttl_seconds 必须为有效数字", request_id=request_id)
+    if not math.isfinite(val) or val <= 0 or val > MAX_TTL_SECONDS:
+        return 0.0, _error_response(400, "INVALID_REQUEST", "ttl_seconds 必须为有效正数且不超过 365 天", request_id=request_id)
+    return val, None
+
+
+def _validate_speed(speed: Any, request_id: str, field_name: str = "speed") -> Tuple[float, Optional[JSONResponse]]:
+    if isinstance(speed, bool):
+        return 1.0, _error_response(400, "INVALID_REQUEST", f"{field_name} 必须为有效数字", request_id=request_id)
+    try:
+        val = float(speed)
+    except (TypeError, ValueError):
+        return 1.0, _error_response(400, "INVALID_REQUEST", f"{field_name} 必须为有效数字", request_id=request_id)
+    if not math.isfinite(val) or val < MIN_SPEED or val > MAX_SPEED:
+        return 1.0, _error_response(400, "INVALID_REQUEST", f"{field_name} 必须在 [{MIN_SPEED}, {MAX_SPEED}] 范围内", request_id=request_id)
+    return val, None
+
+
+def _compute_script_hash(explicit_hash: Optional[str], canonical_text: str) -> str:
+    if explicit_hash and str(explicit_hash).strip():
+        return str(explicit_hash).strip()
+    digest = hashlib.sha256(canonical_text.encode("utf-8")).hexdigest()
+    return f"sha256:{digest}"
+
+
+def _compute_payload_fingerprint(endpoint: str, payload: Dict[str, Any]) -> str:
+    encoded = json.dumps(
+        {"endpoint": endpoint, "payload": payload},
+        sort_keys=True,
+        ensure_ascii=False,
+        default=str,
+    )
+    return hashlib.sha256(encoded.encode("utf-8")).hexdigest()
+
+
+def _safe_unlink_output_file(file_path: Path) -> None:
+    try:
+        outputs_root = OUTPUTS_DIR.resolve()
+        resolved = file_path.resolve()
+        if resolved.parent == outputs_root and resolved.is_file():
+            resolved.unlink(missing_ok=True)
+    except Exception:
+        pass
+
+
+def _cleanup_task_artifacts(task_id: str, task: Optional[Dict[str, Any]] = None) -> None:
+    if not OUTPUTS_DIR.exists():
+        return
+    prefixes = (f"{task_id}_", f"branches_{task_id}.")
+    try:
+        for entry in list(OUTPUTS_DIR.iterdir()):
+            if entry.name.startswith(prefixes):
+                _safe_unlink_output_file(entry)
+    except Exception:
+        pass
+    if isinstance(task, dict):
+        urls: List[str] = []
+        if task.get("audio_url"):
+            urls.append(str(task["audio_url"]))
+        for seg in task.get("segments") or []:
+            if isinstance(seg, dict) and seg.get("audio_url"):
+                urls.append(str(seg["audio_url"]))
+        for br in task.get("branches") or []:
+            if isinstance(br, dict) and br.get("audio_url"):
+                urls.append(str(br["audio_url"]))
+        for url in urls:
+            if url.startswith("/outputs/"):
+                fname = url[len("/outputs/"):]
+                if fname:
+                    _safe_unlink_output_file(OUTPUTS_DIR / fname)
+
+
+def cleanup_expired_tasks(now: Optional[float] = None) -> int:
+    current = time.time() if now is None else float(now)
+    removed = 0
+    with tasks_lock:
+        expired_task_ids = [
+            tid for tid, t in TASKS_DB.items()
+            if t.get("_expires_at_ts") is not None and current >= float(t["_expires_at_ts"])
+        ]
+        for tid in expired_task_ids:
+            task = TASKS_DB.pop(tid, None)
+            if task is not None:
+                _cleanup_task_artifacts(tid, task)
+                idem_key = task.get("idempotencyKey")
+                if idem_key and idem_key in IDEMPOTENCY_DB:
+                    entry = IDEMPOTENCY_DB.get(idem_key)
+                    if entry and entry.get("task_id") == tid:
+                        IDEMPOTENCY_DB.pop(idem_key, None)
+                removed += 1
+
+        expired_idem_keys = [
+            k for k, entry in IDEMPOTENCY_DB.items()
+            if not entry.get("in_flight")
+            and entry.get("expires_at_ts") is not None
+            and current >= float(entry["expires_at_ts"])
+        ]
+        for k in expired_idem_keys:
+            entry = IDEMPOTENCY_DB.pop(k, None)
+            if entry and entry.get("endpoint") == "/api/phrase/preview":
+                resp = entry.get("response") or {}
+                audio_url = resp.get("audio_url") or ""
+                if isinstance(audio_url, str) and audio_url.startswith("/outputs/"):
+                    _safe_unlink_output_file(OUTPUTS_DIR / audio_url[len("/outputs/"):])
+            removed += 1
+    return removed
+
+
+def _public_task_view(task: Dict[str, Any]) -> Dict[str, Any]:
+    return {k: v for k, v in task.items() if not str(k).startswith("_")}
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     print("[CGo Voice] 服务启动中...")
     hw = detect_hardware()
     print(f"[CGo Voice] 算力拓扑: {hw['device_name']} | 加速特性: {hw['acceleration']}")
-    yield
+    stop_event = asyncio.Event()
+
+    async def _ttl_sweeper():
+        interval = max(1.0, TTL_SWEEP_INTERVAL_SECONDS)
+        while not stop_event.is_set():
+            try:
+                await asyncio.wait_for(stop_event.wait(), timeout=interval)
+            except asyncio.TimeoutError:
+                try:
+                    cleanup_expired_tasks()
+                except Exception:
+                    pass
+
+    sweeper_task = asyncio.create_task(_ttl_sweeper())
+    try:
+        yield
+    finally:
+        stop_event.set()
+        sweeper_task.cancel()
+        try:
+            await sweeper_task
+        except asyncio.CancelledError:
+            pass
 
 app = FastAPI(title="CGo Voice - CGo 播音工厂", lifespan=lifespan)
 
@@ -252,9 +626,13 @@ app.add_middleware(
 
 @app.middleware("http")
 async def allow_private_network_preflight(request: Request, call_next):
+    rid = _extract_request_id(request)
+    request.state.request_id = rid
     response = await call_next(request)
     if request.headers.get("access-control-request-private-network", "").lower() == "true":
         response.headers["Access-Control-Allow-Private-Network"] = "true"
+    if "X-Request-Id" not in response.headers:
+        response.headers["X-Request-Id"] = rid
     return response
 
 # 挂载静态文件与 CGoUI 核心资源目录
@@ -296,7 +674,8 @@ async def get_privacy():
     return FileResponse(STATIC_DIR / "privacy.html")
 
 @app.get("/api/status")
-async def get_status():
+async def get_status(request: Request):
+    request_id = _extract_request_id(request)
     hw = detect_hardware()
     model_st = check_models_status()
     return {
@@ -310,7 +689,8 @@ async def get_status():
         "realtime_api": True,
         "models_ready": model_st["all_ready"],
         "model_details": model_st,
-        "status_msg": "全系统与声学底模已就绪" if model_st["all_ready"] else "声学底模尚未全部就绪"
+        "status_msg": "全系统与声学底模已就绪" if model_st["all_ready"] else "声学底模尚未全部就绪",
+        "requestId": request_id,
     }
 
 @app.get("/api/models/status")
@@ -355,8 +735,26 @@ async def get_download_progress():
     return MODEL_DOWNLOAD_STATE
 
 @app.get("/api/voices")
-async def list_voices():
-    return voice_mgr.get_all()
+async def list_voices(request: Request):
+    request_id = _extract_request_id(request)
+    voices = voice_mgr.get_all()
+    if not _is_auth_active():
+        return voices
+    authorized, reason = check_voice_authorization(request, None, None)
+    if not authorized:
+        return _error_response(
+            403,
+            "VOICE_UNAUTHORIZED",
+            reason or "音色访问未授权",
+            request_id=request_id,
+        )
+    filtered = []
+    for voice in voices:
+        vid = voice.get("id") if isinstance(voice, dict) else None
+        v_allowed, _ = check_voice_authorization(request, vid, voice)
+        if v_allowed:
+            filtered.append(voice)
+    return filtered
 
 asr_model_instance = None
 
@@ -388,20 +786,48 @@ async def transcribe_audio(audio_file: UploadFile = File(...)):
         if tmp_path.exists():
             tmp_path.unlink()
 
+def _sanitize_voice_upload_filename(raw_filename: Optional[str]) -> str:
+    tail = re.split(r"[\\/]+", str(raw_filename or ""))[-1]
+    base = Path(tail).name
+    sanitized = re.sub(r"[^A-Za-z0-9._-]", "_", base)
+    sanitized = re.sub(r"\.\.+", "_", sanitized).strip(".")
+    return sanitized or "upload.wav"
+
+
 @app.post("/api/voices")
 async def create_voice(
+    request: Request,
     name: str = Form(...),
     prompt_text: str = Form(...),
     audio_file: UploadFile = File(...)
 ):
-    tmp_path = VOICES_DIR / f"temp_{uuid.uuid4().hex[:6]}_{audio_file.filename}"
+    request_id = _extract_request_id(request)
+    authorized, reason = check_voice_authorization(request, None, None)
+    if not authorized:
+        return _error_response(
+            403,
+            "VOICE_UNAUTHORIZED",
+            reason or "音色访问未授权",
+            request_id=request_id,
+        )
+
+    safe_filename = _sanitize_voice_upload_filename(audio_file.filename)
+    voices_root = VOICES_DIR.resolve()
+    tmp_path = (VOICES_DIR / f"temp_{uuid.uuid4().hex[:6]}_{safe_filename}").resolve()
+    if tmp_path.parent != voices_root:
+        return _error_response(
+            400,
+            "INVALID_REQUEST",
+            "非法的文件路径",
+            request_id=request_id,
+        )
+    converted_wav = (VOICES_DIR / f"clean_{uuid.uuid4().hex[:6]}.wav").resolve()
     try:
         with open(tmp_path, "wb") as f:
             content = await audio_file.read()
             f.write(content)
             
         # 转码为标准 48kHz 单声道 wav
-        converted_wav = VOICES_DIR / f"clean_{uuid.uuid4().hex[:6]}.wav"
         ffmpeg_bin = VENV_BIN / "ffmpeg"
         cmd = [
             str(ffmpeg_bin if ffmpeg_bin.exists() else "ffmpeg"),
@@ -409,9 +835,12 @@ async def create_voice(
             "-ar", "48000", "-ac", "1",
             str(converted_wav)
         ]
-        res = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
-        if res.returncode != 0:
-            # fallback: 直接重命名
+        try:
+            res = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+            if res.returncode != 0:
+                # fallback: 直接重命名
+                shutil.copy2(tmp_path, converted_wav)
+        except OSError:
             shutil.copy2(tmp_path, converted_wav)
 
         voice_meta = voice_mgr.add_custom_voice(
@@ -420,28 +849,63 @@ async def create_voice(
             audio_file_path=converted_wav
         )
         return voice_meta
+    except HTTPException:
+        raise
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
     finally:
         if tmp_path.exists():
             tmp_path.unlink()
-        if 'converted_wav' in locals() and converted_wav.exists():
+        if converted_wav.exists():
             converted_wav.unlink()
 
 @app.delete("/api/voices/{voice_id}")
-async def delete_voice(voice_id: str):
+async def delete_voice(voice_id: str, request: Request):
+    request_id = _extract_request_id(request)
+    target_voice = voice_mgr.get_by_id(voice_id)
+    authorized, reason = check_voice_authorization(request, voice_id, target_voice)
+    if not authorized:
+        return _error_response(
+            403,
+            "VOICE_UNAUTHORIZED",
+            reason or "音色访问未授权",
+            request_id=request_id,
+        )
     success = voice_mgr.delete_voice(voice_id)
     if not success:
-        raise HTTPException(status_code=404, detail="音色不存在或不可删除")
+        return _error_response(
+            404,
+            "VOICE_NOT_FOUND",
+            "音色不存在或不可删除",
+            request_id=request_id,
+        )
     return {"status": "success"}
 
 @app.post("/api/voices/clear")
-async def clear_voices():
+async def clear_voices(request: Request):
+    request_id = _extract_request_id(request)
+    authorized, reason = check_voice_authorization(request, None, None)
+    if not authorized:
+        return _error_response(
+            403,
+            "VOICE_UNAUTHORIZED",
+            reason or "音色访问未授权",
+            request_id=request_id,
+        )
     kept = voice_mgr.clear_custom_voices()
     return {"status": "success", "voices": kept}
 
 @app.post("/api/voices/reset")
-async def reset_voices():
+async def reset_voices(request: Request):
+    request_id = _extract_request_id(request)
+    authorized, reason = check_voice_authorization(request, None, None)
+    if not authorized:
+        return _error_response(
+            403,
+            "VOICE_UNAUTHORIZED",
+            reason or "音色访问未授权",
+            request_id=request_id,
+        )
     defaults = voice_mgr.reset_default_voices()
     return {"status": "success", "voices": defaults}
 
@@ -451,6 +915,14 @@ class SynthesizeRequest(BaseModel):
     speed: float = 1.0
     temperature: float = 1.0
     split_method: str = "cut5"
+    idempotency_key: Optional[str] = Field(None, alias="idempotencyKey")
+    route_pattern_revision: Optional[str] = Field(None, alias="routePatternRevision")
+    script_hash: Optional[str] = Field(None, alias="scriptHash")
+    ttl_seconds: Optional[float] = Field(None, alias="ttlSeconds")
+
+    class Config:
+        populate_by_name = True
+        extra = "allow"
 
 def split_text_to_sentences(text: str) -> List[str]:
     import re
@@ -597,105 +1069,339 @@ def synthesize_sentence_f5(ref_audio: Path, prompt_text: str, text: str, output_
     return False
 
 @app.post("/api/synthesize")
-async def synthesize_text(req: SynthesizeRequest, background_tasks: BackgroundTasks):
-    voice = voice_mgr.get_by_id(req.voice_id)
-    if not voice:
-        raise HTTPException(status_code=400, detail="未找到所选音色")
+async def synthesize_text(req: SynthesizeRequest, request: Request, background_tasks: BackgroundTasks):
+    request_id = _extract_request_id(request)
+    cleanup_expired_tasks()
 
-    task_id = f"task_{uuid.uuid4().hex[:8]}"
+    # 1. 503 MODEL_NOT_READY
+    model_err = _ensure_models_ready(request_id)
+    if model_err is not None:
+        return model_err
+
+    # 2. 403 VOICE_UNAUTHORIZED (check before 404 to prevent voice enumeration)
+    req_voice_id = str(req.voice_id).strip() if req.voice_id is not None else ""
+    candidate_voice = voice_mgr.get_by_id(req_voice_id) if req_voice_id else None
+    allowed, reason = check_voice_authorization(request, req_voice_id, candidate_voice)
+    if not allowed:
+        return _error_response(403, "VOICE_UNAUTHORIZED", reason, request_id=request_id)
+
+    # 3. 404 VOICE_NOT_FOUND (no silent fallback)
+    voice, voice_err = _resolve_voice(req.voice_id, allow_default=False, request_id=request_id)
+    if voice_err is not None:
+        return voice_err
+
+    # 4. 400 INVALID_REQUEST
+    idem_key, idem_err = _resolve_idempotency_key(request, req.idempotency_key, request_id)
+    if idem_err is not None:
+        return idem_err
+    ttl_sec, ttl_err = _validate_ttl_seconds(req.ttl_seconds, request_id)
+    if ttl_err is not None:
+        return ttl_err
+    speed_val, speed_err = _validate_speed(req.speed, request_id)
+    if speed_err is not None:
+        return speed_err
+
+    script_hash = _compute_script_hash(req.script_hash, req.text)
+    fingerprint = _compute_payload_fingerprint(
+        "/api/synthesize",
+        {
+            "text": req.text,
+            "voice_id": voice["id"],
+            "speed": speed_val,
+            "temperature": req.temperature,
+            "split_method": req.split_method,
+            "route_pattern_revision": req.route_pattern_revision,
+            "script_hash": script_hash,
+        },
+    )
+
     sentences = split_text_to_sentences(req.text)
     if not sentences:
         sentences = [req.text]
 
-    segment_items = [
-        {
-            "id": idx,
-            "text": s,
-            "status": "pending",
-            "audio_url": None
-        }
-        for idx, s in enumerate(sentences)
-    ]
+    with tasks_lock:
+        cleanup_expired_tasks()
+        if idem_key and idem_key in IDEMPOTENCY_DB:
+            entry = IDEMPOTENCY_DB[idem_key]
+            if entry.get("fingerprint") != fingerprint:
+                return _error_response(
+                    409,
+                    "IDEMPOTENCY_CONFLICT",
+                    "幂等键冲突：请求参数与已有任务不一致",
+                    request_id=request_id,
+                )
+            existing_task = TASKS_DB.get(entry.get("task_id", ""))
+            if existing_task and not existing_task.get("cancelled"):
+                return {
+                    "task_id": existing_task["task_id"],
+                    "segments": copy.deepcopy(existing_task["segments"]),
+                    "idempotencyKey": existing_task.get("idempotencyKey"),
+                    "routePatternRevision": existing_task.get("routePatternRevision"),
+                    "scriptHash": existing_task.get("scriptHash"),
+                    "expiresAt": existing_task.get("expiresAt"),
+                    "requestId": request_id,
+                    "deduplicated": True,
+                }
 
-    TASKS_DB[task_id] = {
-        "task_id": task_id,
-        "voice_id": req.voice_id,
-        "voice_name": voice["name"],
-        "status": "processing",
-        "progress": 0.0,
-        "segments": segment_items,
-        "audio_url": None,
-        "elapsed": 0.0,
-        "start_time": time.time()
-    }
+        task_id = f"task_{uuid.uuid4().hex[:8]}"
+        segment_items = [
+            {
+                "id": idx,
+                "text": s,
+                "status": "pending",
+                "audio_url": None,
+            }
+            for idx, s in enumerate(sentences)
+        ]
+
+        now_ts = time.time()
+        expires_at_ts = now_ts + ttl_sec
+        expires_at_iso = _iso_utc_from_ts(expires_at_ts)
+        timeout_sec = _get_task_timeout_seconds()
+
+        TASKS_DB[task_id] = {
+            "task_id": task_id,
+            "type": "classic",
+            "voice_id": voice["id"],
+            "voice_name": voice["name"],
+            "status": "processing",
+            "progress": 0.0,
+            "segments": segment_items,
+            "audio_url": None,
+            "elapsed": 0.0,
+            "start_time": now_ts,
+            "routePatternRevision": req.route_pattern_revision,
+            "scriptHash": script_hash,
+            "expiresAt": expires_at_iso,
+            "idempotencyKey": idem_key,
+            "cancelled": False,
+            "requestId": request_id,
+            "error_code": None,
+            "_expires_at_ts": expires_at_ts,
+            "_timeout_seconds": timeout_sec,
+        }
+
+        if idem_key:
+            IDEMPOTENCY_DB[idem_key] = {
+                "fingerprint": fingerprint,
+                "endpoint": "/api/synthesize",
+                "task_id": task_id,
+                "expires_at_ts": expires_at_ts,
+                "expiresAt": expires_at_iso,
+            }
 
     background_tasks.add_task(
         process_task_background,
         task_id=task_id,
         voice=voice,
         sentences=sentences,
-        speed=req.speed
+        speed=req.speed,
     )
 
     return {
         "task_id": task_id,
-        "segments": segment_items
+        "segments": segment_items,
+        "idempotencyKey": idem_key,
+        "routePatternRevision": req.route_pattern_revision,
+        "scriptHash": script_hash,
+        "expiresAt": expires_at_iso,
+        "requestId": request_id,
     }
 
+
+def _is_task_cancelled(task_id: str, task: Optional[Dict[str, Any]] = None) -> bool:
+    with tasks_lock:
+        current = TASKS_DB.get(task_id)
+        if current is None:
+            return True
+        if current.get("cancelled") or current.get("status") == "cancelled":
+            return True
+        if task is not None and task is not current and task.get("cancelled"):
+            return True
+    return False
+
+
 async def process_task_background(task_id: str, voice: dict, sentences: List[str], speed: float):
-    task = TASKS_DB[task_id]
+    with tasks_lock:
+        task = TASKS_DB.get(task_id)
+        if task is None or task.get("cancelled") or task.get("status") == "cancelled":
+            _cleanup_task_artifacts(task_id, task)
+            return
+        timeout_sec = float(task.get("_timeout_seconds") or _get_task_timeout_seconds())
+        segments = task["segments"]
+        start_time = float(task.get("start_time") or time.time())
+
+    deadline = time.monotonic() + timeout_sec
     try:
         ref_audio = VOICES_DIR / voice["audio_filename"]
         prompt_text = voice["prompt_text"]
 
         seg_audio_files = []
-        
-        for idx, seg in enumerate(task["segments"]):
-            seg["status"] = "processing"
+
+        for idx, seg in enumerate(segments):
+            if _is_task_cancelled(task_id, task):
+                _cleanup_task_artifacts(task_id, task)
+                return
+
+            with tasks_lock:
+                seg["status"] = "processing"
             out_filename = f"{task_id}_seg_{idx}.wav"
             seg_out_path = OUTPUTS_DIR / out_filename
-            
-            await asyncio.to_thread(
-                synthesize_sentence_f5,
-                ref_audio=ref_audio,
-                prompt_text=prompt_text,
-                text=seg["text"],
-                output_path=seg_out_path,
-                speed=speed
+
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                raise TimeoutError("语音合成任务超时")
+
+            await asyncio.wait_for(
+                asyncio.to_thread(
+                    synthesize_sentence_f5,
+                    ref_audio=ref_audio,
+                    prompt_text=prompt_text,
+                    text=seg["text"],
+                    output_path=seg_out_path,
+                    speed=speed,
+                ),
+                timeout=remaining,
             )
+            if _is_task_cancelled(task_id, task):
+                _cleanup_task_artifacts(task_id, task)
+                return
+
             optimize_phrase_segment_audio(seg_out_path, seg["text"])
-            
-            seg["status"] = "done"
-            seg["audio_url"] = f"/outputs/{out_filename}"
-            seg_audio_files.append(seg_out_path)
-            
-            task["progress"] = (idx + 1) / len(sentences)
+
+            if _is_task_cancelled(task_id, task):
+                _cleanup_task_artifacts(task_id, task)
+                return
+
+            with tasks_lock:
+                seg["status"] = "done"
+                seg["audio_url"] = f"/outputs/{out_filename}"
+                seg_audio_files.append(seg_out_path)
+                task["progress"] = (idx + 1) / max(1, len(sentences))
+
             await asyncio.sleep(0.05)
+
+        if _is_task_cancelled(task_id, task):
+            _cleanup_task_artifacts(task_id, task)
+            return
 
         # 合并为完整音频 (无缝高质量拼接)
         master_filename = f"{task_id}_full.wav"
         master_path = OUTPUTS_DIR / master_filename
-        
+
         combined = AudioSegment.empty()
         for p in seg_audio_files:
             combined += AudioSegment.from_file(str(p))
         combined.export(str(master_path), format="wav")
 
-        task["status"] = "completed"
-        task["audio_url"] = f"/outputs/{master_filename}"
-        task["elapsed"] = f"{time.time() - task['start_time']:.2f}"
+        with tasks_lock:
+            if task.get("cancelled") or task.get("status") == "cancelled" or task_id not in TASKS_DB:
+                _cleanup_task_artifacts(task_id, task)
+                return
+            task["status"] = "completed"
+            task["audio_url"] = f"/outputs/{master_filename}"
+            task["elapsed"] = f"{time.time() - start_time:.2f}"
+    except (TimeoutError, asyncio.TimeoutError):
+        with tasks_lock:
+            if not task.get("cancelled") and task.get("status") != "cancelled":
+                task["status"] = "timeout"
+                task["error_code"] = "TASK_TIMEOUT"
+                task["code"] = "TASK_TIMEOUT"
+                task["error"] = "语音合成任务超时"
+                task["elapsed"] = f"{time.time() - start_time:.2f}"
+        _cleanup_task_artifacts(task_id, task)
     except Exception as e:
         import traceback
         traceback.print_exc()
-        task["status"] = "error"
-        task["error"] = str(e)
-        task["elapsed"] = f"{time.time() - task['start_time']:.2f}"
+        with tasks_lock:
+            if not task.get("cancelled") and task.get("status") != "cancelled":
+                task["status"] = "error"
+                task["error_code"] = "SYNTHESIS_FAILED"
+                task["error"] = str(e)
+                task["elapsed"] = f"{time.time() - start_time:.2f}"
+        _cleanup_task_artifacts(task_id, task)
+
+
+def _check_task_voice_authorization(request: Request, task: Optional[Dict[str, Any]], request_id: str) -> Optional[JSONResponse]:
+    allowed, reason = check_voice_authorization(request, None, None)
+    if not allowed:
+        return _error_response(403, "VOICE_UNAUTHORIZED", reason or "音色访问未授权", request_id=request_id)
+    if not task:
+        return None
+    candidate_vids = []
+    if task.get("voice_id"):
+        candidate_vids.append(str(task.get("voice_id")))
+    for v in task.get("voice_ids") or []:
+        if v and str(v) not in candidate_vids:
+            candidate_vids.append(str(v))
+    for vid in candidate_vids:
+        v_meta = voice_mgr.get_by_id(vid)
+        v_allowed, v_reason = check_voice_authorization(request, vid, v_meta)
+        if not v_allowed:
+            return _error_response(403, "VOICE_UNAUTHORIZED", v_reason or "音色访问未授权", request_id=request_id)
+    return None
+
 
 @app.get("/api/tasks/{task_id}")
-async def get_task_status(task_id: str):
-    if task_id not in TASKS_DB:
-        raise HTTPException(status_code=404, detail="任务不存在")
-    return TASKS_DB[task_id]
+async def get_task_status(task_id: str, request: Request):
+    request_id = _extract_request_id(request)
+    auth_err = _check_task_voice_authorization(request, None, request_id)
+    if auth_err is not None:
+        return auth_err
+    cleanup_expired_tasks()
+    with tasks_lock:
+        task = TASKS_DB.get(task_id)
+        if not task:
+            return _error_response(404, "TASK_NOT_FOUND", "任务不存在或已过期", request_id=request_id)
+        task_snapshot = copy.deepcopy(task)
+    auth_err = _check_task_voice_authorization(request, task_snapshot, request_id)
+    if auth_err is not None:
+        return auth_err
+    return _public_task_view(task_snapshot)
+
+
+@app.delete("/api/tasks/{task_id}")
+async def cancel_task(task_id: str, request: Request):
+    request_id = _extract_request_id(request)
+    auth_err = _check_task_voice_authorization(request, None, request_id)
+    if auth_err is not None:
+        return auth_err
+    cleanup_expired_tasks()
+    with tasks_lock:
+        task = TASKS_DB.get(task_id)
+        if not task or task.get("cancelled") or task.get("status") == "cancelled":
+            return _error_response(404, "TASK_NOT_FOUND", "任务不存在或已取消", request_id=request_id)
+        task_snapshot = {"voice_id": task.get("voice_id"), "voice_ids": copy.deepcopy(task.get("voice_ids"))}
+    auth_err = _check_task_voice_authorization(request, task_snapshot, request_id)
+    if auth_err is not None:
+        return auth_err
+    with tasks_lock:
+        task = TASKS_DB.get(task_id)
+        if not task or task.get("cancelled") or task.get("status") == "cancelled":
+            return _error_response(404, "TASK_NOT_FOUND", "任务不存在或已取消", request_id=request_id)
+        task["cancelled"] = True
+        task["status"] = "cancelled"
+        task["cancelledAt"] = _iso_utc_now()
+        task["step_desc"] = "任务已取消"
+        start_ts = task.get("start_time")
+        if start_ts is not None:
+            task["elapsed"] = f"{time.time() - float(start_ts):.2f}"
+        idem_key = task.get("idempotencyKey")
+        if idem_key and idem_key in IDEMPOTENCY_DB:
+            entry = IDEMPOTENCY_DB.get(idem_key)
+            if entry and entry.get("task_id") == task_id:
+                IDEMPOTENCY_DB.pop(idem_key, None)
+        _cleanup_task_artifacts(task_id, task)
+    return JSONResponse(
+        status_code=200,
+        content={
+            "status": "cancelled",
+            "task_id": task_id,
+            "cancelled": True,
+            "requestId": request_id,
+        },
+        headers={"X-Request-Id": request_id},
+    )
 
 def _resolve_realtime_params(quality: str, hw: Dict[str, Any]) -> tuple:
     q = (quality or "fast").strip().lower()
@@ -716,17 +1422,17 @@ def synthesize_realtime_wav_bytes(
     """
     低延迟实时语音合成：FP16 + 缓存参考音频张量 + 自适应采样步数 + 内存 WAV 编码（零落盘）
     """
-    from f5_tts.infer.utils_infer import infer_batch_process
-
-    clean_text = preprocess_chinese_text_for_tts(text).strip()
-    if not clean_text:
-        return (_encode_wav_bytes(np.zeros(2400, dtype=np.float32), 24000), 0)
-
     hw = detect_hardware()
     safe_quality, nfe_step, cfg_strength = _resolve_realtime_params(quality, hw)
+    clean_text = (preprocess_chinese_text_for_tts(text) or "").strip()
+    if not clean_text or not re.search(r"[^\W_]", clean_text):
+        return (_encode_wav_bytes(np.zeros(2400, dtype=np.float32), 24000), 0, safe_quality)
+
     t0 = time.perf_counter()
 
     try:
+        from f5_tts.infer.utils_infer import infer_batch_process
+
         with tts_engine_lock:
             f5 = get_f5_model()
             audio_tensor, sr, proc_ref_text = _get_cached_ref_audio(ref_audio, prompt_text)
@@ -771,29 +1477,163 @@ class RealtimePhraseRequest(BaseModel):
     voice_id: Optional[str] = None
     speed: float = 1.0
     quality: str = "fast"
+    idempotency_key: Optional[str] = Field(None, alias="idempotencyKey")
+    route_pattern_revision: Optional[str] = Field(None, alias="routePatternRevision")
+    script_hash: Optional[str] = Field(None, alias="scriptHash")
+    ttl_seconds: Optional[float] = Field(None, alias="ttlSeconds")
+
+    class Config:
+        populate_by_name = True
+        extra = "allow"
 
 
 @app.post("/api/phrase/realtime")
-async def realtime_phrase(req: RealtimePhraseRequest):
-    voice_id = req.voice_id
-    voice = voice_mgr.get_by_id(voice_id) if voice_id else None
-    if not voice:
-        all_voices = voice_mgr.get_all()
-        voice = all_voices[0] if all_voices else None
-    if not voice:
-        raise HTTPException(status_code=400, detail="未找到可用音色")
+async def realtime_phrase(req: RealtimePhraseRequest, request: Request):
+    request_id = _extract_request_id(request)
+    cleanup_expired_tasks()
+
+    # 1. 503 MODEL_NOT_READY
+    model_err = _ensure_models_ready(request_id)
+    if model_err is not None:
+        return model_err
+
+    # 2. 403 VOICE_UNAUTHORIZED
+    req_voice_id = str(req.voice_id).strip() if req.voice_id is not None else ""
+    if req_voice_id:
+        candidate_voice_id: Optional[str] = req_voice_id
+        candidate_voice = voice_mgr.get_by_id(req_voice_id)
+    else:
+        candidate_voice = (voice_mgr.get_all() or [None])[0]
+        candidate_voice_id = candidate_voice.get("id") if isinstance(candidate_voice, dict) else None
+    allowed, reason = check_voice_authorization(request, candidate_voice_id, candidate_voice)
+    if not allowed:
+        return _error_response(403, "VOICE_UNAUTHORIZED", reason, request_id=request_id)
+
+    # 3. 404 VOICE_NOT_FOUND (only allow default when omitted/None/empty)
+    voice, voice_err = _resolve_voice(req.voice_id, allow_default=True, request_id=request_id)
+    if voice_err is not None:
+        return voice_err
+
+    # 4. 400 INVALID_REQUEST
+    idem_key, idem_err = _resolve_idempotency_key(request, req.idempotency_key, request_id)
+    if idem_err is not None:
+        return idem_err
+    ttl_sec, ttl_err = _validate_ttl_seconds(req.ttl_seconds, request_id)
+    if ttl_err is not None:
+        return ttl_err
+    speed_val, speed_err = _validate_speed(req.speed, request_id)
+    if speed_err is not None:
+        return speed_err
+
+    clean_input = req.text.strip()
+    script_hash = _compute_script_hash(req.script_hash, clean_input)
+    fingerprint = _compute_payload_fingerprint(
+        "/api/phrase/realtime",
+        {
+            "text": clean_input,
+            "voice_id": voice["id"],
+            "speed": speed_val,
+            "quality": req.quality,
+            "route_pattern_revision": req.route_pattern_revision,
+            "script_hash": script_hash,
+        },
+    )
+
+    timeout_sec = _get_realtime_timeout_seconds()
+    reserved_entry: Optional[Dict[str, Any]] = None
+    reserved_event: Optional[threading.Event] = None
+
+    if idem_key:
+        while True:
+            wait_event: Optional[threading.Event] = None
+            with tasks_lock:
+                cleanup_expired_tasks()
+                if idem_key in IDEMPOTENCY_DB:
+                    entry = IDEMPOTENCY_DB[idem_key]
+                    if entry.get("fingerprint") != fingerprint:
+                        return _error_response(
+                            409,
+                            "IDEMPOTENCY_CONFLICT",
+                            "幂等键冲突：请求参数与已有请求不一致",
+                            request_id=request_id,
+                        )
+                    if entry.get("in_flight"):
+                        wait_event = entry.get("event")
+                    else:
+                        cached_wav = entry.get("wav_bytes")
+                        if cached_wav is not None:
+                            return Response(
+                                content=cached_wav,
+                                media_type="audio/wav",
+                                headers={
+                                    "X-Infer-Ms": str(entry.get("elapsed_ms", 0)),
+                                    "X-Voice-Quality": str(entry.get("safe_quality", "fast")),
+                                    "Cache-Control": "no-store",
+                                    "X-Request-Id": request_id,
+                                    "X-Idempotency-Replay": "true",
+                                },
+                            )
+                        IDEMPOTENCY_DB.pop(idem_key, None)
+                if wait_event is None and idem_key not in IDEMPOTENCY_DB:
+                    reserved_event = threading.Event()
+                    reserved_entry = {
+                        "fingerprint": fingerprint,
+                        "endpoint": "/api/phrase/realtime",
+                        "in_flight": True,
+                        "event": reserved_event,
+                        "expires_at_ts": time.time() + max(ttl_sec, timeout_sec + 30.0),
+                    }
+                    IDEMPOTENCY_DB[idem_key] = reserved_entry
+                    break
+            if wait_event is not None:
+                completed = await asyncio.to_thread(wait_event.wait, timeout_sec + 5.0)
+                if not completed:
+                    return _error_response(504, "TASK_TIMEOUT", "实时语音合成超时", request_id=request_id)
 
     ref_audio = VOICES_DIR / voice["audio_filename"]
     prompt_text = voice["prompt_text"]
+    completed_ok = False
 
-    wav_bytes, elapsed_ms, safe_quality = await asyncio.to_thread(
-        synthesize_realtime_wav_bytes,
-        ref_audio=ref_audio,
-        prompt_text=prompt_text,
-        text=req.text.strip(),
-        speed=req.speed,
-        quality=req.quality,
-    )
+    try:
+        try:
+            wav_bytes, elapsed_ms, safe_quality = await asyncio.wait_for(
+                asyncio.to_thread(
+                    synthesize_realtime_wav_bytes,
+                    ref_audio=ref_audio,
+                    prompt_text=prompt_text,
+                    text=clean_input,
+                    speed=speed_val,
+                    quality=req.quality,
+                ),
+                timeout=timeout_sec,
+            )
+        except (TimeoutError, asyncio.TimeoutError):
+            return _error_response(504, "TASK_TIMEOUT", "实时语音合成超时", request_id=request_id)
+        except Exception as exc:
+            return _error_response(500, "SYNTHESIS_FAILED", f"实时语音合成失败: {exc}", request_id=request_id)
+
+        if idem_key:
+            expires_at_ts = time.time() + ttl_sec
+            with tasks_lock:
+                IDEMPOTENCY_DB[idem_key] = {
+                    "fingerprint": fingerprint,
+                    "endpoint": "/api/phrase/realtime",
+                    "wav_bytes": wav_bytes,
+                    "elapsed_ms": elapsed_ms,
+                    "safe_quality": safe_quality,
+                    "expires_at_ts": expires_at_ts,
+                    "expiresAt": _iso_utc_from_ts(expires_at_ts),
+                }
+                completed_ok = True
+    finally:
+        if reserved_entry is not None:
+            if not completed_ok and idem_key:
+                with tasks_lock:
+                    if IDEMPOTENCY_DB.get(idem_key) is reserved_entry:
+                        IDEMPOTENCY_DB.pop(idem_key, None)
+            if reserved_event is not None:
+                reserved_event.set()
+
     return Response(
         content=wav_bytes,
         media_type="audio/wav",
@@ -801,6 +1641,7 @@ async def realtime_phrase(req: RealtimePhraseRequest):
             "X-Infer-Ms": str(elapsed_ms),
             "X-Voice-Quality": safe_quality,
             "Cache-Control": "no-store",
+            "X-Request-Id": request_id,
         },
     )
 
@@ -809,34 +1650,179 @@ class PhrasePreviewRequest(BaseModel):
     text: str
     voice_id: Optional[str] = None
     speed: float = 1.0
+    idempotency_key: Optional[str] = Field(None, alias="idempotencyKey")
+    route_pattern_revision: Optional[str] = Field(None, alias="routePatternRevision")
+    script_hash: Optional[str] = Field(None, alias="scriptHash")
+    ttl_seconds: Optional[float] = Field(None, alias="ttlSeconds")
+
+    class Config:
+        populate_by_name = True
+        extra = "allow"
+
 
 @app.post("/api/phrase/preview")
-async def preview_phrase(req: PhrasePreviewRequest):
-    voice_id = req.voice_id
-    voice = voice_mgr.get_by_id(voice_id) if voice_id else None
-    if not voice:
-        all_voices = voice_mgr.get_all()
-        voice = all_voices[0] if all_voices else None
-    if not voice:
-        raise HTTPException(status_code=400, detail="未找到可用音色")
-    
+async def preview_phrase(req: PhrasePreviewRequest, request: Request):
+    request_id = _extract_request_id(request)
+    cleanup_expired_tasks()
+
+    # 1. 503 MODEL_NOT_READY
+    model_err = _ensure_models_ready(request_id)
+    if model_err is not None:
+        return model_err
+
+    # 2. 403 VOICE_UNAUTHORIZED
+    req_voice_id = str(req.voice_id).strip() if req.voice_id is not None else ""
+    if req_voice_id:
+        candidate_voice_id: Optional[str] = req_voice_id
+        candidate_voice = voice_mgr.get_by_id(req_voice_id)
+    else:
+        candidate_voice = (voice_mgr.get_all() or [None])[0]
+        candidate_voice_id = candidate_voice.get("id") if isinstance(candidate_voice, dict) else None
+    allowed, reason = check_voice_authorization(request, candidate_voice_id, candidate_voice)
+    if not allowed:
+        return _error_response(403, "VOICE_UNAUTHORIZED", reason, request_id=request_id)
+
+    # 3. 404 VOICE_NOT_FOUND (only allow default when omitted/None/empty)
+    voice, voice_err = _resolve_voice(req.voice_id, allow_default=True, request_id=request_id)
+    if voice_err is not None:
+        return voice_err
+
+    # 4. 400 INVALID_REQUEST
+    idem_key, idem_err = _resolve_idempotency_key(request, req.idempotency_key, request_id)
+    if idem_err is not None:
+        return idem_err
+    ttl_sec, ttl_err = _validate_ttl_seconds(req.ttl_seconds, request_id)
+    if ttl_err is not None:
+        return ttl_err
+    speed_val, speed_err = _validate_speed(req.speed, request_id)
+    if speed_err is not None:
+        return speed_err
+
+    clean_input = req.text.strip()
+    script_hash = _compute_script_hash(req.script_hash, clean_input)
+    fingerprint = _compute_payload_fingerprint(
+        "/api/phrase/preview",
+        {
+            "text": clean_input,
+            "voice_id": voice["id"],
+            "speed": speed_val,
+            "route_pattern_revision": req.route_pattern_revision,
+            "script_hash": script_hash,
+        },
+    )
+
+    timeout_sec = _get_realtime_timeout_seconds()
+    reserved_entry: Optional[Dict[str, Any]] = None
+    reserved_event: Optional[threading.Event] = None
+
+    if idem_key:
+        while True:
+            wait_event: Optional[threading.Event] = None
+            with tasks_lock:
+                cleanup_expired_tasks()
+                if idem_key in IDEMPOTENCY_DB:
+                    entry = IDEMPOTENCY_DB[idem_key]
+                    if entry.get("fingerprint") != fingerprint:
+                        return _error_response(
+                            409,
+                            "IDEMPOTENCY_CONFLICT",
+                            "幂等键冲突：请求参数与已有请求不一致",
+                            request_id=request_id,
+                        )
+                    if entry.get("in_flight"):
+                        wait_event = entry.get("event")
+                    else:
+                        cached_resp = entry.get("response") or {}
+                        audio_url = cached_resp.get("audio_url") or ""
+                        if isinstance(audio_url, str) and audio_url.startswith("/outputs/"):
+                            cached_file = OUTPUTS_DIR / audio_url[len("/outputs/"):]
+                            if cached_file.exists():
+                                return {
+                                    "status": "success",
+                                    "audio_url": audio_url,
+                                    "idempotencyKey": idem_key,
+                                    "routePatternRevision": req.route_pattern_revision,
+                                    "scriptHash": script_hash,
+                                    "expiresAt": entry.get("expiresAt"),
+                                    "requestId": request_id,
+                                    "deduplicated": True,
+                                }
+                        IDEMPOTENCY_DB.pop(idem_key, None)
+                if wait_event is None and idem_key not in IDEMPOTENCY_DB:
+                    reserved_event = threading.Event()
+                    reserved_entry = {
+                        "fingerprint": fingerprint,
+                        "endpoint": "/api/phrase/preview",
+                        "in_flight": True,
+                        "event": reserved_event,
+                        "expires_at_ts": time.time() + max(ttl_sec, timeout_sec + 30.0),
+                    }
+                    IDEMPOTENCY_DB[idem_key] = reserved_entry
+                    break
+            if wait_event is not None:
+                completed = await asyncio.to_thread(wait_event.wait, timeout_sec + 5.0)
+                if not completed:
+                    return _error_response(504, "TASK_TIMEOUT", "短语试听合成超时", request_id=request_id)
+
     ref_audio = VOICES_DIR / voice["audio_filename"]
     prompt_text = voice["prompt_text"]
-    
+
     preview_id = f"prev_{uuid.uuid4().hex[:8]}"
     out_filename = f"{preview_id}.wav"
     out_path = OUTPUTS_DIR / out_filename
-    
-    await asyncio.to_thread(
-        synthesize_sentence_f5,
-        ref_audio=ref_audio,
-        prompt_text=prompt_text,
-        text=req.text.strip(),
-        output_path=out_path,
-        speed=req.speed
-    )
-    optimize_phrase_segment_audio(out_path, req.text.strip())
-    return {"status": "success", "audio_url": f"/outputs/{out_filename}"}
+    completed_ok = False
+
+    try:
+        try:
+            await asyncio.wait_for(
+                asyncio.to_thread(
+                    synthesize_sentence_f5,
+                    ref_audio=ref_audio,
+                    prompt_text=prompt_text,
+                    text=clean_input,
+                    output_path=out_path,
+                    speed=speed_val,
+                ),
+                timeout=timeout_sec,
+            )
+            optimize_phrase_segment_audio(out_path, clean_input)
+        except (TimeoutError, asyncio.TimeoutError):
+            _safe_unlink_output_file(out_path)
+            return _error_response(504, "TASK_TIMEOUT", "短语试听合成超时", request_id=request_id)
+        except Exception as exc:
+            _safe_unlink_output_file(out_path)
+            return _error_response(500, "SYNTHESIS_FAILED", f"短语试听合成失败: {exc}", request_id=request_id)
+
+        expires_at_ts = time.time() + ttl_sec
+        expires_at_iso = _iso_utc_from_ts(expires_at_ts)
+        if idem_key:
+            with tasks_lock:
+                IDEMPOTENCY_DB[idem_key] = {
+                    "fingerprint": fingerprint,
+                    "endpoint": "/api/phrase/preview",
+                    "response": {"status": "success", "audio_url": f"/outputs/{out_filename}"},
+                    "expires_at_ts": expires_at_ts,
+                    "expiresAt": expires_at_iso,
+                }
+                completed_ok = True
+    finally:
+        if reserved_entry is not None:
+            if not completed_ok and idem_key:
+                with tasks_lock:
+                    if IDEMPOTENCY_DB.get(idem_key) is reserved_entry:
+                        IDEMPOTENCY_DB.pop(idem_key, None)
+            if reserved_event is not None:
+                reserved_event.set()
+
+    return {
+        "status": "success",
+        "audio_url": f"/outputs/{out_filename}",
+        "idempotencyKey": idem_key,
+        "routePatternRevision": req.route_pattern_revision,
+        "scriptHash": script_hash,
+        "expiresAt": expires_at_iso,
+        "requestId": request_id,
+    }
 
 class GraphNode(BaseModel):
     id: str
@@ -885,6 +1871,10 @@ class GraphSynthesizeRequest(BaseModel):
     pass_through_mode: bool = True
     global_voice_id: str
     global_speed: float = 1.0
+    idempotency_key: Optional[str] = Field(None, alias="idempotencyKey")
+    route_pattern_revision: Optional[str] = Field(None, alias="routePatternRevision")
+    script_hash: Optional[str] = Field(None, alias="scriptHash")
+    ttl_seconds: Optional[float] = Field(None, alias="ttlSeconds")
 
     class Config:
         populate_by_name = True
@@ -962,31 +1952,92 @@ def find_all_dag_paths(nodes: List[GraphNode], edges: List[GraphEdge], pass_thro
     return paths
 
 @app.post("/api/graph/synthesize")
-async def synthesize_graph(req: GraphSynthesizeRequest, background_tasks: BackgroundTasks):
-    global_voice = voice_mgr.get_by_id(req.global_voice_id)
-    if not global_voice:
-        all_v = voice_mgr.get_all()
-        global_voice = all_v[0] if all_v else None
-    if not global_voice:
-        raise HTTPException(status_code=400, detail="未找到可用音色")
-        
-    # 如果客户端已传入明确的穿透支路，优先使用
+async def synthesize_graph(req: GraphSynthesizeRequest, request: Request, background_tasks: BackgroundTasks):
+    request_id = _extract_request_id(request)
+    cleanup_expired_tasks()
+
+    # 1. 503 MODEL_NOT_READY
+    model_err = _ensure_models_ready(request_id)
+    if model_err is not None:
+        return model_err
+
+    # 2. 403 VOICE_UNAUTHORIZED (global + explicit node voices before 404 checks)
+    req_global_vid = str(req.global_voice_id).strip() if req.global_voice_id is not None else ""
+    candidate_global = voice_mgr.get_by_id(req_global_vid) if req_global_vid else None
+    allowed, reason = check_voice_authorization(request, req_global_vid, candidate_global)
+    if not allowed:
+        return _error_response(403, "VOICE_UNAUTHORIZED", reason, request_id=request_id)
+
+    for node in req.nodes:
+        node_vid = str(node.actual_voice_id).strip() if node.actual_voice_id else ""
+        if node_vid:
+            cand_node_voice = voice_mgr.get_by_id(node_vid)
+            node_allowed, node_reason = check_voice_authorization(request, node_vid, cand_node_voice)
+            if not node_allowed:
+                return _error_response(403, "VOICE_UNAUTHORIZED", node_reason, request_id=request_id)
+
+    # 3. 404 VOICE_NOT_FOUND (no silent fallback)
+    global_voice, gvoice_err = _resolve_voice(req.global_voice_id, allow_default=False, request_id=request_id)
+    if gvoice_err is not None:
+        return gvoice_err
+
+    for node in req.nodes:
+        node_vid = str(node.actual_voice_id).strip() if node.actual_voice_id else ""
+        if node_vid:
+            _, nvoice_err = _resolve_voice(node_vid, allow_default=False, request_id=request_id)
+            if nvoice_err is not None:
+                return nvoice_err
+
+    # 4. 400 INVALID_REQUEST
+    idem_key, idem_err = _resolve_idempotency_key(request, req.idempotency_key, request_id)
+    if idem_err is not None:
+        return idem_err
+    ttl_sec, ttl_err = _validate_ttl_seconds(req.ttl_seconds, request_id)
+    if ttl_err is not None:
+        return ttl_err
+    global_speed_val, global_speed_err = _validate_speed(req.global_speed, request_id)
+    if global_speed_err is not None:
+        return global_speed_err
+    for node in req.nodes:
+        if node.speed is not None:
+            _, nspeed_err = _validate_speed(node.speed, request_id)
+            if nspeed_err is not None:
+                return nspeed_err
+
+    node_map = {n.id: n for n in req.nodes}
+
+    # 如果客户端已传入明确的穿透支路，优先使用并严格校验节点与文本
     if req.branches and len(req.branches) > 0:
-        paths = [b["path_node_ids"] for b in req.branches if b.get("path_node_ids")]
+        paths = []
+        for b in req.branches:
+            if not isinstance(b, dict):
+                return _error_response(400, "INVALID_REQUEST", "支路格式无效", request_id=request_id)
+            raw_path = b.get("path_node_ids")
+            if not isinstance(raw_path, list) or not raw_path:
+                return _error_response(400, "INVALID_REQUEST", "支路缺少有效节点序列", request_id=request_id)
+            if not all(isinstance(nid, str) and nid in node_map for nid in raw_path):
+                return _error_response(400, "INVALID_REQUEST", "支路引用了不存在的节点 ID", request_id=request_id)
+            if not "".join(node_map[nid].text.strip() for nid in raw_path):
+                return _error_response(400, "INVALID_REQUEST", "支路文本不能为空", request_id=request_id)
+            paths.append(raw_path)
     else:
         paths = find_all_dag_paths(req.nodes, req.edges, pass_through_mode=req.pass_through_mode)
 
     if not paths:
-        raise HTTPException(status_code=400, detail="未检测到任何有效的串联支路！请通过连线将短语从起点连接至终点。")
-        
-    task_id = f"graph_{uuid.uuid4().hex[:8]}"
-    node_map = {n.id: n for n in req.nodes}
-    
+        return _error_response(
+            400,
+            "INVALID_REQUEST",
+            "未检测到任何有效的串联支路！请通过连线将短语从起点连接至终点。",
+            request_id=request_id,
+        )
+
     branches = []
     for idx, p in enumerate(paths, 1):
         path_nodes = [node_map[nid] for nid in p if nid in node_map]
         path_labels = [pn.label or pn.id for pn in path_nodes]
         combined_text = "".join(pn.text.strip() for pn in path_nodes)
+        if not combined_text:
+            return _error_response(400, "INVALID_REQUEST", "支路文本不能为空", request_id=request_id)
         branches.append({
             "id": idx,
             "title": f"音频 {idx} ({' ➔ '.join(path_labels)})",
@@ -994,20 +2045,94 @@ async def synthesize_graph(req: GraphSynthesizeRequest, background_tasks: Backgr
             "path_node_ids": p,
             "full_text": combined_text,
             "audio_url": None,
-            "status": "pending"
+            "status": "pending",
         })
-        
-    TASKS_DB[task_id] = {
-        "task_id": task_id,
-        "type": "graph",
-        "status": "processing",
-        "progress": 0.0,
-        "step_desc": "正在准备短语推理...",
-        "branches": branches,
-        "elapsed": 0.0,
-        "start_time": time.time()
-    }
-    
+
+    canonical_text = "|".join(b["full_text"] for b in branches)
+    script_hash = _compute_script_hash(req.script_hash, canonical_text)
+    fingerprint = _compute_payload_fingerprint(
+        "/api/graph/synthesize",
+        {
+            "global_voice_id": global_voice["id"],
+            "global_speed": global_speed_val,
+            "pass_through_mode": req.pass_through_mode,
+            "nodes": [n.model_dump() if hasattr(n, "model_dump") else n.dict() for n in req.nodes],
+            "edges": [e.model_dump() if hasattr(e, "model_dump") else e.dict() for e in req.edges],
+            "branches": req.branches,
+            "route_pattern_revision": req.route_pattern_revision,
+            "script_hash": script_hash,
+        },
+    )
+
+    with tasks_lock:
+        cleanup_expired_tasks()
+        if idem_key and idem_key in IDEMPOTENCY_DB:
+            entry = IDEMPOTENCY_DB[idem_key]
+            if entry.get("fingerprint") != fingerprint:
+                return _error_response(
+                    409,
+                    "IDEMPOTENCY_CONFLICT",
+                    "幂等键冲突：请求参数与已有任务不一致",
+                    request_id=request_id,
+                )
+            existing_task = TASKS_DB.get(entry.get("task_id", ""))
+            if existing_task and not existing_task.get("cancelled"):
+                existing_branches = copy.deepcopy(existing_task.get("branches", []))
+                return {
+                    "task_id": existing_task["task_id"],
+                    "branch_count": len(existing_branches),
+                    "branches": existing_branches,
+                    "idempotencyKey": existing_task.get("idempotencyKey"),
+                    "routePatternRevision": existing_task.get("routePatternRevision"),
+                    "scriptHash": existing_task.get("scriptHash"),
+                    "expiresAt": existing_task.get("expiresAt"),
+                    "requestId": request_id,
+                    "deduplicated": True,
+                }
+
+        task_id = f"graph_{uuid.uuid4().hex[:8]}"
+        now_ts = time.time()
+        expires_at_ts = now_ts + ttl_sec
+        expires_at_iso = _iso_utc_from_ts(expires_at_ts)
+        timeout_sec = _get_task_timeout_seconds()
+
+        graph_voice_ids = [global_voice["id"]]
+        for node in req.nodes:
+            nvid = str(node.actual_voice_id).strip() if node.actual_voice_id else ""
+            if nvid and nvid not in graph_voice_ids:
+                graph_voice_ids.append(nvid)
+
+        TASKS_DB[task_id] = {
+            "task_id": task_id,
+            "type": "graph",
+            "voice_id": global_voice["id"],
+            "voice_ids": graph_voice_ids,
+            "status": "processing",
+            "progress": 0.0,
+            "step_desc": "正在准备短语推理...",
+            "branches": branches,
+            "elapsed": 0.0,
+            "start_time": now_ts,
+            "routePatternRevision": req.route_pattern_revision,
+            "scriptHash": script_hash,
+            "expiresAt": expires_at_iso,
+            "idempotencyKey": idem_key,
+            "cancelled": False,
+            "requestId": request_id,
+            "error_code": None,
+            "_expires_at_ts": expires_at_ts,
+            "_timeout_seconds": timeout_sec,
+        }
+
+        if idem_key:
+            IDEMPOTENCY_DB[idem_key] = {
+                "fingerprint": fingerprint,
+                "endpoint": "/api/graph/synthesize",
+                "task_id": task_id,
+                "expires_at_ts": expires_at_ts,
+                "expiresAt": expires_at_iso,
+            }
+
     background_tasks.add_task(
         process_graph_task_background,
         task_id=task_id,
@@ -1015,14 +2140,20 @@ async def synthesize_graph(req: GraphSynthesizeRequest, background_tasks: Backgr
         edges=req.edges,
         paths=paths,
         global_voice=global_voice,
-        global_speed=req.global_speed
+        global_speed=global_speed_val,
     )
-    
+
     return {
         "task_id": task_id,
         "branch_count": len(branches),
-        "branches": branches
+        "branches": branches,
+        "idempotencyKey": idem_key,
+        "routePatternRevision": req.route_pattern_revision,
+        "scriptHash": script_hash,
+        "expiresAt": expires_at_iso,
+        "requestId": request_id,
     }
+
 
 async def process_graph_task_background(
     task_id: str,
@@ -1030,33 +2161,44 @@ async def process_graph_task_background(
     edges: List[GraphEdge],
     paths: List[List[str]],
     global_voice: dict,
-    global_speed: float
+    global_speed: float,
 ):
-    task = TASKS_DB[task_id]
+    with tasks_lock:
+        task = TASKS_DB.get(task_id)
+        if task is None or task.get("cancelled") or task.get("status") == "cancelled":
+            _cleanup_task_artifacts(task_id, task)
+            return
+        timeout_sec = float(task.get("_timeout_seconds") or _get_task_timeout_seconds())
+        start_time = float(task.get("start_time") or time.time())
+
+    deadline = time.monotonic() + timeout_sec
     try:
         node_map = {n.id: n for n in nodes}
-        ffmpeg_bin = VENV_BIN / "ffmpeg"
-        ffmpeg_cmd = str(ffmpeg_bin if ffmpeg_bin.exists() else "ffmpeg")
-        
+
         # 1. 提取所有在有效支路中出现的短语节点，进行去重缓存生成
         active_node_ids = set()
         for p in paths:
             for nid in p:
                 active_node_ids.add(nid)
-                
+
         # 计算需要生成的唯一短语 (text, voice_id, speed)
-        phrase_cache = {} # (text, voice_id, speed) -> file_path
+        phrase_cache: Dict[tuple, Optional[Path]] = {}
         unique_items = []
-        
+
         for nid in active_node_ids:
             node = node_map.get(nid)
             if not node:
                 continue
-            v_id = node.actual_voice_id if node.actual_voice_id else global_voice["id"]
-            v_obj = voice_mgr.get_by_id(v_id) or global_voice
+            explicit_vid = str(node.actual_voice_id).strip() if node.actual_voice_id else ""
+            if explicit_vid:
+                v_obj = voice_mgr.get_by_id(explicit_vid)
+                if not v_obj:
+                    raise RuntimeError(f"未找到节点音色: {explicit_vid}")
+            else:
+                v_obj = global_voice
             spd = node.speed if (node.speed and node.speed > 0) else global_speed
             text_clean = node.text.strip()
-            
+
             cache_key = (text_clean, v_obj["id"], round(spd, 2))
             if cache_key not in phrase_cache:
                 unique_items.append({
@@ -1065,120 +2207,196 @@ async def process_graph_task_background(
                     "voice": v_obj,
                     "speed": spd,
                     "node_id": nid,
-                    "node_label": node.label or nid
+                    "node_label": node.label or nid,
                 })
                 phrase_cache[cache_key] = None
-                
+
         total_unique = len(unique_items)
         print(f"[{task_id}] 共有 {len(paths)} 条支路，需生成 {total_unique} 个去重短语片段")
-        
+
         # 2. 依次生成唯一短语音频
         for idx, item in enumerate(unique_items, 1):
-            task["step_desc"] = f"正在生成短语「{item['node_label']}」: {item['text'][:15]}... ({idx}/{total_unique})"
-            task["progress"] = (idx / (total_unique + 1)) * 0.85
-            
+            if _is_task_cancelled(task_id, task):
+                _cleanup_task_artifacts(task_id, task)
+                return
+
+            with tasks_lock:
+                task["step_desc"] = f"正在生成短语「{item['node_label']}」: {item['text'][:15]}... ({idx}/{total_unique})"
+                task["progress"] = (idx / (total_unique + 1)) * 0.85
+
             seg_hash = uuid.uuid4().hex[:8]
             seg_filename = f"{task_id}_seg_{item['node_id']}_{seg_hash}.wav"
             seg_out_path = OUTPUTS_DIR / seg_filename
-            
+
             ref_audio = VOICES_DIR / item["voice"]["audio_filename"]
             prompt_text = item["voice"]["prompt_text"]
-            
-            await asyncio.to_thread(
-                synthesize_sentence_f5,
-                ref_audio=ref_audio,
-                prompt_text=prompt_text,
-                text=item["text"],
-                output_path=seg_out_path,
-                speed=item["speed"]
+
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                raise TimeoutError("语音合成任务超时")
+
+            await asyncio.wait_for(
+                asyncio.to_thread(
+                    synthesize_sentence_f5,
+                    ref_audio=ref_audio,
+                    prompt_text=prompt_text,
+                    text=item["text"],
+                    output_path=seg_out_path,
+                    speed=item["speed"],
+                ),
+                timeout=remaining,
             )
+            if _is_task_cancelled(task_id, task):
+                _cleanup_task_artifacts(task_id, task)
+                return
+
             optimize_phrase_segment_audio(seg_out_path, item["text"])
+
+            if _is_task_cancelled(task_id, task):
+                _cleanup_task_artifacts(task_id, task)
+                return
+
             phrase_cache[item["key"]] = seg_out_path
             await asyncio.sleep(0.05)
-            
+
+        if _is_task_cancelled(task_id, task):
+            _cleanup_task_artifacts(task_id, task)
+            return
+
         # 3. 按照各支路拓扑顺序拼接音频 (无缝拼接，无标点0空隙，末尾标点决定自然停顿)
-        task["step_desc"] = f"短语生成完毕，正在无缝拼接 {len(paths)} 条支路音频..."
-        
+        with tasks_lock:
+            task["step_desc"] = f"短语生成完毕，正在无缝拼接 {len(paths)} 条支路音频..."
+
         for b_idx, path in enumerate(paths):
-            branch_info = task["branches"][b_idx]
-            branch_info["status"] = "processing"
-            
+            if _is_task_cancelled(task_id, task):
+                _cleanup_task_artifacts(task_id, task)
+                return
+
+            with tasks_lock:
+                branch_info = task["branches"][b_idx]
+                branch_info["status"] = "processing"
+
             seg_files = []
             for nid in path:
                 node = node_map[nid]
-                v_id = node.actual_voice_id if node.actual_voice_id else global_voice["id"]
-                v_obj = voice_mgr.get_by_id(v_id) or global_voice
+                explicit_vid = str(node.actual_voice_id).strip() if node.actual_voice_id else ""
+                if explicit_vid:
+                    v_obj = voice_mgr.get_by_id(explicit_vid)
+                    if not v_obj:
+                        raise RuntimeError(f"未找到节点音色: {explicit_vid}")
+                else:
+                    v_obj = global_voice
                 spd = node.speed if (node.speed and node.speed > 0) else global_speed
                 key = (node.text.strip(), v_obj["id"], round(spd, 2))
                 seg_path = phrase_cache.get(key)
                 if seg_path and seg_path.exists():
                     seg_files.append(seg_path)
-                    
+
             if not seg_files:
-                branch_info["status"] = "error"
+                with tasks_lock:
+                    branch_info["status"] = "error"
                 continue
-                
+
             branch_filename = f"{task_id}_branch_{b_idx + 1}.wav"
             branch_out_path = OUTPUTS_DIR / branch_filename
-            
+
             try:
                 combined = AudioSegment.empty()
                 for sf in seg_files:
                     combined += AudioSegment.from_file(str(sf))
                 combined.export(str(branch_out_path), format="wav")
-                branch_info["status"] = "done"
-                branch_info["audio_url"] = f"/outputs/{branch_filename}"
+                with tasks_lock:
+                    branch_info["status"] = "done"
+                    branch_info["audio_url"] = f"/outputs/{branch_filename}"
             except Exception as e:
                 print(f"[支路音频拼接异常] {e}")
-                branch_info["status"] = "error"
+                with tasks_lock:
+                    branch_info["status"] = "error"
             await asyncio.sleep(0.02)
-            
-        has_success = any(b.get("audio_url") for b in task["branches"])
-        if has_success:
-            task["status"] = "completed"
-            task["progress"] = 1.0
-            task["step_desc"] = f"全部 {len(paths)} 条支路音频合成完成！"
-        else:
-            task["status"] = "error"
-            task["step_desc"] = "音频拼接失败，未生成有效支路音频"
-            task["error"] = "未能生成支路音频文件"
-        task["elapsed"] = f"{time.time() - task['start_time']:.2f}"
+
+        with tasks_lock:
+            if task.get("cancelled") or task.get("status") == "cancelled" or task_id not in TASKS_DB:
+                _cleanup_task_artifacts(task_id, task)
+                return
+            has_success = any(b.get("audio_url") for b in task["branches"])
+            if has_success:
+                task["status"] = "completed"
+                task["progress"] = 1.0
+                task["step_desc"] = f"全部 {len(paths)} 条支路音频合成完成！"
+            else:
+                task["status"] = "error"
+                task["error_code"] = "SYNTHESIS_FAILED"
+                task["step_desc"] = "音频拼接失败，未生成有效支路音频"
+                task["error"] = "未能生成支路音频文件"
+            task["elapsed"] = f"{time.time() - start_time:.2f}"
+    except (TimeoutError, asyncio.TimeoutError):
+        with tasks_lock:
+            if not task.get("cancelled") and task.get("status") != "cancelled":
+                task["status"] = "timeout"
+                task["error_code"] = "TASK_TIMEOUT"
+                task["code"] = "TASK_TIMEOUT"
+                task["step_desc"] = "合成超时"
+                task["error"] = "语音合成任务超时"
+                task["elapsed"] = f"{time.time() - start_time:.2f}"
+        _cleanup_task_artifacts(task_id, task)
     except Exception as e:
         import traceback
         traceback.print_exc()
-        task["status"] = "error"
-        task["step_desc"] = f"合成异常: {str(e)}"
-        task["error"] = str(e)
-        task["elapsed"] = f"{time.time() - task['start_time']:.2f}"
+        with tasks_lock:
+            if not task.get("cancelled") and task.get("status") != "cancelled":
+                task["status"] = "error"
+                task["error_code"] = "SYNTHESIS_FAILED"
+                task["step_desc"] = f"合成异常: {str(e)}"
+                task["error"] = str(e)
+                task["elapsed"] = f"{time.time() - start_time:.2f}"
+        _cleanup_task_artifacts(task_id, task)
+
 
 @app.get("/api/graph/export-zip/{task_id}")
-async def export_graph_zip(task_id: str):
-    if task_id not in TASKS_DB:
-        raise HTTPException(status_code=404, detail="任务不存在")
-    task = TASKS_DB[task_id]
-    branches = task.get("branches", [])
+async def export_graph_zip(task_id: str, request: Request):
+    request_id = _extract_request_id(request)
+    auth_err = _check_task_voice_authorization(request, None, request_id)
+    if auth_err is not None:
+        return auth_err
+    cleanup_expired_tasks()
+    with tasks_lock:
+        task = TASKS_DB.get(task_id)
+        if not task:
+            return _error_response(404, "TASK_NOT_FOUND", "任务不存在或已过期", request_id=request_id)
+        if task.get("cancelled") or task.get("status") == "cancelled":
+            return _error_response(404, "TASK_NOT_FOUND", "任务已取消，无法导出", request_id=request_id)
+        task_snapshot = {"voice_id": task.get("voice_id"), "voice_ids": copy.deepcopy(task.get("voice_ids"))}
+        branches = copy.deepcopy(task.get("branches", []))
+    auth_err = _check_task_voice_authorization(request, task_snapshot, request_id)
+    if auth_err is not None:
+        return auth_err
     if not branches:
-        raise HTTPException(status_code=400, detail="任务中没有可导出的音频支路")
-        
-    import zipfile
-    zip_filename = f"branches_{task_id}.zip"
-    zip_path = OUTPUTS_DIR / zip_filename
-    
+        return _error_response(400, "INVALID_REQUEST", "任务中没有可导出的音频支路", request_id=request_id)
+
+    outputs_root = OUTPUTS_DIR.resolve()
+    safe_task_id = re.sub(r"[^A-Za-z0-9._-]", "_", task_id)
+    safe_task_id = re.sub(r"\.\.+", "_", safe_task_id).strip(".") or "task"
+    zip_filename = f"branches_{safe_task_id}.zip"
+    zip_path = (OUTPUTS_DIR / zip_filename).resolve()
+    if zip_path.parent != outputs_root:
+        return _error_response(400, "INVALID_REQUEST", "无效的任务导出路径", request_id=request_id)
+
     with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED) as zipf:
         for idx, b in enumerate(branches, 1):
             audio_url = b.get("audio_url")
-            if audio_url:
-                local_filename = audio_url.replace("/outputs/", "")
-                file_path = OUTPUTS_DIR / local_filename
-                if file_path.exists():
-                    clean_labels = "-".join(b.get("path_labels", [f"支路{idx}"]))
+            if audio_url and isinstance(audio_url, str):
+                local_filename = audio_url[len("/outputs/"):] if audio_url.startswith("/outputs/") else audio_url
+                file_path = (OUTPUTS_DIR / local_filename).resolve()
+                if file_path.parent == outputs_root and file_path.is_file():
+                    raw_labels = "-".join(str(lbl) for lbl in (b.get("path_labels") or [f"支路{idx}"]))
+                    clean_labels = re.sub(r"[\\/]+|\.\.", "_", raw_labels).strip("._ ") or f"branch_{idx}"
                     clean_name = f"{idx:02d}_{clean_labels}.wav"
                     zipf.write(file_path, arcname=clean_name)
-                    
+
     return FileResponse(
         path=zip_path,
-        filename=f"cgovoice_branches_{task_id}.zip",
-        media_type="application/zip"
+        filename=f"cgovoice_branches_{safe_task_id}.zip",
+        media_type="application/zip",
     )
 
 if __name__ == "__main__":
