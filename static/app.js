@@ -8,9 +8,23 @@
 const DEFAULT_LOCAL_API_BASE = 'http://127.0.0.1:7860';
 const API_BASE_STORAGE_KEY = 'cgo_voice_api_base';
 
+function isPrivateOrLocalHostname(host) {
+  if (!host) return true;
+  const h = host.toLowerCase();
+  if (h === '127.0.0.1' || h === 'localhost' || h === '::1' || h === '[::1]' || h.endsWith('.local')) {
+    return true;
+  }
+  if (/^10\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(h)) return true;
+  if (/^192\.168\.\d{1,3}\.\d{1,3}$/.test(h)) return true;
+  if (/^172\.(1[6-9]|2\d|3[0-1])\.\d{1,3}\.\d{1,3}$/.test(h)) return true;
+  if (/^100\.(6[4-9]|[7-9]\d|1[0-1]\d|12[0-7])\.\d{1,3}\.\d{1,3}$/.test(h)) return true;
+  return false;
+}
+
 function isLocalOriginHost() {
   const host = (window.location && window.location.hostname) || '';
-  return host === '' || host === '127.0.0.1' || host === 'localhost' || host === '::1' || host === '[::1]';
+  const port = (window.location && window.location.port) || '';
+  return isPrivateOrLocalHostname(host) || port === '7860';
 }
 
 function resolveInitialApiBase() {
@@ -274,6 +288,9 @@ document.addEventListener('DOMContentLoaded', () => {
     const guideBtn = document.getElementById('openOnlineGuideBtn');
     if (guideBtn) guideBtn.classList.remove('hidden');
   }
+  initThemeColorSync();
+  initDialogClosedByFallback();
+  initMobileCompanion();
   initSystemStatus();
   loadVoices();
   initMasterAudioEvents();
@@ -320,17 +337,23 @@ function initRibbonInteractions() {
 // 全局缓存硬件与模型状态
 window.systemHardwareInfo = null;
 window.systemModelStatus = null;
+window.systemComputeLatencyMs = null;
 let modelDownloadPollTimer = null;
 
 // 检查系统状态与硬件探针
 async function initSystemStatus() {
+  const t0 = performance.now();
   try {
     const res = await fetch(apiUrl('/api/status'));
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const data = await res.json();
+    window.systemComputeLatencyMs = Math.max(1, Math.round(performance.now() - t0));
     window.systemHardwareInfo = data;
     window.systemModelStatus = data.model_details;
     updateOnlineGuideStatus();
+    if (API_BASE) recordRecentEndpoint(API_BASE);
+    updateMobileComputeUI();
+    refreshDesktopMobileInbox(false);
 
     // 1. 更新硬件算力角标
     const deviceBadge = document.getElementById('deviceStatusBadge');
@@ -369,20 +392,22 @@ async function initSystemStatus() {
     }
   } catch (err) {
     console.warn('Status fetch error:', err);
+    window.systemComputeLatencyMs = null;
     window.systemHardwareInfo = null;
     updateOnlineGuideStatus();
+    updateMobileComputeUI();
     const deviceBadge = document.getElementById('deviceStatusBadge');
     const modelBadge = document.getElementById('modelStatusBadge');
     const modelItem = document.getElementById('statusModelItem');
     if (deviceBadge) deviceBadge.innerText = '未连接本地算力 (点击查看教程)';
     if (modelBadge) modelBadge.innerText = '等待本地引擎';
     if (modelItem) modelItem.classList.add('warning');
-    if (!isLocalOriginHost() && !localStorage.getItem('cgo_voice_hide_online_guide') && !sessionStorage.getItem('online_guide_auto_opened')) {
+    if (!isMobileViewport() && !isLocalOriginHost() && !localStorage.getItem('cgo_voice_hide_online_guide') && !sessionStorage.getItem('online_guide_auto_opened')) {
       sessionStorage.setItem('online_guide_auto_opened', 'true');
       openOnlineGuideModal();
     } else if (API_BASE && !sessionStorage.getItem('local_engine_prompted')) {
       sessionStorage.setItem('local_engine_prompted', 'true');
-      showToast(`当前为线上界面，请在本机启动 CGo Voice 算力服务 (${API_BASE})`, 'warning', 5000);
+      showToast(`当前未连接到算力服务 (${API_BASE})`, 'warning', 4500);
     }
   }
 }
@@ -723,8 +748,10 @@ async function loadVoices() {
     renderVoiceList();
     updateAllNodeVoiceSelects();
     syncActiveVoicePreviewBtn();
+    syncMobileVoiceUI();
   } catch (err) {
     console.error('Failed to load voices:', err);
+    syncMobileVoiceUI();
   }
 }
 
@@ -743,6 +770,7 @@ function selectVoice(voiceId) {
   renderGlobalVoiceSelect();
   renderVoiceList();
   syncActiveVoicePreviewBtn();
+  syncMobileVoiceUI();
 }
 
 // 播放参考音色原声
@@ -865,7 +893,10 @@ function onSpeedSliderChange(val) {
     const el = document.getElementById(id);
     if (el) el.innerText = v;
   });
-  ['speedSlider', 'phrasesSpeedSlider', 'voicesSpeedSlider', 'readerSpeedSlider'].forEach(id => {
+  document.querySelectorAll('.mobileCurrentSpeedText').forEach(el => {
+    el.innerText = v;
+  });
+  ['speedSlider', 'phrasesSpeedSlider', 'voicesSpeedSlider', 'readerSpeedSlider', 'mobileSpeedSlider'].forEach(id => {
     const el = document.getElementById(id);
     if (el) el.value = clamped.toFixed(1);
   });
@@ -1868,6 +1899,8 @@ function updateRibbonMetrics() {
   if (voiceTotalBadge && state.voices) voiceTotalBadge.innerText = `${state.voices.length} 种`;
 
   updateTextStats();
+  if (typeof renderMobilePathTrack === 'function') renderMobilePathTrack();
+  if (typeof refreshMobileRedubOptions === 'function') refreshMobileRedubOptions();
 }
 
 // 渲染搭电线画布上的 DOM 节点卡片 (纯 CGoUI 架构，支持公共短语中继标识)
@@ -3301,8 +3334,10 @@ async function handleCloneSubmit(event) {
 
 function loadSampleText(type) {
   const input = document.getElementById('ttsTextInput');
+  const mobInput = document.getElementById('mobileReaderInput');
   if (SAMPLES[type]) {
-    input.value = SAMPLES[type];
+    if (input) input.value = SAMPLES[type];
+    if (mobInput) mobInput.value = SAMPLES[type];
     updateTextStats();
   }
 }
@@ -3310,6 +3345,10 @@ function loadSampleText(type) {
 function updateTextStats() {
   const input = document.getElementById('ttsTextInput');
   const text = input ? input.value : '';
+  const mobInput = document.getElementById('mobileReaderInput');
+  if (mobInput && document.activeElement !== mobInput && mobInput.value !== text) {
+    mobInput.value = text;
+  }
   const charCount = document.getElementById('charCount');
   const estDuration = document.getElementById('estDuration');
   const estSegments = document.getElementById('estSegments');
@@ -3326,6 +3365,13 @@ function updateTextStats() {
   if (estDuration) estDuration.innerText = duration;
   if (estSegments) estSegments.innerText = segments;
 
+  const mobChars = document.getElementById('mobileCharCount');
+  const mobDur = document.getElementById('mobileEstDuration');
+  const mobSeg = document.getElementById('mobileEstSegments');
+  if (mobChars) mobChars.innerText = chars;
+  if (mobDur) mobDur.innerText = duration;
+  if (mobSeg) mobSeg.innerText = segments;
+
   if (charBadge) charBadge.innerText = `${chars} 字`;
   if (segBadge) segBadge.innerText = `${segments} 句`;
   if (durBadge) durBadge.innerText = `${duration} 秒`;
@@ -3334,16 +3380,22 @@ function updateTextStats() {
 function clearText() {
   const input = document.getElementById('ttsTextInput');
   if (input) input.value = '';
+  const mobInput = document.getElementById('mobileReaderInput');
+  if (mobInput) mobInput.value = '';
   const list = document.getElementById('segmentCardsList');
   if (list) list.innerHTML = '';
+  const mobList = document.getElementById('mobileReaderSegments');
+  if (mobList) mobList.innerHTML = '';
   updateTextStats();
 }
 
 function _setReaderSynthBusy(busy) {
   const btn1 = document.getElementById('generateBtn');
   const btn2 = document.getElementById('readerRibbonSynthBtn');
+  const btn3 = document.getElementById('mobileReaderSynthBtn');
   if (btn1) btn1.disabled = busy;
   if (btn2) btn2.disabled = busy;
+  if (btn3) btn3.disabled = busy;
 }
 
 async function startSynthesis() {
@@ -3409,6 +3461,9 @@ function pollClassicTask(taskId) {
             <span>${seg.status === 'done' ? '完成' : (seg.status === 'error' ? '失败' : '处理中')}</span>
           </div>
         `).join('');
+      }
+      if (typeof syncMobileReaderSegments === 'function') {
+        syncMobileReaderSegments(task.segments || []);
       }
 
       if (task.status === 'completed') {
@@ -3558,3 +3613,1264 @@ function escapeHtml(text) {
     .replace(/"/g, '&quot;')
     .replace(/'/g, '&#039;');
 }
+
+// ==========================================================================
+// 移动端伴侣模式 (Mobile Companion) & 桌面端协同收件箱
+// ==========================================================================
+const RECENT_ENDPOINTS_KEY = 'cgo_voice_recent_endpoints';
+
+const mobileState = {
+  activeTab: 'capture',
+  captureMode: 'clone',
+  capturedBlob: null,
+  capturePreviewUrl: null,
+  isRecording: false,
+  mediaRecorder: null,
+  audioChunks: [],
+  recordStream: null,
+  recordTimer: null,
+  recordSeconds: 0,
+  audioContext: null,
+  analyser: null,
+  animFrameId: null,
+  pathPollTimer: null,
+  isSynthesizingPath: false,
+  guideMode: 'lan',
+  drag: {
+    active: false,
+    nodeId: null,
+    pointerId: null,
+    startY: 0
+  }
+};
+
+function isMobileViewport() {
+  return window.matchMedia && window.matchMedia('(max-width: 768px)').matches;
+}
+
+function syncThemeColorMeta() {
+  const theme = document.documentElement.getAttribute('data-theme');
+  const lightMeta = document.querySelector('meta[name="theme-color"][media*="light"]');
+  const darkMeta = document.querySelector('meta[name="theme-color"][media*="dark"]');
+  if (theme === 'dark') {
+    if (lightMeta) lightMeta.setAttribute('content', '#1f2020');
+    if (darkMeta) darkMeta.setAttribute('content', '#1f2020');
+  } else if (theme === 'light') {
+    if (lightMeta) lightMeta.setAttribute('content', '#ffffff');
+    if (darkMeta) darkMeta.setAttribute('content', '#ffffff');
+  } else {
+    if (lightMeta) lightMeta.setAttribute('content', '#ffffff');
+    if (darkMeta) darkMeta.setAttribute('content', '#1f2020');
+  }
+}
+
+function initThemeColorSync() {
+  syncThemeColorMeta();
+  const observer = new MutationObserver(syncThemeColorMeta);
+  observer.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+}
+
+function initDialogClosedByFallback() {
+  if ('closedBy' in HTMLDialogElement.prototype) return;
+  const isOutside = (e, dialog) => {
+    const r = dialog.getBoundingClientRect();
+    return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
+  };
+  document.querySelectorAll('dialog[closedby="any"]').forEach(dialog => {
+    let pressedOutside = false;
+    dialog.addEventListener('pointerdown', (e) => {
+      pressedOutside = isOutside(e, dialog);
+    });
+    dialog.addEventListener('pointerup', (e) => {
+      if (pressedOutside && isOutside(e, dialog)) dialog.close();
+      pressedOutside = false;
+    });
+  });
+}
+
+function initMobileCompanion() {
+  const endpointInput = document.getElementById('mobileEndpointInput');
+  if (endpointInput) {
+    endpointInput.value = API_BASE || window.location.origin;
+    checkMobileMixedContentHint(endpointInput.value);
+  }
+  const canMic = Boolean(window.isSecureContext && navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
+  const micTip = document.getElementById('mobileMicFallbackTip');
+  if (micTip) micTip.classList.toggle('hidden', canMic);
+
+  renderMobileRecentEndpoints();
+  renderMobileQueue();
+  updateMobileComputeUI();
+  syncMobileVoiceUI();
+}
+
+function switchMobileTab(tabName) {
+  mobileState.activeTab = tabName;
+  ['capture', 'path', 'reader', 'compute'].forEach(t => {
+    const panel = document.getElementById(`mobileTab_${t}`);
+    const btn = document.getElementById(`mobileNavBtn_${t}`);
+    if (panel) panel.classList.toggle('active', t === tabName);
+    if (btn) btn.classList.toggle('active', t === tabName);
+  });
+  if (tabName === 'path') renderMobilePathTrack();
+  if (tabName === 'reader') updateTextStats();
+  if (tabName === 'compute') updateMobileComputeUI();
+}
+window.switchMobileTab = switchMobileTab;
+
+function switchMobileCaptureMode(mode) {
+  mobileState.captureMode = mode === 'redub' ? 'redub' : 'clone';
+  const isClone = mobileState.captureMode === 'clone';
+  const btnClone = document.getElementById('mobileCapModeClone');
+  const btnRedub = document.getElementById('mobileCapModeRedub');
+  if (btnClone) {
+    btnClone.classList.toggle('active', isClone);
+    btnClone.setAttribute('aria-selected', isClone ? 'true' : 'false');
+  }
+  if (btnRedub) {
+    btnRedub.classList.toggle('active', !isClone);
+    btnRedub.setAttribute('aria-selected', !isClone ? 'true' : 'false');
+  }
+  document.getElementById('mobileCloneFields')?.classList.toggle('hidden', !isClone);
+  document.getElementById('mobileRedubFields')?.classList.toggle('hidden', isClone);
+  if (!isClone) refreshMobileRedubOptions();
+}
+window.switchMobileCaptureMode = switchMobileCaptureMode;
+
+function refreshMobileRedubOptions() {
+  const sel = document.getElementById('mobileRedubPhraseSelect');
+  if (!sel) return;
+  const prev = sel.value;
+  const opts = (graphState.nodes || []).map(n => {
+    const label = `${n.label || n.id}: ${(n.text || '').slice(0, 18)}`;
+    return `<option value="${escapeHtml(n.id)}">${escapeHtml(label)}</option>`;
+  });
+  opts.push('<option value="__custom__">自定义补录片段</option>');
+  sel.innerHTML = opts.join('');
+  if ([...sel.options].some(o => o.value === prev)) {
+    sel.value = prev;
+  }
+  onMobileRedubPhraseChange(sel.value);
+}
+
+function onMobileRedubPhraseChange(val) {
+  const customWrap = document.getElementById('mobileRedubCustomTitleWrap');
+  const transcriptEl = document.getElementById('mobileRedubTranscript');
+  const isCustom = val === '__custom__';
+  if (customWrap) customWrap.classList.toggle('hidden', !isCustom);
+  if (!isCustom && transcriptEl && !transcriptEl.value.trim()) {
+    const node = (graphState.nodes || []).find(n => n.id === val);
+    if (node && node.text) transcriptEl.placeholder = `原台词：${node.text}`;
+  }
+}
+window.onMobileRedubPhraseChange = onMobileRedubPhraseChange;
+
+function _stopMobileRecResources() {
+  if (mobileState.animFrameId) {
+    cancelAnimationFrame(mobileState.animFrameId);
+    mobileState.animFrameId = null;
+  }
+  if (mobileState.audioContext) {
+    mobileState.audioContext.close().catch(() => { });
+    mobileState.audioContext = null;
+    mobileState.analyser = null;
+  }
+  if (mobileState.recordStream) {
+    mobileState.recordStream.getTracks().forEach(t => t.stop());
+    mobileState.recordStream = null;
+  }
+  if (mobileState.recordTimer) {
+    clearInterval(mobileState.recordTimer);
+    mobileState.recordTimer = null;
+  }
+}
+
+function _startMobileRecVisualizer(stream) {
+  const canvas = document.getElementById('mobileRecordCanvas');
+  const AudioCtx = window.AudioContext || window.webkitAudioContext;
+  if (!canvas || !AudioCtx) return;
+  try {
+    const ctx = new AudioCtx();
+    const src = ctx.createMediaStreamSource(stream);
+    const analyser = ctx.createAnalyser();
+    analyser.fftSize = 64;
+    src.connect(analyser);
+    mobileState.audioContext = ctx;
+    mobileState.analyser = analyser;
+
+    const cctx = canvas.getContext('2d');
+    const data = new Uint8Array(analyser.frequencyBinCount);
+    const draw = () => {
+      if (!mobileState.isRecording || !mobileState.analyser) return;
+      mobileState.animFrameId = requestAnimationFrame(draw);
+      analyser.getByteFrequencyData(data);
+      cctx.fillStyle = '#0b1219';
+      cctx.fillRect(0, 0, canvas.width, canvas.height);
+      const barW = Math.max(3, canvas.width / data.length);
+      for (let i = 0; i < data.length; i++) {
+        const h = (data[i] / 255) * canvas.height;
+        cctx.fillStyle = '#38bdf8';
+        cctx.fillRect(i * barW, canvas.height - h, barW - 2, h);
+      }
+    };
+    draw();
+  } catch (e) {
+    console.warn('Mobile visualizer error:', e);
+  }
+}
+
+function _setMobileCaptureBlob(blob) {
+  if (mobileState.capturePreviewUrl) {
+    URL.revokeObjectURL(mobileState.capturePreviewUrl);
+    mobileState.capturePreviewUrl = null;
+  }
+  mobileState.capturedBlob = blob;
+  const wrap = document.getElementById('mobileCapturePreviewWrap');
+  const player = document.getElementById('mobileCapturePreview');
+  if (blob && wrap && player) {
+    const url = URL.createObjectURL(blob);
+    mobileState.capturePreviewUrl = url;
+    player.src = url;
+    wrap.classList.remove('hidden');
+  } else if (wrap && player) {
+    player.pause();
+    player.src = '';
+    wrap.classList.add('hidden');
+  }
+}
+
+function clearMobileCapturedAudio() {
+  _setMobileCaptureBlob(null);
+  const timerEl = document.getElementById('mobileRecordTimer');
+  if (timerEl) timerEl.innerText = '00:00';
+  const hintEl = document.getElementById('mobileRecordHint');
+  if (hintEl) hintEl.innerText = '点击开始录制 3~10 秒清晰人声';
+}
+window.clearMobileCapturedAudio = clearMobileCapturedAudio;
+
+async function toggleMobileRecording() {
+  const fab = document.getElementById('mobileRecordBtn');
+  const hint = document.getElementById('mobileRecordHint');
+  const timerEl = document.getElementById('mobileRecordTimer');
+
+  if (!mobileState.isRecording) {
+    if (!window.isSecureContext || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      document.getElementById('mobileMicFallbackTip')?.classList.remove('hidden');
+      showToast('当前非 HTTPS 环境无法网页录音，请点下方「系统录音」', 'warning');
+      return;
+    }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      mobileState.recordStream = stream;
+      mobileState.mediaRecorder = new MediaRecorder(stream);
+      mobileState.audioChunks = [];
+      mobileState.mediaRecorder.ondataavailable = (e) => {
+        if (e.data && e.data.size > 0) mobileState.audioChunks.push(e.data);
+      };
+      mobileState.mediaRecorder.onstop = () => {
+        const mime = mobileState.mediaRecorder?.mimeType || 'audio/webm';
+        const blob = new Blob(mobileState.audioChunks, { type: mime });
+        _setMobileCaptureBlob(blob);
+        _stopMobileRecResources();
+      };
+      mobileState.mediaRecorder.start();
+      mobileState.isRecording = true;
+      mobileState.recordSeconds = 0;
+      if (timerEl) timerEl.innerText = '00:00';
+      if (fab) fab.classList.add('recording');
+      if (hint) hint.innerText = '正在采音中，建议录制 3~10 秒后点击停止';
+      mobileState.recordTimer = setInterval(() => {
+        mobileState.recordSeconds++;
+        if (timerEl) timerEl.innerText = formatTime(mobileState.recordSeconds);
+      }, 1000);
+      _startMobileRecVisualizer(stream);
+    } catch (e) {
+      _stopMobileRecResources();
+      showToast('麦克风启动失败：' + e.message, 'danger');
+    }
+  } else {
+    mobileState.isRecording = false;
+    if (fab) fab.classList.remove('recording');
+    if (hint) hint.innerText = '采音已完成，可下方试听或识词后上传';
+    if (mobileState.mediaRecorder && mobileState.mediaRecorder.state !== 'inactive') {
+      mobileState.mediaRecorder.stop();
+    } else {
+      _stopMobileRecResources();
+    }
+  }
+}
+window.toggleMobileRecording = toggleMobileRecording;
+
+function handleMobileAudioFile(event) {
+  const file = event.target.files && event.target.files[0];
+  if (!file) return;
+  _setMobileCaptureBlob(file);
+  const hint = document.getElementById('mobileRecordHint');
+  if (hint) hint.innerText = `已载入音频：${file.name}`;
+  event.target.value = '';
+}
+window.handleMobileAudioFile = handleMobileAudioFile;
+
+async function mobileAutoTranscribe(mode) {
+  if (!mobileState.capturedBlob) {
+    showToast('请先录制或导入音频', 'warning');
+    return;
+  }
+  if (!window.systemHardwareInfo) {
+    showToast('AI 识词需要连接算力计算机', 'warning');
+    return;
+  }
+  const targetEl = document.getElementById(mode === 'redub' ? 'mobileRedubTranscript' : 'mobileClonePrompt');
+  if (targetEl) targetEl.placeholder = '正在调用 FunASR 识别台词...';
+  try {
+    const fd = new FormData();
+    const ext = _getBlobExtension(mobileState.capturedBlob);
+    fd.append('audio_file', mobileState.capturedBlob, `mobile.${ext}`);
+    const res = await fetch(apiUrl('/api/transcribe'), { method: 'POST', body: fd });
+    const data = await res.json();
+    if (data.status === 'success' && data.text) {
+      if (targetEl) targetEl.value = data.text;
+      showToast('台词识别完成', 'success');
+    } else {
+      showToast(data.error || '未能识别出有效台词', 'warning');
+    }
+  } catch (e) {
+    showToast('识别请求失败：' + e.message, 'danger');
+  }
+}
+window.mobileAutoTranscribe = mobileAutoTranscribe;
+
+// IndexedDB 离线采音暂存队列
+const mobileQueueDB = {
+  open() {
+    return new Promise((resolve, reject) => {
+      if (!window.indexedDB) {
+        reject(new Error('当前浏览器不支持 IndexedDB'));
+        return;
+      }
+      const req = indexedDB.open('cgo_voice_companion', 1);
+      req.onupgradeneeded = () => {
+        const db = req.result;
+        if (!db.objectStoreNames.contains('captures')) {
+          db.createObjectStore('captures', { keyPath: 'id' });
+        }
+      };
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error);
+    });
+  },
+  async add(item) {
+    const db = await this.open();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction('captures', 'readwrite');
+      tx.objectStore('captures').put(item);
+      tx.oncomplete = () => resolve(true);
+      tx.onerror = () => reject(tx.error);
+    });
+  },
+  async list() {
+    const db = await this.open();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction('captures', 'readonly');
+      const req = tx.objectStore('captures').getAll();
+      req.onsuccess = () => resolve((req.result || []).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0)));
+      req.onerror = () => reject(req.error);
+    });
+  },
+  async remove(id) {
+    const db = await this.open();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction('captures', 'readwrite');
+      tx.objectStore('captures').delete(id);
+      tx.oncomplete = () => resolve(true);
+      tx.onerror = () => reject(tx.error);
+    });
+  }
+};
+
+async function renderMobileQueue() {
+  const card = document.getElementById('mobileQueueCard');
+  const listEl = document.getElementById('mobileQueueList');
+  const badge = document.getElementById('mobileQueueCountBadge');
+  if (!card || !listEl) return;
+  try {
+    const items = await mobileQueueDB.list();
+    if (badge) badge.innerText = String(items.length);
+    if (items.length === 0) {
+      card.classList.add('hidden');
+      listEl.innerHTML = '';
+      return;
+    }
+    card.classList.remove('hidden');
+    listEl.innerHTML = items.map(item => `
+      <div class="mobile-queue-item">
+        <div class="mobile-voice-item-main">
+          <div class="mobile-voice-item-name">
+            <span>${escapeHtml(item.title)}</span>
+            <cgo-badge variant="${item.mode === 'clone' ? 'info' : 'warning'}">${item.mode === 'clone' ? '克隆音色' : '补录干声'}</cgo-badge>
+          </div>
+          <div class="mobile-voice-item-prompt">${escapeHtml(item.text || '暂无台词备注')}</div>
+        </div>
+        <div class="mobile-path-block-actions">
+          <button type="button" class="mobile-icon-btn" onclick="playQueuedCapture('${item.id}')" aria-label="试听暂存录音">
+            <cgo-icon name="play" size="14" aria-hidden="true"></cgo-icon>
+          </button>
+          <button type="button" class="mobile-icon-btn danger" onclick="deleteQueuedCapture('${item.id}')" aria-label="删除暂存录音">
+            <cgo-icon name="delete" size="14" aria-hidden="true"></cgo-icon>
+          </button>
+        </div>
+      </div>
+    `).join('');
+  } catch (_) {
+    card.classList.add('hidden');
+  }
+}
+
+async function playQueuedCapture(id) {
+  const items = await mobileQueueDB.list();
+  const item = items.find(x => x.id === id);
+  if (!item || !item.blob) return;
+  const url = URL.createObjectURL(item.blob);
+  loadMasterAudio(url, item.title);
+}
+window.playQueuedCapture = playQueuedCapture;
+
+async function deleteQueuedCapture(id) {
+  await mobileQueueDB.remove(id);
+  await renderMobileQueue();
+}
+window.deleteQueuedCapture = deleteQueuedCapture;
+
+async function _uploadCapturePayload(item) {
+  const ext = _getBlobExtension(item.blob);
+  const fd = new FormData();
+  if (item.mode === 'clone') {
+    fd.append('name', item.title);
+    fd.append('prompt_text', item.text || '欢迎乘坐地铁列车。');
+    fd.append('audio_file', item.blob, `clone.${ext}`);
+    const res = await fetch(apiUrl('/api/voices'), { method: 'POST', body: fd });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.detail || `HTTP ${res.status}`);
+    }
+    return await res.json();
+  } else {
+    fd.append('title', item.title);
+    fd.append('phrase_label', item.phraseLabel || '');
+    fd.append('transcript', item.text || '');
+    fd.append('audio_file', item.blob, `take.${ext}`);
+    const res = await fetch(apiUrl('/api/mobile/drafts/take'), { method: 'POST', body: fd });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.detail || `HTTP ${res.status}`);
+    }
+    return await res.json();
+  }
+}
+
+async function submitMobileCapture(forceQueue) {
+  if (!mobileState.capturedBlob) {
+    showToast('请先录制或导入参考音频', 'warning');
+    return;
+  }
+  const isClone = mobileState.captureMode === 'clone';
+  let title = '';
+  let text = '';
+  let phraseLabel = '';
+
+  if (isClone) {
+    title = (document.getElementById('mobileCloneName')?.value || '').trim();
+    text = (document.getElementById('mobileClonePrompt')?.value || '').trim();
+    if (!title) {
+      showToast('请输入音色名称', 'warning');
+      return;
+    }
+    if (!forceQueue && !text) {
+      showToast('请输入参考台词或点击 AI 识词', 'warning');
+      return;
+    }
+  } else {
+    const selVal = document.getElementById('mobileRedubPhraseSelect')?.value || '__custom__';
+    const node = (graphState.nodes || []).find(n => n.id === selVal);
+    phraseLabel = node ? (node.label || node.id) : '';
+    const customTitle = (document.getElementById('mobileRedubTitle')?.value || '').trim();
+    title = node ? `补录 ${node.label}: ${(node.text || '').slice(0, 12)}` : (customTitle || '移动端补录干声');
+    text = (document.getElementById('mobileRedubTranscript')?.value || '').trim();
+  }
+
+  const item = {
+    id: `cap_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+    mode: isClone ? 'clone' : 'redub',
+    title,
+    text,
+    phraseLabel,
+    blob: mobileState.capturedBlob,
+    createdAt: Date.now()
+  };
+
+  if (forceQueue || !window.systemHardwareInfo) {
+    try {
+      await mobileQueueDB.add(item);
+      await renderMobileQueue();
+      clearMobileCapturedAudio();
+      showToast(forceQueue ? '已暂存到本机离线队列' : '未连接算力计算机，已自动暂存到本机队列', 'info');
+    } catch (e) {
+      showToast('离线暂存失败：' + e.message, 'danger');
+    }
+    return;
+  }
+
+  const btn = document.getElementById(isClone ? 'mobileCloneSubmitBtn' : 'mobileRedubSubmitBtn');
+  if (btn) btn.disabled = true;
+  try {
+    const res = await _uploadCapturePayload(item);
+    clearMobileCapturedAudio();
+    if (isClone) {
+      if (document.getElementById('mobileCloneName')) document.getElementById('mobileCloneName').value = '';
+      if (document.getElementById('mobileClonePrompt')) document.getElementById('mobileClonePrompt').value = '';
+      await loadVoices();
+      if (res && res.id) selectVoice(res.id);
+      showToast(`音色「${title}」已克隆并设为全局音色`, 'success');
+    } else {
+      if (document.getElementById('mobileRedubTranscript')) document.getElementById('mobileRedubTranscript').value = '';
+      showToast('补录干声已推送至电脑端收件箱', 'success');
+    }
+  } catch (e) {
+    showToast('上传失败：' + e.message, 'danger');
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+window.submitMobileCapture = submitMobileCapture;
+
+async function syncMobileQueueToCompute() {
+  if (!window.systemHardwareInfo) {
+    showToast('请先在「算力」页连接算力计算机', 'warning');
+    switchMobileTab('compute');
+    return;
+  }
+  const items = await mobileQueueDB.list();
+  if (items.length === 0) return;
+  let okCount = 0;
+  for (const item of items) {
+    try {
+      await _uploadCapturePayload(item);
+      await mobileQueueDB.remove(item.id);
+      okCount++;
+    } catch (e) {
+      showToast(`同步「${item.title}」失败：${e.message}`, 'danger');
+      break;
+    }
+  }
+  await renderMobileQueue();
+  if (okCount > 0) {
+    await loadVoices();
+    showToast(`已成功同步 ${okCount} 条采音到算力计算机`, 'success');
+  }
+}
+window.syncMobileQueueToCompute = syncMobileQueueToCompute;
+
+// 音色与语速同步与底部 Sheet
+function syncMobileVoiceUI() {
+  const active = (state.voices || []).find(v => v.id === state.selectedVoiceId) || state.voices?.[0] || null;
+  document.querySelectorAll('.mobileCurrentVoiceName').forEach(el => {
+    el.innerText = active ? active.name : '未加载音色';
+  });
+
+  const renderItems = () => {
+    if (!state.voices || state.voices.length === 0) {
+      return '<div class="mobile-empty-note">连接算力计算机后自动加载音色库</div>';
+    }
+    return state.voices.map(v => {
+      const isSel = v.id === state.selectedVoiceId;
+      return `
+        <div class="mobile-voice-item ${isSel ? 'active' : ''}" onclick="selectVoice('${v.id}')">
+          <div class="mobile-voice-item-main">
+            <div class="mobile-voice-item-name">
+              <span>${escapeHtml(v.name)}</span>
+              ${isSel ? '<cgo-badge variant="success">当前</cgo-badge>' : ''}
+            </div>
+            <div class="mobile-voice-item-prompt">${escapeHtml(v.prompt_text || '')}</div>
+          </div>
+          <button type="button" class="mobile-icon-btn" onclick="playVoiceAudio(event, '${v.audio_filename}')" aria-label="试听音色 ${escapeHtml(v.name)}">
+            <cgo-icon name="play" size="14" aria-hidden="true"></cgo-icon>
+          </button>
+        </div>
+      `;
+    }).join('');
+  };
+
+  const quickList = document.getElementById('mobileQuickVoiceList');
+  if (quickList) quickList.innerHTML = renderItems();
+  const sheetList = document.getElementById('mobileSheetVoiceList');
+  if (sheetList) sheetList.innerHTML = renderItems();
+}
+
+function openMobileVoiceSheet() {
+  syncMobileVoiceUI();
+  const dialog = document.getElementById('mobileVoiceSheet');
+  if (dialog && typeof dialog.showModal === 'function') {
+    dialog.showModal();
+  }
+}
+window.openMobileVoiceSheet = openMobileVoiceSheet;
+
+// ==========================================================================
+// 移动端积木拖拽简易路径
+// ==========================================================================
+function _syncLinearPathEdges() {
+  const nodes = graphState.nodes || [];
+  const edges = [];
+  for (let i = 0; i < nodes.length - 1; i++) {
+    edges.push({ from: nodes[i].id, to: nodes[i + 1].id });
+  }
+  graphState.edges = edges;
+  graphState.voicelines = null;
+}
+
+function _refreshGraphAfterMobileEdit() {
+  renderCanvasNodes();
+  resolveGraphBranches();
+  renderWires();
+  renderBranchCards();
+  renderPhrasesTable();
+  updateRibbonMetrics();
+}
+
+function renderMobilePathTrack() {
+  const track = document.getElementById('mobilePathTrack');
+  const preview = document.getElementById('mobilePathPreviewText');
+  const countBadge = document.getElementById('mobilePathCountBadge');
+  if (!track) return;
+
+  const nodes = graphState.nodes || [];
+  if (countBadge) countBadge.innerText = `${nodes.length} 段`;
+  if (preview) {
+    const full = nodes.map(n => (n.text || '').trim()).filter(Boolean).join('');
+    preview.innerText = full || '请从上方添加或拖动短语积木组成简易播报路径';
+  }
+
+  if (nodes.length === 0) {
+    track.innerHTML = '<div class="mobile-empty-note">当前路径为空，可输入短语或点击上方常用积木快速拼装</div>';
+    return;
+  }
+
+  track.innerHTML = nodes.map((n, idx) => `
+    <div class="mobile-path-block" data-node-id="${escapeHtml(n.id)}" data-idx="${idx}">
+      <div class="mobile-drag-handle" role="button" tabindex="0" aria-label="按住上下拖动排序第 ${idx + 1} 段">
+        <cgo-icon name="drag" size="18" aria-hidden="true"></cgo-icon>
+        <span class="mobile-drag-step-num">#${idx + 1}</span>
+      </div>
+      <div class="mobile-path-block-body">
+        <div class="mobile-path-block-top">
+          <cgo-badge variant="info">${escapeHtml(n.label || `P${idx + 1}`)}</cgo-badge>
+          <div class="mobile-path-block-actions">
+            <button type="button" class="mobile-icon-btn" onclick="moveMobilePathNode(${idx}, -1)" ${idx === 0 ? 'disabled' : ''} aria-label="上移">
+              <cgo-icon name="arrow-up" size="14" aria-hidden="true"></cgo-icon>
+            </button>
+            <button type="button" class="mobile-icon-btn" onclick="moveMobilePathNode(${idx}, 1)" ${idx === nodes.length - 1 ? 'disabled' : ''} aria-label="下移">
+              <cgo-icon name="arrow-down" size="14" aria-hidden="true"></cgo-icon>
+            </button>
+            <button type="button" class="mobile-icon-btn" onclick="previewSinglePhrase('${n.id}')" aria-label="试听该段">
+              <cgo-icon name="play" size="14" aria-hidden="true"></cgo-icon>
+            </button>
+            <button type="button" class="mobile-icon-btn danger" onclick="removeMobilePathNode('${n.id}')" aria-label="删除该段">
+              <cgo-icon name="delete" size="14" aria-hidden="true"></cgo-icon>
+            </button>
+          </div>
+        </div>
+        <textarea class="mobile-textarea" rows="2" aria-label="短语 ${idx + 1} 文本"
+          oninput="updateMobilePathNodeText('${n.id}', this.value)">${escapeHtml(n.text || '')}</textarea>
+      </div>
+    </div>
+  `).join('');
+
+  _bindMobileDragHandles(track);
+}
+
+function _bindMobileDragHandles(track) {
+  track.querySelectorAll('.mobile-drag-handle').forEach(handle => {
+    handle.addEventListener('pointerdown', (e) => {
+      const card = handle.closest('.mobile-path-block');
+      if (!card) return;
+      e.preventDefault();
+      const nodeId = card.getAttribute('data-node-id');
+      mobileState.drag.active = true;
+      mobileState.drag.nodeId = nodeId;
+      mobileState.drag.pointerId = e.pointerId;
+      card.classList.add('is-dragging');
+      try {
+        handle.setPointerCapture(e.pointerId);
+      } catch (_) { }
+
+      const onMove = (ev) => {
+        if (!mobileState.drag.active) return;
+        const blocks = Array.from(track.querySelectorAll('.mobile-path-block'));
+        const draggingEl = blocks.find(b => b.getAttribute('data-node-id') === nodeId);
+        if (!draggingEl) return;
+        for (const other of blocks) {
+          if (other === draggingEl) continue;
+          const rect = other.getBoundingClientRect();
+          const midY = rect.top + rect.height / 2;
+          const dragRect = draggingEl.getBoundingClientRect();
+          if (ev.clientY < midY && dragRect.top > rect.top) {
+            track.insertBefore(draggingEl, other);
+            break;
+          } else if (ev.clientY > midY && dragRect.top < rect.top) {
+            track.insertBefore(draggingEl, other.nextSibling);
+            break;
+          }
+        }
+      };
+
+      const onUp = () => {
+        if (!mobileState.drag.active) return;
+        mobileState.drag.active = false;
+        handle.removeEventListener('pointermove', onMove);
+        handle.removeEventListener('pointerup', onUp);
+        handle.removeEventListener('pointercancel', onUp);
+
+        const orderedIds = Array.from(track.querySelectorAll('.mobile-path-block')).map(el => el.getAttribute('data-node-id'));
+        const nodeMap = {};
+        (graphState.nodes || []).forEach(n => { nodeMap[n.id] = n; });
+        graphState.nodes = orderedIds.map(id => nodeMap[id]).filter(Boolean);
+        graphState.nodes.forEach((n, i) => {
+          n.x = 60 + i * 280;
+          n.y = 180;
+        });
+        _syncLinearPathEdges();
+        _refreshGraphAfterMobileEdit();
+      };
+
+      handle.addEventListener('pointermove', onMove);
+      handle.addEventListener('pointerup', onUp);
+      handle.addEventListener('pointercancel', onUp);
+    });
+  });
+}
+
+function moveMobilePathNode(index, delta) {
+  const nodes = graphState.nodes || [];
+  const target = index + delta;
+  if (target < 0 || target >= nodes.length) return;
+  const tmp = nodes[index];
+  nodes[index] = nodes[target];
+  nodes[target] = tmp;
+  nodes.forEach((n, i) => {
+    n.x = 60 + i * 280;
+    n.y = 180;
+  });
+  _syncLinearPathEdges();
+  _refreshGraphAfterMobileEdit();
+}
+window.moveMobilePathNode = moveMobilePathNode;
+
+function addMobileQuickPhrase(text) {
+  const clean = (text || '').trim();
+  if (!clean) return;
+  const idx = (graphState.nodes || []).length;
+  const newNode = {
+    id: `mnode_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+    label: `P${idx + 1}`,
+    text: clean,
+    voiceId: null,
+    speed: 1.0,
+    x: 60 + idx * 280,
+    y: 180
+  };
+  graphState.nodes.push(newNode);
+  _syncLinearPathEdges();
+  _refreshGraphAfterMobileEdit();
+}
+window.addMobileQuickPhrase = addMobileQuickPhrase;
+
+function addMobilePhraseFromInput() {
+  const input = document.getElementById('mobileNewPhraseInput');
+  const val = input ? input.value.trim() : '';
+  if (!val) {
+    showToast('请先输入短语文字', 'warning');
+    return;
+  }
+  addMobileQuickPhrase(val);
+  if (input) input.value = '';
+}
+window.addMobilePhraseFromInput = addMobilePhraseFromInput;
+
+function updateMobilePathNodeText(nodeId, text) {
+  onPhraseNodeTextChange(nodeId, text);
+  const preview = document.getElementById('mobilePathPreviewText');
+  if (preview) {
+    const full = (graphState.nodes || []).map(n => (n.text || '').trim()).filter(Boolean).join('');
+    preview.innerText = full || '请从上方添加或拖动短语积木组成简易播报路径';
+  }
+}
+window.updateMobilePathNodeText = updateMobilePathNodeText;
+
+function removeMobilePathNode(nodeId) {
+  graphState.nodes = (graphState.nodes || []).filter(n => n.id !== nodeId);
+  _syncLinearPathEdges();
+  _refreshGraphAfterMobileEdit();
+}
+window.removeMobilePathNode = removeMobilePathNode;
+
+function loadMobileDemoPath() {
+  resetGraphInteractionState();
+  graphState.nodes = [
+    { id: 'mp_1', label: 'P1', text: '欢迎乘坐北京地铁大兴机场线。', voiceId: null, speed: 1.0, x: 60, y: 180 },
+    { id: 'mp_2', label: 'P2', text: '下一站，草桥。', voiceId: null, speed: 1.0, x: 340, y: 180 },
+    { id: 'mp_3', label: 'P3', text: '请从左侧车门下车，携带好随身物品。', voiceId: null, speed: 1.0, x: 620, y: 180 }
+  ];
+  _syncLinearPathEdges();
+  _refreshGraphAfterMobileEdit();
+  showToast('已载入移动端单线地铁示例路径', 'success');
+}
+window.loadMobileDemoPath = loadMobileDemoPath;
+
+function clearMobilePath() {
+  resetGraphInteractionState();
+  graphState.nodes = [];
+  graphState.edges = [];
+  graphState.voicelines = {};
+  _refreshGraphAfterMobileEdit();
+}
+window.clearMobilePath = clearMobilePath;
+
+async function synthesizeMobilePath() {
+  if (mobileState.isSynthesizingPath) return;
+  if (!window.systemHardwareInfo) {
+    showToast('请先在「算力」页连接算力计算机', 'warning');
+    switchMobileTab('compute');
+    return;
+  }
+  const activeNodes = (graphState.nodes || []).filter(n => (n.text || '').trim());
+  if (activeNodes.length === 0) {
+    showToast('请先添加至少一段有效短语', 'warning');
+    return;
+  }
+  const btn = document.getElementById('mobilePathSynthBtn');
+  mobileState.isSynthesizingPath = true;
+  if (btn) btn.disabled = true;
+
+  const edges = [];
+  for (let i = 0; i < activeNodes.length - 1; i++) {
+    edges.push({ from_id: activeNodes[i].id, to_id: activeNodes[i + 1].id, from: activeNodes[i].id, to: activeNodes[i + 1].id });
+  }
+  const branchIds = activeNodes.map(n => n.id);
+  const branchLabels = activeNodes.map(n => n.label || n.id);
+
+  try {
+    const res = await fetch(apiUrl('/api/graph/synthesize'), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        nodes: activeNodes.map(n => ({ id: n.id, label: n.label, text: n.text, voice_id: n.voiceId || null, speed: n.speed || 1.0 })),
+        edges,
+        branches: [{ id: 1, title: '移动端简易路径', path_labels: branchLabels, path_node_ids: branchIds, full_text: activeNodes.map(n => n.text.trim()).join('') }],
+        pass_through_mode: true,
+        global_voice_id: state.selectedVoiceId || '',
+        global_speed: getGlobalSpeed()
+      })
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.detail || `HTTP ${res.status}`);
+
+    if (mobileState.pathPollTimer) clearInterval(mobileState.pathPollTimer);
+    mobileState.pathPollTimer = setInterval(async () => {
+      try {
+        const pollRes = await fetch(apiUrl(`/api/tasks/${data.task_id}`));
+        if (!pollRes.ok) return;
+        const task = await pollRes.json();
+        if (task.status === 'completed') {
+          clearInterval(mobileState.pathPollTimer);
+          mobileState.pathPollTimer = null;
+          mobileState.isSynthesizingPath = false;
+          if (btn) btn.disabled = false;
+          const b = task.branches && task.branches[0];
+          if (b && b.audio_url) {
+            loadMasterAudio(b.audio_url, '移动端简易路径');
+            showToast('路径合成完成', 'success');
+          }
+        } else if (task.status === 'error') {
+          clearInterval(mobileState.pathPollTimer);
+          mobileState.pathPollTimer = null;
+          mobileState.isSynthesizingPath = false;
+          if (btn) btn.disabled = false;
+          showToast('合成失败：' + (task.error || '未知错误'), 'danger');
+        }
+      } catch (_) { }
+    }, 450);
+  } catch (e) {
+    mobileState.isSynthesizingPath = false;
+    if (btn) btn.disabled = false;
+    showToast('合成发起失败：' + e.message, 'danger');
+  }
+}
+window.synthesizeMobilePath = synthesizeMobilePath;
+
+async function pushMobilePathToDesktop() {
+  if (!window.systemHardwareInfo) {
+    showToast('请先在「算力」页连接算力计算机', 'warning');
+    switchMobileTab('compute');
+    return;
+  }
+  const activeNodes = (graphState.nodes || []).filter(n => (n.text || '').trim());
+  if (activeNodes.length === 0) {
+    showToast('请先添加至少一段有效短语', 'warning');
+    return;
+  }
+  const nodesPayload = activeNodes.map((n, i) => ({
+    id: n.id,
+    label: n.label || `P${i + 1}`,
+    text: n.text.trim(),
+    voiceId: n.voiceId || null,
+    speed: typeof n.speed === 'number' ? n.speed : 1.0,
+    x: 60 + i * 280,
+    y: 180
+  }));
+  const edgesPayload = [];
+  for (let i = 0; i < nodesPayload.length - 1; i++) {
+    edgesPayload.push({ from: nodesPayload[i].id, to: nodesPayload[i + 1].id });
+  }
+  const summary = nodesPayload.map(n => n.text).join('');
+  const btn = document.getElementById('mobilePathPushBtn');
+  if (btn) btn.disabled = true;
+  try {
+    const res = await fetch(apiUrl('/api/mobile/drafts/path'), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        title: `移动端路径 (${nodesPayload.length}段)`,
+        nodes: nodesPayload,
+        edges: edgesPayload,
+        summary
+      })
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.detail || `HTTP ${res.status}`);
+    showToast('已推送路径草稿，可在电脑端「移动端协同」一键载入画布', 'success');
+    refreshDesktopMobileInbox(false);
+  } catch (e) {
+    showToast('推送失败：' + e.message, 'danger');
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+window.pushMobilePathToDesktop = pushMobilePathToDesktop;
+
+// 移动端快读联动
+function onMobileReaderInput(val) {
+  const desktopInput = document.getElementById('ttsTextInput');
+  if (desktopInput) desktopInput.value = val;
+  updateTextStats();
+}
+window.onMobileReaderInput = onMobileReaderInput;
+
+function syncMobileReaderSegments(segments) {
+  const container = document.getElementById('mobileReaderSegments');
+  if (!container) return;
+  container.innerHTML = (segments || []).map(seg => `
+    <div class="mobile-reader-seg-item">
+      <span>${escapeHtml(seg.text)}</span>
+      <cgo-badge variant="${seg.status === 'done' ? 'success' : (seg.status === 'error' ? 'danger' : 'info')}">${seg.status === 'done' ? '完成' : (seg.status === 'error' ? '失败' : '处理中')}</cgo-badge>
+    </div>
+  `).join('');
+}
+
+// ==========================================================================
+// 移动端算力连接中心 & 混合内容检测
+// ==========================================================================
+function updateMobileComputeUI() {
+  const hw = window.systemHardwareInfo;
+  const pill = document.getElementById('mobileConnPillBtn');
+  const pillLabel = document.getElementById('mobileConnPillLabel');
+  const banner = document.getElementById('mobileOfflineBanner');
+  const badge = document.getElementById('mobileComputeStatusBadge');
+  const metaBody = document.getElementById('mobileComputeMetaBody');
+
+  if (hw) {
+    if (pill) {
+      pill.classList.add('connected');
+      pill.classList.remove('offline');
+    }
+    if (pillLabel) pillLabel.innerText = hw.short_name || hw.device.toUpperCase();
+    if (banner) banner.classList.add('hidden');
+    if (badge) {
+      badge.setAttribute('variant', 'success');
+      badge.innerText = '已连接';
+    }
+    if (metaBody) {
+      const rtt = window.systemComputeLatencyMs ? `${window.systemComputeLatencyMs} ms` : '正常';
+      const endpointLabel = API_BASE || window.location.origin;
+      metaBody.innerHTML = `
+        <div><strong>算力主机：</strong>${escapeHtml(hw.device_name || hw.device)}</div>
+        <div><strong>加速架构：</strong>${escapeHtml(hw.acceleration || '')} · 精度 ${escapeHtml((hw.precision || 'fp32').toUpperCase())}</div>
+        <div><strong>连接节点：</strong><code>${escapeHtml(endpointLabel)}</code>（延迟 ${rtt}）</div>
+        <div><strong>声学底模：</strong>${hw.models_ready ? '全部就绪' : '部分未就绪（可点击下方底模状态下载）'}</div>
+      `;
+    }
+  } else {
+    if (pill) {
+      pill.classList.remove('connected');
+      pill.classList.add('offline');
+    }
+    if (pillLabel) pillLabel.innerText = '未连接算力';
+    if (banner) banner.classList.remove('hidden');
+    if (badge) {
+      badge.setAttribute('variant', 'danger');
+      badge.innerText = '未连接';
+    }
+    if (metaBody) {
+      const endpointLabel = API_BASE || window.location.origin;
+      metaBody.innerHTML = `
+        <p>当前未连接到算力计算机（尝试地址：<code>${escapeHtml(endpointLabel)}</code>）。请参照下方配对指南在电脑端启动服务后重连。</p>
+      `;
+    }
+  }
+}
+
+function checkMobileMixedContentHint(rawUrl) {
+  const alertBox = document.getElementById('mobileMixedContentAlert');
+  if (!alertBox) return;
+  const trimmed = (rawUrl || '').trim();
+  const isHttpsPage = window.location && window.location.protocol === 'https:';
+  const isHttpTarget = /^http:\/\//i.test(trimmed);
+  alertBox.classList.toggle('hidden', !(isHttpsPage && isHttpTarget));
+}
+window.checkMobileMixedContentHint = checkMobileMixedContentHint;
+
+function openLanUrlDirectly() {
+  const raw = (document.getElementById('mobileEndpointInput')?.value || '').trim().replace(/\/+$/, '');
+  if (!/^https?:\/\//i.test(raw)) {
+    showToast('请先输入有效的局域网地址（如 http://192.168.1.20:7860）', 'warning');
+    return;
+  }
+  window.location.href = raw;
+}
+window.openLanUrlDirectly = openLanUrlDirectly;
+
+async function connectMobileEndpoint(customUrl = null) {
+  const input = document.getElementById('mobileEndpointInput');
+  const raw = customUrl !== null ? customUrl : (input ? input.value : '');
+  const trimmed = (raw || '').trim().replace(/\/+$/, '');
+  if (input && customUrl !== null) input.value = trimmed;
+  checkMobileMixedContentHint(trimmed);
+
+  if (!trimmed) {
+    await resetMobileEndpoint();
+    return;
+  }
+  if (!/^https?:\/\//i.test(trimmed)) {
+    showToast('请输入以 http:// 或 https:// 开头的地址', 'warning');
+    return;
+  }
+  await applyLocalComputeEndpoint(trimmed);
+  if (window.systemHardwareInfo) {
+    showToast(`已连接算力：${window.systemHardwareInfo.short_name || window.systemHardwareInfo.device}`, 'success');
+  } else {
+    showToast('未能连上该算力地址，请确认电脑服务与端口已放行', 'danger');
+  }
+}
+window.connectMobileEndpoint = connectMobileEndpoint;
+
+async function resetMobileEndpoint() {
+  await applyLocalComputeEndpoint('');
+  const input = document.getElementById('mobileEndpointInput');
+  if (input) {
+    input.value = API_BASE || window.location.origin;
+    checkMobileMixedContentHint(input.value);
+  }
+}
+window.resetMobileEndpoint = resetMobileEndpoint;
+
+function recordRecentEndpoint(url) {
+  if (!url || !/^https?:\/\//i.test(url)) return;
+  try {
+    const clean = url.replace(/\/+$/, '');
+    const list = JSON.parse(localStorage.getItem(RECENT_ENDPOINTS_KEY) || '[]');
+    const next = [clean, ...(Array.isArray(list) ? list.filter(x => x !== clean) : [])].slice(0, 5);
+    localStorage.setItem(RECENT_ENDPOINTS_KEY, JSON.stringify(next));
+    renderMobileRecentEndpoints();
+  } catch (_) { }
+}
+
+function renderMobileRecentEndpoints() {
+  const wrap = document.getElementById('mobileRecentWrap');
+  const listEl = document.getElementById('mobileRecentEndpoints');
+  if (!wrap || !listEl) return;
+  let items = [];
+  try {
+    items = JSON.parse(localStorage.getItem(RECENT_ENDPOINTS_KEY) || '[]');
+  } catch (_) { }
+  if (!Array.isArray(items) || items.length === 0) {
+    wrap.classList.add('hidden');
+    return;
+  }
+  wrap.classList.remove('hidden');
+  listEl.innerHTML = items.map(u => `
+    <button type="button" class="mobile-recent-chip" onclick="connectMobileEndpoint('${escapeHtml(u)}')">
+      <span>${escapeHtml(u)}</span>
+      <cgo-icon name="chevron-right" size="14" aria-hidden="true"></cgo-icon>
+    </button>
+  `).join('');
+}
+
+function switchMobileGuideMode(mode) {
+  mobileState.guideMode = mode === 'remote' ? 'remote' : 'lan';
+  const isLan = mobileState.guideMode === 'lan';
+  const btnLan = document.getElementById('mobileGuideTabLan');
+  const btnRem = document.getElementById('mobileGuideTabRemote');
+  if (btnLan) {
+    btnLan.classList.toggle('active', isLan);
+    btnLan.setAttribute('aria-selected', isLan ? 'true' : 'false');
+  }
+  if (btnRem) {
+    btnRem.classList.toggle('active', !isLan);
+    btnRem.setAttribute('aria-selected', !isLan ? 'true' : 'false');
+  }
+  document.getElementById('mobileGuideLanBody')?.classList.toggle('hidden', !isLan);
+  document.getElementById('mobileGuideRemoteBody')?.classList.toggle('hidden', isLan);
+}
+window.switchMobileGuideMode = switchMobileGuideMode;
+
+// ==========================================================================
+// 桌面端：移动端协同与草稿收件箱
+// ==========================================================================
+function _renderDesktopSyncLanBox() {
+  const box = document.getElementById('desktopSyncLanBox');
+  if (!box) return;
+  const net = window.systemHardwareInfo?.network;
+  if (!net) {
+    box.innerHTML = '<div>尚未连接到算力后端服务，连接后可查看本机局域网配对地址。</div>';
+    return;
+  }
+  if (net.lan_accessible && Array.isArray(net.lan_urls) && net.lan_urls.length > 0) {
+    box.innerHTML = `
+      <div><strong>局域网服务已开启：</strong>用手机浏览器打开下方任意同 Wi-Fi 地址，即可进入移动端伴侣版：</div>
+      ${net.lan_urls.map(u => `
+        <div class="desktop-sync-url-row">
+          <code>${escapeHtml(u)}</code>
+          <button type="button" class="nav-btn" onclick="copyText('${escapeHtml(u)}', '已复制手机访问地址')">
+            <cgo-icon name="copy" size="12" aria-hidden="true"></cgo-icon> 复制地址
+          </button>
+        </div>
+      `).join('')}
+    `;
+  } else {
+    box.innerHTML = `
+      <div><strong>当前仅限本机访问 (${escapeHtml(net.bind_host || '127.0.0.1')}:${net.bind_port || 7860})：</strong>如需手机在同 Wi-Fi 下直连，请重启服务时加上 <code>--lan</code> 参数：</div>
+      <div class="desktop-sync-url-row">
+        <code>./start.sh --lan</code>
+        <button type="button" class="nav-btn" onclick="copyText('./start.sh --lan', '已复制 macOS/Linux 启动命令')">
+          <cgo-icon name="copy" size="12" aria-hidden="true"></cgo-icon> 复制
+        </button>
+      </div>
+      <div class="desktop-sync-url-row">
+        <code>start.bat --lan</code>
+        <button type="button" class="nav-btn" onclick="copyText('start.bat --lan', '已复制 Windows 启动命令')">
+          <cgo-icon name="copy" size="12" aria-hidden="true"></cgo-icon> 复制
+        </button>
+      </div>
+    `;
+  }
+}
+
+async function refreshDesktopMobileInbox(showFeedback = false) {
+  const listEl = document.getElementById('desktopMobileDraftsList');
+  const badge = document.getElementById('desktopMobileInboxBadge');
+  try {
+    const res = await fetch(apiUrl('/api/mobile/drafts'));
+    if (!res.ok) return;
+    const data = await res.json();
+    const drafts = Array.isArray(data.drafts) ? data.drafts : [];
+    window._cachedMobileDrafts = drafts;
+
+    if (badge) {
+      badge.innerText = String(drafts.length);
+      badge.classList.toggle('hidden', drafts.length === 0);
+    }
+
+    if (!listEl) return;
+    if (drafts.length === 0) {
+      listEl.innerHTML = '<div class="empty-hint">暂无来自移动端的路径草稿或补录干声</div>';
+      return;
+    }
+
+    listEl.innerHTML = drafts.map(d => {
+      const isPath = d.type === 'path';
+      const detail = isPath ? (d.summary || '') : (d.transcript || '未填写台词备注');
+      return `
+        <div class="desktop-inbox-item">
+          <div class="desktop-inbox-item-top">
+            <div class="desktop-inbox-item-meta">
+              <cgo-badge variant="${isPath ? 'info' : 'warning'}">${isPath ? '路径草稿' : '补录干声'}</cgo-badge>
+              <strong>${escapeHtml(d.title || '未命名')}</strong>
+            </div>
+            <div class="desktop-inbox-item-actions">
+              ${isPath ? `
+                <button type="button" class="nav-btn" onclick="importMobilePathDraft('${escapeHtml(d.id)}')">
+                  <cgo-icon name="upload" size="13" aria-hidden="true"></cgo-icon> 载入画布
+                </button>
+              ` : `
+                <button type="button" class="nav-btn" onclick="loadMasterAudio('${escapeHtml(d.audio_url)}', '${escapeHtml(d.title || '补录干声')}')">
+                  <cgo-icon name="play" size="13" aria-hidden="true"></cgo-icon> 试听
+                </button>
+                <a class="nav-btn" href="${apiUrl(d.audio_url)}" download="${escapeHtml(d.audio_filename || 'take.wav')}">
+                  <cgo-icon name="download" size="13" aria-hidden="true"></cgo-icon> 下载
+                </a>
+              `}
+              <button type="button" class="nav-btn" onclick="deleteMobileDraft('${escapeHtml(d.id)}')">
+                <cgo-icon name="delete" size="13" aria-hidden="true"></cgo-icon> 删除
+              </button>
+            </div>
+          </div>
+          <div class="desktop-inbox-item-summary">${escapeHtml(detail)}</div>
+        </div>
+      `;
+    }).join('');
+
+    if (showFeedback) showToast(`已刷新收件箱（共 ${drafts.length} 条）`, 'info');
+  } catch (e) {
+    if (showFeedback) showToast('刷新收件箱失败：' + e.message, 'danger');
+  }
+}
+window.refreshDesktopMobileInbox = refreshDesktopMobileInbox;
+
+async function openDesktopMobileSyncDialog() {
+  _renderDesktopSyncLanBox();
+  const dialog = document.getElementById('desktopMobileSyncDialog');
+  if (dialog && typeof dialog.showModal === 'function') {
+    dialog.showModal();
+  }
+  await refreshDesktopMobileInbox(false);
+}
+window.openDesktopMobileSyncDialog = openDesktopMobileSyncDialog;
+
+function importMobilePathDraft(draftId) {
+  const drafts = window._cachedMobileDrafts || [];
+  const draft = drafts.find(d => d.id === draftId && d.type === 'path');
+  if (!draft) {
+    showToast('未找到对应的路径草稿', 'warning');
+    return;
+  }
+  const ok = loadGraphFromJson({ nodes: draft.nodes, edges: draft.edges || [] });
+  if (ok) {
+    switchRibbonTab('wiring');
+    autoLayoutNodes();
+    setTimeout(() => zoomToFit(), 60);
+    const dialog = document.getElementById('desktopMobileSyncDialog');
+    if (dialog && dialog.open) dialog.close();
+  }
+}
+window.importMobilePathDraft = importMobilePathDraft;
+
+async function deleteMobileDraft(draftId) {
+  try {
+    const res = await fetch(apiUrl(`/api/mobile/drafts/${encodeURIComponent(draftId)}`), { method: 'DELETE' });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    await refreshDesktopMobileInbox(false);
+    showToast('已删除该条协同记录', 'info');
+  } catch (e) {
+    showToast('删除失败：' + e.message, 'danger');
+  }
+}
+window.deleteMobileDraft = deleteMobileDraft;

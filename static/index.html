@@ -3,7 +3,7 @@
 
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
   <meta name="color-scheme" content="light dark">
 
   <title>CGo Voice 播音工厂 - 广播级零样本声音克隆与现代化连线拓扑播音工作台</title>
@@ -46,8 +46,8 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="apple-mobile-web-app-title" content="CGo Voice">
-  <meta name="theme-color" content="#00263b" media="(prefers-color-scheme: light)">
-  <meta name="theme-color" content="#001824" media="(prefers-color-scheme: dark)">
+  <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#1f2020" media="(prefers-color-scheme: dark)">
 
   <!-- 网站与移动端图标规范 -->
   <link rel="icon" type="image/x-icon" href="./favicon.ico">
@@ -60,7 +60,7 @@
   <link rel="stylesheet" href="./cgoui/cgo_element.css?v=261022.215836">
   <link rel="stylesheet" href="./cgoui/cgo_ui.css?v=261022.215836">
   <link rel="stylesheet" href="./cgoui/cgo_components.css?v=261022.215836">
-  <link rel="stylesheet" href="./style.css?v=261017.113000">
+  <link rel="stylesheet" href="./style.css?v=261124.160000">
 
   <!-- CGoUI 标准 Web Components -->
   <script type="module" src="./cgoui/cgo-ui.js?v=261022.215836"></script>
@@ -108,12 +108,18 @@
       </div>
     </div>
 
-    <!-- 顶部右侧：本地算力教程（仅在线版可见）、帮助与关于、主题切换 -->
+    <!-- 顶部右侧：本地算力教程（仅在线版可见）、移动端协同、帮助与关于、主题切换 -->
     <div class="title-bar-right">
       <button class="title-bar-btn hidden" id="openOnlineGuideBtn" onclick="openOnlineGuideModal()"
         title="查看本地算力下载、安装与连接向导（仅在线版显示）">
         <cgo-icon name="download" size="14"></cgo-icon>
         <span class="btn-text">本地算力教程</span>
+      </button>
+      <button class="title-bar-btn" id="openMobileSyncBtn" onclick="openDesktopMobileSyncDialog()"
+        title="查看手机伴侣连接地址与移动端推送的草稿/补录录音">
+        <cgo-icon name="touch" size="14"></cgo-icon>
+        <span class="btn-text">移动端协同</span>
+        <span class="desktop-inbox-count hidden" id="desktopMobileInboxBadge">0</span>
       </button>
       <button class="title-bar-btn" id="openAboutHelpBtn" onclick="openAboutHelpModal()"
         title="查看关于与帮助、快捷键、开源协议、GitHub 社区与安全伦理声明">
@@ -123,6 +129,502 @@
       <cgo-theme-toggle></cgo-theme-toggle>
     </div>
   </header>
+
+  <!-- =====================================================================
+       移动端伴侣顶部栏与主工作区 (Mobile Companion Shell - <=768px 显示)
+       定位：随身采音/补录 + 拖拽积木简易路径 + 快读 + 算力计算机连接引导
+       ===================================================================== -->
+  <header class="mobile-top-header" id="mobileTopHeader">
+    <div class="mobile-brand-group">
+      <img src="./cgovoice.png" alt="CGo Voice" class="mobile-brand-logo" width="24" height="24">
+      <div class="mobile-brand-titles">
+        <span class="mobile-brand-name">CGo Voice</span>
+        <span class="mobile-brand-sub">伴侣版</span>
+      </div>
+    </div>
+    <div class="mobile-header-right">
+      <button type="button" class="mobile-conn-pill" id="mobileConnPillBtn" onclick="switchMobileTab('compute')"
+        aria-label="查看或配置算力计算机连接">
+        <span class="mobile-conn-dot" id="mobileConnDot"></span>
+        <span class="mobile-conn-label" id="mobileConnPillLabel">检测算力中</span>
+      </button>
+      <cgo-theme-toggle></cgo-theme-toggle>
+    </div>
+  </header>
+
+  <button type="button" class="mobile-offline-banner hidden" id="mobileOfflineBanner" onclick="switchMobileTab('compute')">
+    <cgo-icon name="warning" size="16" aria-hidden="true"></cgo-icon>
+    <span class="mobile-offline-text">尚未连接算力计算机，点击引导连接局域网或远程主机（仍可离线录音暂存）</span>
+    <cgo-icon name="chevron-right" size="16" aria-hidden="true"></cgo-icon>
+  </button>
+
+  <main class="mobile-workspace" id="mobileWorkspace">
+    <!-- ==================== 视图 1：采音 / 补录 ==================== -->
+    <section class="mobile-tab-panel active" id="mobileTab_capture" aria-label="随身采音与补录">
+      <div class="mobile-section-head">
+        <h2 class="mobile-page-title">随身采音台</h2>
+        <div class="mobile-segmented" role="tablist" aria-label="采音模式切换">
+          <button type="button" class="mobile-seg-btn active" id="mobileCapModeClone" role="tab" aria-selected="true"
+            onclick="switchMobileCaptureMode('clone')">克隆新音色</button>
+          <button type="button" class="mobile-seg-btn" id="mobileCapModeRedub" role="tab" aria-selected="false"
+            onclick="switchMobileCaptureMode('redub')">补录重配</button>
+        </div>
+      </div>
+
+      <!-- 核心录制卡片 -->
+      <div class="mobile-card mobile-record-card">
+        <div class="mobile-record-visual">
+          <canvas id="mobileRecordCanvas" width="320" height="56"></canvas>
+          <span class="mobile-record-timer" id="mobileRecordTimer">00:00</span>
+        </div>
+
+        <div class="mobile-record-trigger-wrap">
+          <button type="button" class="mobile-record-fab" id="mobileRecordBtn" onclick="toggleMobileRecording()"
+            aria-label="开始或停止录音">
+            <span class="mobile-record-fab-inner" id="mobileRecordBtnInner">
+              <cgo-icon name="speaker" size="26" aria-hidden="true"></cgo-icon>
+            </span>
+          </button>
+          <div class="mobile-record-status-text" id="mobileRecordHint">点击开始录制 3~10 秒清晰人声</div>
+        </div>
+
+        <div class="mobile-mic-fallback-tip hidden" id="mobileMicFallbackTip">
+          <cgo-icon name="info" size="15" aria-hidden="true"></cgo-icon>
+          <span>当前为非 HTTPS 局域网地址，手机浏览器限制网页实时麦克风；请使用下方「系统录音」或从语音备忘录导入。</span>
+        </div>
+
+        <div class="mobile-audio-import-row">
+          <label class="mobile-import-btn" for="mobileAudioCaptureInput">
+            <cgo-icon name="speaker" size="16" aria-hidden="true"></cgo-icon>
+            <span>系统录音</span>
+            <input type="file" id="mobileAudioCaptureInput" accept="audio/*" capture="microphone"
+              onchange="handleMobileAudioFile(event)">
+          </label>
+          <label class="mobile-import-btn" for="mobileAudioPickInput">
+            <cgo-icon name="upload" size="16" aria-hidden="true"></cgo-icon>
+            <span>导入音频</span>
+            <input type="file" id="mobileAudioPickInput" accept="audio/*" onchange="handleMobileAudioFile(event)">
+          </label>
+        </div>
+
+        <div class="mobile-audio-preview-box hidden" id="mobileCapturePreviewWrap">
+          <audio id="mobileCapturePreview" controls></audio>
+          <button type="button" class="mobile-clear-audio-btn" onclick="clearMobileCapturedAudio()"
+            aria-label="清除当前录音">
+            <cgo-icon name="delete" size="16" aria-hidden="true"></cgo-icon>
+            <span>清除重录</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- 模式 A：克隆新音色表单 -->
+      <div class="mobile-card" id="mobileCloneFields">
+        <div class="mobile-field">
+          <label for="mobileCloneName">音色名称</label>
+          <input type="text" id="mobileCloneName" class="mobile-input" placeholder="例如：现场采音男声、地铁播音员">
+        </div>
+        <div class="mobile-field">
+          <div class="mobile-field-label-row">
+            <label for="mobileClonePrompt">参考台词（与录音一字不差）</label>
+            <button type="button" class="mobile-inline-action" onclick="mobileAutoTranscribe('clone')">
+              <cgo-icon name="chat-bubble" size="14" aria-hidden="true"></cgo-icon>
+              <span>AI 识词</span>
+            </button>
+          </div>
+          <textarea id="mobileClonePrompt" rows="2" class="mobile-textarea"
+            placeholder="连上算力机后可点右上角 AI 自动识别，或手动输入台词..."></textarea>
+        </div>
+        <div class="mobile-btn-stack">
+          <button type="button" class="mobile-btn mobile-btn-primary" id="mobileCloneSubmitBtn"
+            onclick="submitMobileCapture(false)">
+            <cgo-icon name="send" size="16" aria-hidden="true"></cgo-icon>
+            <span>上传并克隆到算力电脑</span>
+          </button>
+          <button type="button" class="mobile-btn mobile-btn-secondary" onclick="submitMobileCapture(true)">
+            <cgo-icon name="save" size="16" aria-hidden="true"></cgo-icon>
+            <span>离线暂存到本机队列</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- 模式 B：补录重配表单 -->
+      <div class="mobile-card hidden" id="mobileRedubFields">
+        <div class="mobile-field">
+          <label for="mobileRedubPhraseSelect">补录目标短语</label>
+          <select id="mobileRedubPhraseSelect" class="mobile-select" onchange="onMobileRedubPhraseChange(this.value)">
+            <option value="__custom__">自定义补录片段</option>
+          </select>
+        </div>
+        <div class="mobile-field hidden" id="mobileRedubCustomTitleWrap">
+          <label for="mobileRedubTitle">补录标题</label>
+          <input type="text" id="mobileRedubTitle" class="mobile-input" placeholder="例如：换乘提示重录">
+        </div>
+        <div class="mobile-field">
+          <div class="mobile-field-label-row">
+            <label for="mobileRedubTranscript">补录台词 / 备注</label>
+            <button type="button" class="mobile-inline-action" onclick="mobileAutoTranscribe('redub')">
+              <cgo-icon name="chat-bubble" size="14" aria-hidden="true"></cgo-icon>
+              <span>AI 识词</span>
+            </button>
+          </div>
+          <textarea id="mobileRedubTranscript" rows="2" class="mobile-textarea"
+            placeholder="记录该条补录干声的台词或重配说明..."></textarea>
+        </div>
+        <div class="mobile-btn-stack">
+          <button type="button" class="mobile-btn mobile-btn-primary" id="mobileRedubSubmitBtn"
+            onclick="submitMobileCapture(false)">
+            <cgo-icon name="send" size="16" aria-hidden="true"></cgo-icon>
+            <span>推送补录干声到电脑收件箱</span>
+          </button>
+          <button type="button" class="mobile-btn mobile-btn-secondary" onclick="submitMobileCapture(true)">
+            <cgo-icon name="save" size="16" aria-hidden="true"></cgo-icon>
+            <span>离线暂存到本机队列</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- 离线暂存队列 -->
+      <div class="mobile-card hidden" id="mobileQueueCard">
+        <div class="mobile-card-header-row">
+          <div class="mobile-card-title">
+            <cgo-icon name="folder" size="16" aria-hidden="true"></cgo-icon>
+            <span>本机离线待同步队列</span>
+            <cgo-badge variant="warning" id="mobileQueueCountBadge">0</cgo-badge>
+          </div>
+          <button type="button" class="mobile-inline-action" onclick="syncMobileQueueToCompute()">
+            <cgo-icon name="refresh" size="14" aria-hidden="true"></cgo-icon>
+            <span>全部同步</span>
+          </button>
+        </div>
+        <div class="mobile-queue-list" id="mobileQueueList"></div>
+      </div>
+
+      <!-- 已就绪音色速切 -->
+      <div class="mobile-card">
+        <div class="mobile-card-header-row">
+          <div class="mobile-card-title">
+            <cgo-icon name="speaker" size="16" aria-hidden="true"></cgo-icon>
+            <span>已就绪音色库</span>
+          </div>
+          <button type="button" class="mobile-inline-action" onclick="loadVoices()">
+            <cgo-icon name="refresh" size="14" aria-hidden="true"></cgo-icon>
+            <span>刷新</span>
+          </button>
+        </div>
+        <div class="mobile-voice-list" id="mobileQuickVoiceList">
+          <div class="mobile-empty-note">连接算力计算机后自动加载音色库</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== 视图 2：拖拽积木简易路径 ==================== -->
+    <section class="mobile-tab-panel" id="mobileTab_path" aria-label="简易路径拖拽拼装">
+      <div class="mobile-section-head">
+        <h2 class="mobile-page-title">简易路径拼装</h2>
+        <div class="mobile-head-actions">
+          <button type="button" class="mobile-chip-btn" onclick="loadMobileDemoPath()">
+            <cgo-icon name="train" size="14" aria-hidden="true"></cgo-icon>
+            <span>地铁示例</span>
+          </button>
+          <button type="button" class="mobile-chip-btn danger" onclick="clearMobilePath()">
+            <cgo-icon name="delete" size="14" aria-hidden="true"></cgo-icon>
+            <span>清空</span>
+          </button>
+        </div>
+      </div>
+
+      <button type="button" class="mobile-voice-bar" onclick="openMobileVoiceSheet()">
+        <div class="mobile-voice-bar-left">
+          <cgo-icon name="speaker" size="16" aria-hidden="true"></cgo-icon>
+          <span>音色: <strong class="mobileCurrentVoiceName">未选择</strong></span>
+        </div>
+        <div class="mobile-voice-bar-right">
+          <span class="mobileCurrentSpeedText">1.0x</span>
+          <cgo-icon name="chevron-right" size="16" aria-hidden="true"></cgo-icon>
+        </div>
+      </button>
+
+      <!-- 快速添加与常用积木 -->
+      <div class="mobile-card">
+        <div class="mobile-quick-add-row">
+          <input type="text" id="mobileNewPhraseInput" class="mobile-input" placeholder="输入短语内容，例如：下一站，草桥。">
+          <button type="button" class="mobile-btn mobile-btn-primary mobile-btn-compact" onclick="addMobilePhraseFromInput()">
+            <cgo-icon name="add" size="16" aria-hidden="true"></cgo-icon>
+            <span>添加</span>
+          </button>
+        </div>
+        <div class="mobile-preset-chips" aria-label="常用短语积木">
+          <button type="button" class="mobile-preset-chip" onclick="addMobileQuickPhrase('欢迎乘坐北京地铁。')">+ 欢迎乘坐</button>
+          <button type="button" class="mobile-preset-chip" onclick="addMobileQuickPhrase('本次列车开往大兴机场方向。')">+ 开往方向</button>
+          <button type="button" class="mobile-preset-chip" onclick="addMobileQuickPhrase('下一站，草桥。')">+ 下一站</button>
+          <button type="button" class="mobile-preset-chip" onclick="addMobileQuickPhrase('请从左侧车门下车。')">+ 左侧下车</button>
+          <button type="button" class="mobile-preset-chip" onclick="addMobileQuickPhrase('请从右侧车门下车。')">+ 右侧下车</button>
+          <button type="button" class="mobile-preset-chip" onclick="addMobileQuickPhrase('请携带好随身物品。')">+ 随身物品</button>
+        </div>
+      </div>
+
+      <!-- 可拖动排序的积木轨道 -->
+      <div class="mobile-path-track" id="mobilePathTrack" aria-label="可拖拽排序的短语路径"></div>
+
+      <!-- 串联预览与双操作 -->
+      <div class="mobile-card">
+        <div class="mobile-card-header-row">
+          <div class="mobile-card-title">
+            <cgo-icon name="route" size="16" aria-hidden="true"></cgo-icon>
+            <span>串联播报全文预览</span>
+          </div>
+          <cgo-badge variant="info" id="mobilePathCountBadge">0 段</cgo-badge>
+        </div>
+        <p class="mobile-path-preview-text" id="mobilePathPreviewText">请从上方添加或拖动短语积木组成简易播报路径</p>
+        <div class="mobile-btn-stack">
+          <button type="button" class="mobile-btn mobile-btn-primary" id="mobilePathSynthBtn" onclick="synthesizeMobilePath()">
+            <cgo-icon name="sparkle" size="16" aria-hidden="true"></cgo-icon>
+            <span>立即合成试听</span>
+          </button>
+          <button type="button" class="mobile-btn mobile-btn-secondary" id="mobilePathPushBtn" onclick="pushMobilePathToDesktop()">
+            <cgo-icon name="send" size="16" aria-hidden="true"></cgo-icon>
+            <span>推送路径草稿到电脑画布</span>
+          </button>
+        </div>
+      </div>
+
+      <details class="mobile-desktop-hint-card">
+        <summary>
+          <cgo-icon name="info" size="15" aria-hidden="true"></cgo-icon>
+          <span>需要多分支电线拓扑、30 站干线或 ZIP 打包？</span>
+        </summary>
+        <p>移动端专注单线速拼与快速试听；多分支并发、中继透传模式、节点级独立配音及批量 WAV 打包导出等专业功能请推送草稿后在桌面端完成。</p>
+      </details>
+    </section>
+
+    <!-- ==================== 视图 3：经典快读 ==================== -->
+    <section class="mobile-tab-panel" id="mobileTab_reader" aria-label="长文本快读">
+      <div class="mobile-section-head">
+        <h2 class="mobile-page-title">快读工坊</h2>
+      </div>
+
+      <button type="button" class="mobile-voice-bar" onclick="openMobileVoiceSheet()">
+        <div class="mobile-voice-bar-left">
+          <cgo-icon name="speaker" size="16" aria-hidden="true"></cgo-icon>
+          <span>音色: <strong class="mobileCurrentVoiceName">未选择</strong></span>
+        </div>
+        <div class="mobile-voice-bar-right">
+          <span class="mobileCurrentSpeedText">1.0x</span>
+          <cgo-icon name="chevron-right" size="16" aria-hidden="true"></cgo-icon>
+        </div>
+      </button>
+
+      <div class="mobile-card">
+        <div class="mobile-preset-chips">
+          <button type="button" class="mobile-preset-chip" onclick="loadSampleText('prose')">散文样例</button>
+          <button type="button" class="mobile-preset-chip" onclick="loadSampleText('tech')">科技样例</button>
+          <button type="button" class="mobile-preset-chip" onclick="loadSampleText('story')">小说样例</button>
+          <button type="button" class="mobile-preset-chip danger" onclick="clearText()">清空</button>
+        </div>
+        <textarea id="mobileReaderInput" class="mobile-textarea mobile-reader-textarea" rows="6"
+          placeholder="粘贴或输入想要克隆朗读的文本，自动分句合成..." oninput="onMobileReaderInput(this.value)"></textarea>
+        <div class="mobile-reader-stats">
+          <span><strong id="mobileCharCount">0</strong> 字</span>
+          <span>约 <strong id="mobileEstDuration">0</strong> 秒</span>
+          <span><strong id="mobileEstSegments">0</strong> 句</span>
+        </div>
+        <button type="button" class="mobile-btn mobile-btn-primary" id="mobileReaderSynthBtn" onclick="startSynthesis()">
+          <cgo-icon name="sparkle" size="16" aria-hidden="true"></cgo-icon>
+          <span>启动朗读合成</span>
+        </button>
+      </div>
+
+      <div class="mobile-reader-segments" id="mobileReaderSegments"></div>
+    </section>
+
+    <!-- ==================== 视图 4：算力连接中心 ==================== -->
+    <section class="mobile-tab-panel" id="mobileTab_compute" aria-label="连接算力计算机">
+      <div class="mobile-section-head">
+        <h2 class="mobile-page-title">算力连接中心</h2>
+      </div>
+
+      <!-- 当前连接状态 -->
+      <div class="mobile-card" id="mobileComputeStatusCard">
+        <div class="mobile-card-header-row">
+          <div class="mobile-card-title">
+            <cgo-icon name="view-grid" size="16" aria-hidden="true"></cgo-icon>
+            <span>算力计算机状态</span>
+          </div>
+          <cgo-badge variant="warning" id="mobileComputeStatusBadge">检测中</cgo-badge>
+        </div>
+        <div class="mobile-compute-meta" id="mobileComputeMetaBody">
+          <p>正在探测算力服务...</p>
+        </div>
+        <div class="mobile-inline-btn-row">
+          <button type="button" class="mobile-btn mobile-btn-secondary" onclick="connectMobileEndpoint()">
+            <cgo-icon name="refresh" size="15" aria-hidden="true"></cgo-icon>
+            <span>重新测速</span>
+          </button>
+          <button type="button" class="mobile-btn mobile-btn-secondary" onclick="openModelHubModal()">
+            <cgo-icon name="sparkle" size="15" aria-hidden="true"></cgo-icon>
+            <span>底模状态</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- 连接地址表单 -->
+      <div class="mobile-card">
+        <div class="mobile-field">
+          <label for="mobileEndpointInput">算力计算机地址（局域网 IP 或远程 HTTPS）</label>
+          <input type="url" id="mobileEndpointInput" class="mobile-input" inputmode="url" autocapitalize="none"
+            autocorrect="off" spellcheck="false" placeholder="http://192.168.1.20:7860 或 https://..."
+            oninput="checkMobileMixedContentHint(this.value)">
+        </div>
+
+        <div class="mobile-alert-box hidden" id="mobileMixedContentAlert">
+          <cgo-icon name="warning" size="16" aria-hidden="true"></cgo-icon>
+          <div class="mobile-alert-body">
+            <strong>浏览器混合内容拦截提示</strong>
+            <p>当前页面通过 HTTPS 打开，浏览器会拦截向纯 HTTP 局域网地址的 API 请求。建议直接用手机浏览器访问该局域网地址（或为远程算力配置 HTTPS）。</p>
+            <button type="button" class="mobile-btn mobile-btn-primary mobile-btn-compact" onclick="openLanUrlDirectly()">
+              <cgo-icon name="external" size="14" aria-hidden="true"></cgo-icon>
+              <span>直接打开局域网工作台</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="mobile-inline-btn-row">
+          <button type="button" class="mobile-btn mobile-btn-primary" onclick="connectMobileEndpoint()">
+            <cgo-icon name="check-circle" size="15" aria-hidden="true"></cgo-icon>
+            <span>连接并保存</span>
+          </button>
+          <button type="button" class="mobile-btn mobile-btn-secondary" onclick="resetMobileEndpoint()">
+            <span>恢复默认</span>
+          </button>
+        </div>
+
+        <div class="mobile-recent-wrap hidden" id="mobileRecentWrap">
+          <div class="mobile-recent-title">最近连接的主机</div>
+          <div class="mobile-recent-list" id="mobileRecentEndpoints"></div>
+        </div>
+      </div>
+
+      <!-- 双场景引导 -->
+      <div class="mobile-card">
+        <div class="mobile-card-header-row">
+          <div class="mobile-card-title">
+            <cgo-icon name="world" size="16" aria-hidden="true"></cgo-icon>
+            <span>算力电脑配对指南</span>
+          </div>
+        </div>
+        <div class="mobile-segmented mobile-segmented-full" role="tablist" aria-label="连接场景切换">
+          <button type="button" class="mobile-seg-btn active" id="mobileGuideTabLan" role="tab" aria-selected="true"
+            onclick="switchMobileGuideMode('lan')">局域网 (同 Wi-Fi)</button>
+          <button type="button" class="mobile-seg-btn" id="mobileGuideTabRemote" role="tab" aria-selected="false"
+            onclick="switchMobileGuideMode('remote')">远程算力机 (跨网)</button>
+        </div>
+
+        <div class="mobile-guide-body" id="mobileGuideLanBody">
+          <p class="mobile-guide-step"><strong>1. 在算力电脑开启局域网监听：</strong>进入项目目录后加 <code>--lan</code> 参数启动（macOS/Linux 或 Windows）：</p>
+          <div class="mobile-cmd-box">
+            <code>./start.sh --lan</code>
+            <button type="button" class="mobile-copy-btn" onclick="copyText('./start.sh --lan', '已复制 macOS/Linux 启动命令')">
+              <cgo-icon name="copy" size="14" aria-hidden="true"></cgo-icon>
+              <span>复制</span>
+            </button>
+          </div>
+          <div class="mobile-cmd-box">
+            <code>start.bat --lan</code>
+            <button type="button" class="mobile-copy-btn" onclick="copyText('start.bat --lan', '已复制 Windows 启动命令')">
+              <cgo-icon name="copy" size="14" aria-hidden="true"></cgo-icon>
+              <span>复制</span>
+            </button>
+          </div>
+          <p class="mobile-guide-step"><strong>2. 查看电脑局域网地址：</strong>电脑控制台与桌面端右上角「移动端协同」均会列出如 <code>http://192.168.x.x:7860</code> 的地址。</p>
+          <p class="mobile-guide-step"><strong>3. 手机访问与录音提示：</strong>确保手机与电脑在同一 Wi-Fi 并放行 7860 端口。若使用纯 HTTP 地址，可通过「系统录音」或「导入音频」完成采样。</p>
+        </div>
+
+        <div class="mobile-guide-body hidden" id="mobileGuideRemoteBody">
+          <p class="mobile-guide-step"><strong>方案 A：Cloudflare Tunnel 临时安全隧道（推荐，自带 HTTPS，支持网页直接录音）：</strong></p>
+          <div class="mobile-cmd-box">
+            <code>cloudflared tunnel --url http://127.0.0.1:7860</code>
+            <button type="button" class="mobile-copy-btn" onclick="copyText('cloudflared tunnel --url http://127.0.0.1:7860', '已复制 Tunnel 命令')">
+              <cgo-icon name="copy" size="14" aria-hidden="true"></cgo-icon>
+              <span>复制</span>
+            </button>
+          </div>
+          <p class="mobile-guide-step"><strong>方案 B：Tailscale Serve 私有组网 HTTPS（适合公司/家中长期固定远程算力）：</strong></p>
+          <div class="mobile-cmd-box">
+            <code>tailscale serve --bg http://127.0.0.1:7860</code>
+            <button type="button" class="mobile-copy-btn" onclick="copyText('tailscale serve --bg http://127.0.0.1:7860', '已复制 Tailscale 命令')">
+              <cgo-icon name="copy" size="14" aria-hidden="true"></cgo-icon>
+              <span>复制</span>
+            </button>
+          </div>
+          <p class="mobile-guide-step"><strong>3. 填入上方地址：</strong>将生成的 <code>https://...</code> 域名填入上方「算力计算机地址」并点击连接即可随时随地远程推理。</p>
+        </div>
+      </div>
+
+      <!-- 关于与隐私合规入口 -->
+      <div class="mobile-card mobile-links-row">
+        <button type="button" class="mobile-link-chip" onclick="openAboutHelpModal()">
+          <cgo-icon name="help" size="15" aria-hidden="true"></cgo-icon>
+          <span>关于与帮助</span>
+        </button>
+        <a href="./readme.html" target="_blank" class="mobile-link-chip">
+          <cgo-icon name="file" size="15" aria-hidden="true"></cgo-icon>
+          <span>功能说明</span>
+        </a>
+        <a href="./privacy.html" target="_blank" class="mobile-link-chip">
+          <cgo-icon name="lock" size="15" aria-hidden="true"></cgo-icon>
+          <span>隐私与伦理</span>
+        </a>
+      </div>
+    </section>
+  </main>
+
+  <nav class="mobile-bottom-nav" id="mobileBottomNav" aria-label="移动端主导航">
+    <button type="button" class="mobile-nav-btn active" id="mobileNavBtn_capture" onclick="switchMobileTab('capture')">
+      <cgo-icon name="speaker" size="20" aria-hidden="true"></cgo-icon>
+      <span>采音</span>
+    </button>
+    <button type="button" class="mobile-nav-btn" id="mobileNavBtn_path" onclick="switchMobileTab('path')">
+      <cgo-icon name="route" size="20" aria-hidden="true"></cgo-icon>
+      <span>路径</span>
+    </button>
+    <button type="button" class="mobile-nav-btn" id="mobileNavBtn_reader" onclick="switchMobileTab('reader')">
+      <cgo-icon name="vi-text" size="20" aria-hidden="true"></cgo-icon>
+      <span>快读</span>
+    </button>
+    <button type="button" class="mobile-nav-btn" id="mobileNavBtn_compute" onclick="switchMobileTab('compute')">
+      <cgo-icon name="world" size="20" aria-hidden="true"></cgo-icon>
+      <span>算力</span>
+    </button>
+  </nav>
+
+  <!-- 移动端原生底部弹窗：音色与语速设置 -->
+  <dialog id="mobileVoiceSheet" class="mobile-bottom-sheet" closedby="any" aria-labelledby="mobileVoiceSheetTitle">
+    <div class="mobile-sheet-header">
+      <h1 id="mobileVoiceSheetTitle">全局音色与语速</h1>
+      <form method="dialog">
+        <button type="submit" class="mobile-sheet-close-btn" aria-label="关闭面板">
+          <cgo-icon name="close" size="18" aria-hidden="true"></cgo-icon>
+        </button>
+      </form>
+    </div>
+    <div class="mobile-sheet-body">
+      <div class="mobile-sheet-speed-box">
+        <div class="mobile-field-label-row">
+          <span>全局语速</span>
+          <strong class="mobileCurrentSpeedText">1.0x</strong>
+        </div>
+        <div class="mobile-speed-controls">
+          <button type="button" class="mobile-chip-btn" onclick="stepSpeed(-0.1)">-0.1x</button>
+          <input type="range" id="mobileSpeedSlider" min="0.6" max="1.8" step="0.1" value="1.0"
+            oninput="onSpeedSliderChange(this.value)">
+          <button type="button" class="mobile-chip-btn" onclick="stepSpeed(0.1)">+0.1x</button>
+          <button type="button" class="mobile-chip-btn" onclick="onSpeedSliderChange(1.0)">重置</button>
+        </div>
+      </div>
+      <div class="mobile-sheet-voice-title">选择全局音色</div>
+      <div class="mobile-voice-list" id="mobileSheetVoiceList"></div>
+    </div>
+  </dialog>
 
   <!-- =====================================================================
        2. 微软 Office 风格 Ribbon 功能区 (Ribbon Menu & Toolbar)
@@ -1361,7 +1863,49 @@
     </div>
   </div>
 
-  <script src="./app.js?v=261124.145000"></script>
+  <!-- =====================================================================
+       10. 桌面端：移动端协同与草稿收件箱弹窗 (Native Dialog)
+       ===================================================================== -->
+  <dialog id="desktopMobileSyncDialog" class="cgo-native-dialog" closedby="any"
+    aria-labelledby="desktopMobileSyncTitle">
+    <div class="native-dialog-header">
+      <div class="native-dialog-title-wrap">
+        <cgo-icon name="touch" size="22" aria-hidden="true"></cgo-icon>
+        <div>
+          <h1 id="desktopMobileSyncTitle">移动端伴侣协同与收件箱</h1>
+          <p>用手机随时采音克隆、补录干声或拼装简易路径，一键回传至本工作台</p>
+        </div>
+      </div>
+      <form method="dialog">
+        <button type="submit" class="native-dialog-close-btn" aria-label="关闭移动端协同弹窗">
+          <cgo-icon name="close" size="18" aria-hidden="true"></cgo-icon>
+        </button>
+      </form>
+    </div>
+
+    <div class="native-dialog-body cgo-scrollbar">
+      <div class="desktop-sync-lan-box" id="desktopSyncLanBox">
+        <!-- 动态填充本机局域网访问地址或启动命令 -->
+      </div>
+
+      <div class="desktop-inbox-header">
+        <div class="desktop-inbox-title">
+          <cgo-icon name="folder" size="16" aria-hidden="true"></cgo-icon>
+          <span>移动端推送收件箱（路径草稿 / 补录干声）</span>
+        </div>
+        <button type="button" class="nav-btn" onclick="refreshDesktopMobileInbox(true)">
+          <cgo-icon name="refresh" size="13" aria-hidden="true"></cgo-icon>
+          <span>刷新列表</span>
+        </button>
+      </div>
+
+      <div class="desktop-inbox-list" id="desktopMobileDraftsList">
+        <div class="empty-hint">暂无来自移动端的路径草稿或补录干声</div>
+      </div>
+    </div>
+  </dialog>
+
+  <script src="./app.js?v=261124.160000"></script>
 </body>
 
 </html>

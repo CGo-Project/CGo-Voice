@@ -36,13 +36,14 @@ if not exist ".venv\Scripts\ffmpeg.exe" (
 
 echo [*] 正在启动 CGo 播音工厂服务端 (Port 7860)...
 echo ----------------------------------------------------------
-echo   🚀 浏览器访问地址: http://127.0.0.1:7860
+echo   本机浏览器访问: http://127.0.0.1:7860
+echo   如需手机/平板局域网连接，请使用: start.bat --lan
 echo ----------------------------------------------------------
 
 if exist ".venv\Scripts\python.exe" (
-    ".venv\Scripts\python.exe" server.py
+    ".venv\Scripts\python.exe" server.py %*
 ) else (
-    python server.py
+    python server.py %*
 )
 
 pause

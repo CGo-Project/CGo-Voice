@@ -50,7 +50,8 @@ fi
 # 4. 启动 Web 工作台主服务 (Port 7860)
 echo "[*] 正在启动 CGo 播音工厂服务端 (Port 7860)..."
 echo "----------------------------------------------------------"
-echo "  🚀 浏览器访问地址: http://127.0.0.1:7860"
+echo "  本机浏览器访问: http://127.0.0.1:7860"
+echo "  如需手机/平板局域网连接，请使用: ./start.sh --lan"
 echo "----------------------------------------------------------"
 
-exec "$PROJECT_DIR/.venv/bin/python" server.py
+exec "$PROJECT_DIR/.venv/bin/python" server.py "$@"

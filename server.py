@@ -7,6 +7,7 @@ import os
 import sys
 import re
 import io
+import socket
 import wave
 import time
 import json
@@ -87,6 +88,9 @@ from contextlib import asynccontextmanager
 
 # 任务状态存储
 TASKS_DB = {}
+mobile_drafts_lock = threading.Lock()
+MOBILE_DRAFTS_FILE = OUTPUTS_DIR / ".mobile_drafts.json"
+SERVER_RUNTIME = {"host": "127.0.0.1", "port": 7860}
 
 
 def _prune_tasks_db(max_tasks: int = 100) -> None:
@@ -367,10 +371,42 @@ async def get_readme():
 async def get_privacy():
     return FileResponse(STATIC_DIR / "privacy.html")
 
+def _detect_lan_ipv4s() -> List[str]:
+    """动态探测本机可用的局域网 IPv4 地址，无硬编码。"""
+    candidates: List[str] = []
+    for probe_ip in ("8.8.8.8", "192.0.2.1"):
+        sock = None
+        try:
+            sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+            sock.connect((probe_ip, 80))
+            ip = sock.getsockname()[0]
+            if ip and not ip.startswith(("127.", "169.254.")) and ip != "0.0.0.0" and ip not in candidates:
+                candidates.append(ip)
+        except OSError:
+            pass
+        finally:
+            if sock is not None:
+                try:
+                    sock.close()
+                except OSError:
+                    pass
+    try:
+        for info in socket.getaddrinfo(socket.gethostname(), None, socket.AF_INET):
+            ip = info[4][0]
+            if ip and not ip.startswith(("127.", "169.254.")) and ip != "0.0.0.0" and ip not in candidates:
+                candidates.append(ip)
+    except OSError:
+        pass
+    return candidates
+
+
 @app.get("/api/status")
 async def get_status():
     hw = detect_hardware()
     model_st = check_models_status()
+    bind_host = SERVER_RUNTIME.get("host", "127.0.0.1")
+    bind_port = int(SERVER_RUNTIME.get("port", 7860))
+    lan_ips = _detect_lan_ipv4s()
     return {
         "device": hw["device"],
         "device_name": hw["device_name"],
@@ -382,6 +418,12 @@ async def get_status():
         "realtime_api": True,
         "models_ready": model_st["all_ready"],
         "model_details": model_st,
+        "network": {
+            "bind_host": bind_host,
+            "bind_port": bind_port,
+            "lan_accessible": bind_host in ("0.0.0.0", "::"),
+            "lan_urls": [f"http://{ip}:{bind_port}" for ip in lan_ips],
+        },
         "status_msg": "全系统与声学底模已就绪" if model_st["all_ready"] else "声学底模尚未全部就绪"
     }
 
@@ -1322,13 +1364,144 @@ async def export_graph_zip(task_id: str):
         media_type="application/zip"
     )
 
+def _load_mobile_drafts() -> List[Dict[str, Any]]:
+    with mobile_drafts_lock:
+        if not MOBILE_DRAFTS_FILE.exists():
+            return []
+        try:
+            data = json.loads(MOBILE_DRAFTS_FILE.read_text(encoding="utf-8"))
+            return data if isinstance(data, list) else []
+        except Exception:
+            return []
+
+
+def _save_mobile_drafts(drafts: List[Dict[str, Any]]) -> None:
+    trimmed = drafts[:30]
+    with mobile_drafts_lock:
+        tmp_path = MOBILE_DRAFTS_FILE.with_suffix(".tmp")
+        tmp_path.write_text(json.dumps(trimmed, ensure_ascii=False, indent=2), encoding="utf-8")
+        tmp_path.replace(MOBILE_DRAFTS_FILE)
+
+
+class MobilePathDraftRequest(BaseModel):
+    title: str = "移动端简易路径"
+    nodes: List[Dict[str, Any]]
+    edges: List[Dict[str, Any]] = []
+    summary: str = ""
+
+
+@app.get("/api/mobile/drafts")
+async def list_mobile_drafts():
+    return {"drafts": _load_mobile_drafts()}
+
+
+@app.post("/api/mobile/drafts/path")
+async def create_mobile_path_draft(req: MobilePathDraftRequest):
+    if not req.nodes:
+        raise HTTPException(status_code=400, detail="路径节点不能为空")
+    draft_id = f"draft_{uuid.uuid4().hex[:8]}"
+    clean_title = (req.title or "").strip() or "移动端简易路径"
+    clean_summary = (req.summary or "").strip()
+    if not clean_summary:
+        clean_summary = "".join(str(n.get("text", "")).strip() for n in req.nodes)
+    item: Dict[str, Any] = {
+        "id": draft_id,
+        "type": "path",
+        "title": clean_title,
+        "summary": clean_summary,
+        "nodes": req.nodes,
+        "edges": req.edges,
+        "created_at": int(time.time()),
+    }
+    drafts = _load_mobile_drafts()
+    drafts.insert(0, item)
+    _save_mobile_drafts(drafts)
+    return {"status": "success", "draft": item}
+
+
+@app.post("/api/mobile/drafts/take")
+async def create_mobile_take_draft(
+    title: str = Form("移动端补录干声"),
+    transcript: str = Form(""),
+    phrase_label: str = Form(""),
+    audio_file: UploadFile = File(...),
+):
+    content = await audio_file.read()
+    if not content:
+        raise HTTPException(status_code=400, detail="上传的录音文件为空")
+
+    draft_id = f"draft_{uuid.uuid4().hex[:8]}"
+    ext = _sanitize_audio_ext(audio_file.filename, ".wav")
+    tmp_path = OUTPUTS_DIR / f".take_raw_{draft_id}{ext}"
+    wav_filename = f"take_{draft_id}.wav"
+    wav_path = OUTPUTS_DIR / wav_filename
+    try:
+        tmp_path.write_bytes(content)
+        await asyncio.to_thread(_transcode_to_wav_sync, tmp_path, wav_path)
+        if not wav_path.exists() or wav_path.stat().st_size == 0:
+            raise HTTPException(status_code=500, detail="录音转码失败")
+    finally:
+        if tmp_path.exists():
+            tmp_path.unlink(missing_ok=True)
+
+    item: Dict[str, Any] = {
+        "id": draft_id,
+        "type": "take",
+        "title": (title or "").strip() or "移动端补录干声",
+        "phrase_label": (phrase_label or "").strip(),
+        "transcript": (transcript or "").strip(),
+        "audio_url": f"/outputs/{wav_filename}",
+        "audio_filename": wav_filename,
+        "created_at": int(time.time()),
+    }
+    drafts = _load_mobile_drafts()
+    drafts.insert(0, item)
+    _save_mobile_drafts(drafts)
+    return {"status": "success", "draft": item}
+
+
+@app.delete("/api/mobile/drafts/{draft_id}")
+async def delete_mobile_draft(draft_id: str):
+    if not re.fullmatch(r"draft_[A-Za-z0-9]+", draft_id):
+        raise HTTPException(status_code=400, detail="无效的草稿 ID")
+    drafts = _load_mobile_drafts()
+    remaining = []
+    removed = None
+    for item in drafts:
+        if item.get("id") == draft_id and removed is None:
+            removed = item
+        else:
+            remaining.append(item)
+    if removed is None:
+        raise HTTPException(status_code=404, detail="草稿不存在")
+
+    audio_filename = removed.get("audio_filename")
+    if isinstance(audio_filename, str) and re.fullmatch(r"take_draft_[A-Za-z0-9]+\.wav", audio_filename):
+        outputs_root = OUTPUTS_DIR.resolve()
+        audio_target = (OUTPUTS_DIR / audio_filename).resolve()
+        if audio_target.parent == outputs_root and audio_target.exists():
+            audio_target.unlink(missing_ok=True)
+
+    _save_mobile_drafts(remaining)
+    return {"status": "success"}
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="CGo Voice - CGo 播音工厂服务")
     parser.add_argument("--host", default="127.0.0.1", help="监听主机地址 (默认 127.0.0.1)")
     parser.add_argument("--port", type=int, default=7860, help="监听端口 (默认 7860)")
+    parser.add_argument("--lan", action="store_true", help="开启局域网监听 (等同于 --host 0.0.0.0，供手机平板访问)")
     args = parser.parse_args()
 
+    lan_env = os.environ.get("CGOVOICE_LAN", "").strip().lower() in ("1", "true", "yes")
+    effective_host = "0.0.0.0" if (args.lan or lan_env) else args.host
+    SERVER_RUNTIME["host"] = effective_host
+    SERVER_RUNTIME["port"] = args.port
+
     print("==================================================")
-    print(f"  CGo Voice (CGo 播音工厂) 启动在: http://{args.host}:{args.port}")
+    print(f"  CGo Voice (CGo 播音工厂) 启动在: http://{effective_host}:{args.port}")
+    if effective_host in ("0.0.0.0", "::"):
+        for ip in _detect_lan_ipv4s():
+            print(f"  [局域网/移动端访问] http://{ip}:{args.port}")
     print("==================================================")
-    uvicorn.run(app, host=args.host, port=args.port, log_level="info")
+    uvicorn.run(app, host=effective_host, port=args.port, log_level="info")

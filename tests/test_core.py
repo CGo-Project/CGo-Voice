@@ -223,6 +223,90 @@ class ServerApiAndSecurityTests(unittest.TestCase):
         finally:
             server.TASKS_DB.pop(task_id, None)
 
+    def test_status_contains_network_info(self):
+        res = self.client.get("/api/status")
+        self.assertEqual(res.status_code, 200)
+        data = res.json()
+        self.assertIn("network", data)
+        net = data["network"]
+        self.assertIn("bind_host", net)
+        self.assertIn("bind_port", net)
+        self.assertIn("lan_accessible", net)
+        self.assertIsInstance(net.get("lan_urls"), list)
+
+    def test_mobile_drafts_lifecycle_and_validation(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_dir = Path(tmp)
+            orig_outputs = server.OUTPUTS_DIR
+            orig_drafts = server.MOBILE_DRAFTS_FILE
+            server.OUTPUTS_DIR = tmp_dir
+            server.MOBILE_DRAFTS_FILE = tmp_dir / ".mobile_drafts.json"
+            try:
+                # Reject empty path
+                self.assertEqual(
+                    self.client.post("/api/mobile/drafts/path", json={"title": "空", "nodes": []}).status_code,
+                    400,
+                )
+
+                # Create path draft
+                p_res = self.client.post(
+                    "/api/mobile/drafts/path",
+                    json={
+                        "title": "机场线",
+                        "nodes": [{"id": "n1", "label": "P1", "text": "欢迎乘坐。", "x": 60, "y": 180}],
+                        "edges": [],
+                    },
+                )
+                self.assertEqual(p_res.status_code, 200)
+                path_draft = p_res.json()["draft"]
+                self.assertTrue(path_draft["id"].startswith("draft_"))
+                self.assertEqual(path_draft["type"], "path")
+
+                # Reject empty audio upload
+                self.assertEqual(
+                    self.client.post(
+                        "/api/mobile/drafts/take",
+                        data={"title": "空录音"},
+                        files={"audio_file": ("empty.wav", b"", "audio/wav")},
+                    ).status_code,
+                    400,
+                )
+
+                # Create take draft
+                def fake_transcode(src: Path, dst: Path):
+                    dst.write_bytes(b"RIFFfakewav")
+
+                with mock.patch.object(server, "_transcode_to_wav_sync", side_effect=fake_transcode):
+                    t_res = self.client.post(
+                        "/api/mobile/drafts/take",
+                        data={"title": "补录A", "transcript": "下一站草桥", "phrase_label": "P1"},
+                        files={"audio_file": ("rec.webm", b"webmdata", "audio/webm")},
+                    )
+                self.assertEqual(t_res.status_code, 200)
+                take_draft = t_res.json()["draft"]
+                self.assertEqual(take_draft["type"], "take")
+                wav_file = tmp_dir / take_draft["audio_filename"]
+                self.assertTrue(wav_file.exists())
+
+                # List drafts
+                l_res = self.client.get("/api/mobile/drafts")
+                self.assertEqual(l_res.status_code, 200)
+                ids = [d["id"] for d in l_res.json()["drafts"]]
+                self.assertIn(path_draft["id"], ids)
+                self.assertIn(take_draft["id"], ids)
+
+                # Reject invalid/traversal id
+                self.assertEqual(self.client.delete("/api/mobile/drafts/bad_id!").status_code, 400)
+                self.assertEqual(self.client.delete("/api/mobile/drafts/draft_notfound").status_code, 404)
+
+                # Delete take draft cleans up wav
+                d_res = self.client.delete(f"/api/mobile/drafts/{take_draft['id']}")
+                self.assertEqual(d_res.status_code, 200)
+                self.assertFalse(wav_file.exists())
+            finally:
+                server.OUTPUTS_DIR = orig_outputs
+                server.MOBILE_DRAFTS_FILE = orig_drafts
+
 
 if __name__ == "__main__":
     unittest.main()
