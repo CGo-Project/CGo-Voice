@@ -6,6 +6,8 @@ CGo Voice - CGo 播音工厂主服务
 import os
 import sys
 import re
+import io
+import wave
 import time
 import json
 import uuid
@@ -17,13 +19,14 @@ import subprocess
 import functools
 from pathlib import Path
 from typing import Optional, List, Any, Dict
+import numpy as np
 
 tts_engine_lock = threading.Lock()
 
 from fastapi import FastAPI, Request, UploadFile, File, Form, HTTPException, BackgroundTasks
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, Response
 from pydantic import BaseModel, Field
 import uvicorn
 
@@ -66,6 +69,7 @@ from voices_manager import VoiceManager
 voice_mgr = VoiceManager()
 
 from download_models import check_models_status, download_models
+from text_normalizer import preprocess_text_for_tts
 
 from contextlib import asynccontextmanager
 
@@ -114,7 +118,7 @@ def _detect_hardware_cached() -> Dict[str, Any]:
             "device_name": f"{chip_desc} · Metal 加速",
             "short_name": chip_desc,
             "acceleration": "Apple Metal MPS 硬件加速",
-            "precision": "fp32",
+            "precision": "fp16",
             "is_gpu": True
         }
 
@@ -133,8 +137,10 @@ def _detect_hardware_cached() -> Dict[str, Any]:
 def detect_hardware() -> Dict[str, Any]:
     return dict(_detect_hardware_cached())
 
-# F5-TTS 连续流匹配模型单例
+# F5-TTS 连续流匹配模型单例与参考音频预处理缓存
 f5_instance = None
+_REF_AUDIO_CACHE: Dict[tuple, tuple] = {}
+
 
 def get_f5_model():
     global f5_instance
@@ -143,8 +149,87 @@ def get_f5_model():
         print(f"[CGo Voice] 正在初始化 F5-TTS 连续流匹配扩散大模型 ({hw['device_name']})...")
         from f5_tts.api import F5TTS
         f5_instance = F5TTS(device=hw["device"])
+        if hw["device"] in ("cuda", "mps") and getattr(f5_instance, "ema_model", None) is not None:
+            try:
+                f5_instance.ema_model.half()
+                print(f"[CGo Voice] 已启用 {hw['device'].upper()} FP16 半精度推理加速")
+            except Exception as half_err:
+                print(f"[CGo Voice] FP16 切换回退至 FP32: {half_err}")
         print(f"[CGo Voice] F5-TTS 模型初始化完成，就绪设备: {hw['device']}")
     return f5_instance
+
+
+def _get_cached_ref_audio(ref_audio: Path, prompt_text: str) -> tuple:
+    """缓存预处理后的参考音频张量与提示文本，消除实时合成时的重复剪辑与重采样开销"""
+    import torchaudio
+    from f5_tts.infer.utils_infer import preprocess_ref_audio_text, target_sample_rate
+
+    resolved = ref_audio.resolve()
+    mtime_ns = resolved.stat().st_mtime_ns if resolved.exists() else 0
+    clean_prompt = prompt_text.strip() if prompt_text and prompt_text.strip() else " "
+    cache_key = (str(resolved), mtime_ns, clean_prompt)
+    if cache_key in _REF_AUDIO_CACHE:
+        return _REF_AUDIO_CACHE[cache_key]
+
+    proc_file, proc_text = preprocess_ref_audio_text(
+        str(resolved), clean_prompt, show_info=lambda *a, **k: None
+    )
+    audio_tensor, sr = torchaudio.load(proc_file)
+    if audio_tensor.shape[0] > 1:
+        audio_tensor = audio_tensor.mean(dim=0, keepdim=True)
+    if sr != target_sample_rate:
+        audio_tensor = torchaudio.transforms.Resample(sr, target_sample_rate)(audio_tensor)
+        sr = target_sample_rate
+
+    if len(_REF_AUDIO_CACHE) >= 16:
+        oldest_key = next(iter(_REF_AUDIO_CACHE))
+        _REF_AUDIO_CACHE.pop(oldest_key, None)
+    _REF_AUDIO_CACHE[cache_key] = (audio_tensor, sr, proc_text)
+    return _REF_AUDIO_CACHE[cache_key]
+
+
+def _trim_and_pad_numpy(wav: np.ndarray, sr: int, text: str) -> np.ndarray:
+    """纯内存 NumPy 首尾静音裁剪与标点短停顿追加（免写盘与 pydub 扫描）"""
+    arr = np.asarray(wav, dtype=np.float32).reshape(-1)
+    if arr.size == 0:
+        return arr
+
+    win = max(1, int(sr * 0.01))
+    n_frames = arr.size // win
+    if n_frames > 2:
+        frames = arr[: n_frames * win].reshape(n_frames, win)
+        rms = np.sqrt(np.mean(frames * frames, axis=1))
+        active = np.where(rms >= 0.01)[0]
+        if active.size > 0:
+            pad_samples = int(sr * 0.005)
+            start = max(0, int(active[0]) * win - pad_samples)
+            end = min(arr.size, int(active[-1] + 1) * win + pad_samples)
+            arr = arr[start:end]
+
+    clean_text = text.strip()
+    if clean_text.endswith(("。", "！", "？", ".", "!", "?")):
+        tail_ms = 220
+    elif clean_text.endswith(("，", "、", ",")):
+        tail_ms = 120
+    elif clean_text.endswith(("：", ":")):
+        tail_ms = 90
+    else:
+        tail_ms = 40
+    if tail_ms > 0:
+        arr = np.concatenate([arr, np.zeros(int(sr * tail_ms / 1000), dtype=np.float32)])
+    return np.clip(arr, -1.0, 1.0)
+
+
+def _encode_wav_bytes(wav: np.ndarray, sr: int) -> bytes:
+    """将 float32 单声道波形直接编码为 16-bit PCM WAV 字节流"""
+    pcm = (np.clip(wav, -1.0, 1.0) * 32767.0).astype("<i2")
+    buf = io.BytesIO()
+    with wave.open(buf, "wb") as wf:
+        wf.setnchannels(1)
+        wf.setsampwidth(2)
+        wf.setframerate(int(sr))
+        wf.writeframes(pcm.tobytes())
+    return buf.getvalue()
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -222,6 +307,7 @@ async def get_status():
         "precision": hw["precision"],
         "is_gpu": hw["is_gpu"],
         "engine": "F5-TTS (Flow Matching 连续流匹配扩散大模型)",
+        "realtime_api": True,
         "models_ready": model_st["all_ready"],
         "model_details": model_st,
         "status_msg": "全系统与声学底模已就绪" if model_st["all_ready"] else "声学底模尚未全部就绪"
@@ -390,13 +476,15 @@ def split_text_to_sentences(text: str) -> List[str]:
 
 def preprocess_chinese_text_for_tts(text: str) -> str:
     """
-    针对中文 TTS 推理进行标点与语境规范化：
+    针对中文 TTS 推理进行标点、数字与语境规范化：
     1. 去除包裹词语的引号（如 "大兴机场线"），避免大模型在专有名词两端产生生硬断句和多余停顿
-    2. 全角冒号转为半角冒号，防止未知字符；全角分号转为逗号
+    2. 展开阿拉伯数字（如 10号线 -> 十号线），避免 F5-TTS 对未展开数字产生乱码
+    3. 全角冒号/分号/括号/波浪号规范化为词表等价符号
+    4. 去除车站名叠加模板引起的「XXXX站站」重复「站」字（保留「本站站台」「站站停」等合法词组）
     """
-    # 去除中英文各类双引号、单引号、直角引号，使被强调词语自然流畅发音
-    t = re.sub(r'["“”‘’「」『』]', '', text)
-    t = t.replace('：', ':').replace('；', '，')
+    t = preprocess_text_for_tts(text)
+    if t:
+        t = re.sub(r'([\u4e00-\u9fff0-9A-Za-z])站{2,}(?![台厅口点停名牌长内外间务])', r'\1站', t)
     return t
 
 def optimize_phrase_segment_audio(audio_path: Path, text: str) -> Optional[AudioSegment]:
@@ -458,6 +546,9 @@ def synthesize_sentence_f5(ref_audio: Path, prompt_text: str, text: str, output_
     自适应硬件算力：GPU/MPS 采用 32 步广播级采样，纯 CPU 模式自适应切换 16 步高效推理
     """
     clean_text = preprocess_chinese_text_for_tts(text)
+    clean_prompt = preprocess_chinese_text_for_tts(prompt_text) if prompt_text and prompt_text.strip() else " "
+    if not clean_prompt.strip():
+        clean_prompt = " "
     hw = detect_hardware()
     # 算力自适应：纯 CPU 推理耗时较高，智能调节采样步数至 16 步，提速 50%
     nfe_step = 16 if hw["device"] == "cpu" else 32
@@ -467,7 +558,7 @@ def synthesize_sentence_f5(ref_audio: Path, prompt_text: str, text: str, output_
             f5 = get_f5_model()
             f5.infer(
                 ref_file=str(ref_audio.resolve()),
-                ref_text=prompt_text if prompt_text.strip() else " ",
+                ref_text=clean_prompt,
                 gen_text=clean_text,
                 speed=speed,
                 seed=1234,
@@ -605,6 +696,114 @@ async def get_task_status(task_id: str):
     if task_id not in TASKS_DB:
         raise HTTPException(status_code=404, detail="任务不存在")
     return TASKS_DB[task_id]
+
+def _resolve_realtime_params(quality: str, hw: Dict[str, Any]) -> tuple:
+    q = (quality or "fast").strip().lower()
+    if q == "ultra":
+        return ("ultra", 8, 0.0)
+    if q == "standard":
+        return ("standard", 24 if hw.get("is_gpu") else 16, 2.0)
+    return ("fast", 10, 2.0)
+
+
+def synthesize_realtime_wav_bytes(
+    ref_audio: Path,
+    prompt_text: str,
+    text: str,
+    speed: float = 1.0,
+    quality: str = "fast",
+) -> tuple:
+    """
+    低延迟实时语音合成：FP16 + 缓存参考音频张量 + 自适应采样步数 + 内存 WAV 编码（零落盘）
+    """
+    from f5_tts.infer.utils_infer import infer_batch_process
+
+    clean_text = preprocess_chinese_text_for_tts(text).strip()
+    if not clean_text:
+        return (_encode_wav_bytes(np.zeros(2400, dtype=np.float32), 24000), 0)
+
+    hw = detect_hardware()
+    safe_quality, nfe_step, cfg_strength = _resolve_realtime_params(quality, hw)
+    t0 = time.perf_counter()
+
+    try:
+        with tts_engine_lock:
+            f5 = get_f5_model()
+            audio_tensor, sr, proc_ref_text = _get_cached_ref_audio(ref_audio, prompt_text)
+            wav, out_sr, _ = next(
+                infer_batch_process(
+                    ref_audio=(audio_tensor, sr),
+                    ref_text=proc_ref_text,
+                    gen_text_batches=[clean_text],
+                    model_obj=f5.ema_model,
+                    vocoder=f5.vocoder,
+                    mel_spec_type=f5.mel_spec_type,
+                    nfe_step=nfe_step,
+                    cfg_strength=cfg_strength,
+                    sway_sampling_coef=-1,
+                    speed=speed,
+                    device=f5.device,
+                    progress=None,
+                )
+            )
+        trimmed = _trim_and_pad_numpy(wav, out_sr, clean_text)
+        wav_bytes = _encode_wav_bytes(trimmed, out_sr)
+        elapsed_ms = int(round((time.perf_counter() - t0) * 1000))
+        return (wav_bytes, elapsed_ms, safe_quality)
+    except Exception as e:
+        print(f"[F5-TTS 实时推理异常] {e}")
+        # 回退至标准文件管线
+        tmp_path = OUTPUTS_DIR / f"rt_fb_{uuid.uuid4().hex[:8]}.wav"
+        try:
+            ok = synthesize_sentence_f5(ref_audio, prompt_text, clean_text, tmp_path, speed=speed)
+            if ok and tmp_path.exists():
+                wav_bytes = tmp_path.read_bytes()
+                elapsed_ms = int(round((time.perf_counter() - t0) * 1000))
+                return (wav_bytes, elapsed_ms, safe_quality)
+        finally:
+            if tmp_path.exists():
+                tmp_path.unlink(missing_ok=True)
+        raise RuntimeError(f"实时语音合成失败: {e}")
+
+
+class RealtimePhraseRequest(BaseModel):
+    text: str
+    voice_id: Optional[str] = None
+    speed: float = 1.0
+    quality: str = "fast"
+
+
+@app.post("/api/phrase/realtime")
+async def realtime_phrase(req: RealtimePhraseRequest):
+    voice_id = req.voice_id
+    voice = voice_mgr.get_by_id(voice_id) if voice_id else None
+    if not voice:
+        all_voices = voice_mgr.get_all()
+        voice = all_voices[0] if all_voices else None
+    if not voice:
+        raise HTTPException(status_code=400, detail="未找到可用音色")
+
+    ref_audio = VOICES_DIR / voice["audio_filename"]
+    prompt_text = voice["prompt_text"]
+
+    wav_bytes, elapsed_ms, safe_quality = await asyncio.to_thread(
+        synthesize_realtime_wav_bytes,
+        ref_audio=ref_audio,
+        prompt_text=prompt_text,
+        text=req.text.strip(),
+        speed=req.speed,
+        quality=req.quality,
+    )
+    return Response(
+        content=wav_bytes,
+        media_type="audio/wav",
+        headers={
+            "X-Infer-Ms": str(elapsed_ms),
+            "X-Voice-Quality": safe_quality,
+            "Cache-Control": "no-store",
+        },
+    )
+
 
 class PhrasePreviewRequest(BaseModel):
     text: str
