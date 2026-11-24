@@ -290,8 +290,8 @@ def normalize_numbers_for_tts(text: str) -> str:
             return m.group(0)
         hour_cn = int_to_chinese(str(hh)) + "点"
         if ss_s is not None:
-            min_cn = ("零" if mm < 10 else "") + int_to_chinese(str(mm)) + "分"
-            sec_cn = ("零" if ss < 10 else "") + int_to_chinese(str(ss)) + "秒"
+            min_cn = ("零" if 0 < mm < 10 else "") + int_to_chinese(str(mm)) + "分"
+            sec_cn = ("零" if 0 < ss < 10 else "") + int_to_chinese(str(ss)) + "秒"
             return hour_cn + min_cn + sec_cn
         if mm == 0:
             return hour_cn + "整"
@@ -329,7 +329,7 @@ def normalize_numbers_for_tts(text: str) -> str:
         prefix = "负" if sign else ""
         return f"{prefix}百分之{decimal_to_chinese(num)}"
 
-    t = re.sub(r"((?:(?<=^)|(?<=[\s,，。！？；：:(\[（【=+<>*]))-)?(\d+(?:\.\d+)?)%", _repl_pct, t)
+    t = re.sub(r"((?:(?<=^)|(?<=[\s,，。！？；：:(\[（【=+<>*\u4e00-\u9fff]))-)?(\d+(?:\.\d+)?)%", _repl_pct, t)
 
     # 9. 电话 / 服务热线（400/800/区号连字符号段 & 11位手机号）
     t = re.sub(
@@ -400,7 +400,7 @@ def normalize_numbers_for_tts(text: str) -> str:
             return decimal_to_english(raw)
         return decimal_to_chinese(raw)
 
-    t = re.sub(r"(?:(?<=^)|(?<=[\s,，。！？；：:(\[（【=+]))-?\d+(?:\.\d+)?|\d+(?:\.\d+)?", _repl_number, t)
+    t = re.sub(r"(?:(?<=^)|(?<=[\s,，。！？；：:(\[（【=+\u4e00-\u9fff]))-?\d+(?:\.\d+)?|\d+(?:\.\d+)?", _repl_number, t)
 
     return t
 

@@ -7,7 +7,7 @@ echo           CGo Voice · CGo 播音工厂
 echo  (基于 F5-TTS 连续流匹配大模型 · 智能全平台硬件加速)
 echo ==========================================================
 
-set HF_ENDPOINT=https://hf-mirror.com
+if not defined HF_ENDPOINT set HF_ENDPOINT=https://hf-mirror.com
 
 if not exist ".venv" (
     echo [*] 未检测到虚拟环境，正在自动初始化环境...

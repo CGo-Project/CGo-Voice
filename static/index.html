@@ -651,25 +651,6 @@
     <!-- 视图 1：主搭电线画布 (Main Wiring Canvas) - 无边界画布区域 -->
     <section class="main-canvas-wrapper" id="mainCanvasWrapper">
 
-      <!-- 支路独占编辑模式顶部导航条 (用户激活某条支路时展示) -->
-      <div class="branch-focus-bar hidden" id="branchFocusBar">
-        <div class="focus-bar-left">
-          <span class="focus-track-pill" id="focusTrackPill">轨道 1</span>
-          <strong class="focus-branch-title" id="focusBranchTitle">支路 1</strong>
-          <span class="focus-badge-tag">独占编辑模式 · 其他支路已自动隔离过滤</span>
-        </div>
-        <div class="focus-bar-right">
-          <button class="ribbon-btn-sm" onclick="stepActiveBranch(-1)" title="切换到上一条支路">◀ 上一站</button>
-          <button class="ribbon-btn-sm" onclick="stepActiveBranch(1)" title="切换到下一条支路">下一站 ▶</button>
-          <button class="ribbon-btn-sm highlight-action" onclick="addNodeToActiveBranch()" title="为当前支路追加新短语节点">
-            <cgo-icon name="add" size="12"></cgo-icon> 追加短语
-          </button>
-          <button class="ribbon-btn-sm" onclick="exitBranchFocus()" title="退出专属编辑，恢复全网彩虹总览">
-            <cgo-icon name="zoom-reset" size="12"></cgo-icon> 退出隔离 · 显示全网
-          </button>
-        </div>
-      </div>
-
       <!-- 核心无边界视口 (Apple Freeform 无边界架构) -->
       <div class="cgo-canvas-viewport" id="canvasViewport">
 
@@ -891,8 +872,7 @@
                 </div>
 
                 <div style="margin-top: 16px;">
-                  <cgo-button type="submit" id="saveVoiceBtn" variant="primary" style="width: 100%;"
-                    onclick="handleCloneSubmit(event)">保存并设为当前全局音色</cgo-button>
+                  <cgo-button type="submit" id="saveVoiceBtn" variant="primary" style="width: 100%;">保存并设为当前全局音色</cgo-button>
                 </div>
               </form>
             </cgo-card>
@@ -1083,7 +1063,7 @@
         <div class="model-download-box" id="modelDownloadBox">
           <div class="model-download-top-row">
             <div class="model-download-label">
-              <cgo-icon name="server" size="14" style="color: var(--office-primary);"></cgo-icon>
+              <cgo-icon name="world" size="14" style="color: var(--office-primary);"></cgo-icon>
               <span>模型拉取与镜像节点选择:</span>
             </div>
             <div class="model-mirror-select-wrapper">
@@ -1121,7 +1101,7 @@
         <!-- 离线使用小提示 -->
         <div
           style="margin-top: 14px; padding: 10px 14px; background: rgba(0, 120, 212, 0.05); border-left: 3px solid #0078d4; border-radius: 4px; font-size: 12px; color: var(--text-secondary); line-height: 1.5;">
-          <strong>💡 离线环境与内网服务器指引：</strong> 若服务器处于无公网内网环境，可直接将提前下载的权重拷贝至本机缓存目录 <code>~/.cache/huggingface/hub</code> 与
+          <strong><cgo-icon name="info" size="13" style="vertical-align: -2px;"></cgo-icon> 离线环境与内网服务器指引：</strong> 若服务器处于无公网内网环境，可直接将提前下载的权重拷贝至本机缓存目录 <code>~/.cache/huggingface/hub</code> 与
           <code>~/.cache/modelscope</code>，即可离线零流量秒级启动！
         </div>
       </div>
@@ -1251,7 +1231,7 @@
     </div>
   </div>
 
-  <script src="./app.js?v=261017.130500"></script>
+  <script src="./app.js?v=261124.141500"></script>
 </body>
 
 </html>

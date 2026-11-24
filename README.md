@@ -232,16 +232,20 @@ CGo-Voice/
 
 | 接口路由 | 方法 | 功能描述 | 核心参数 / 返回值 |
 | :--- | :---: | :--- | :--- |
-| `/api/status` | `GET` | 查询服务器运行状态与硬件探针概况 | 返回 device, device_name, engine, acceleration 等 |
-| `/api/models/status` | `GET` | 检查 F5-TTS 与 FunASR 底模本地就绪状态 | 返回 models 对象及各权重就绪布尔值 |
-| `/api/models/download`| `POST`| 触发后台模型镜像下载任务 | 接受 `source` ("modelscope" 或 "huggingface") |
-| `/api/voices` | `GET` | 获取当前本地音色库清单 | 返回各音色 ID、名称、参考音频与文本 |
-| `/api/voices` | `POST`| 创建并保存新的克隆音色 | `multipart/form-data`: voice_id, voice_name, ref_text, ref_audio |
-| `/api/asr/transcribe` | `POST`| 上传音频并自动提取台词文本 (FunASR) | 接受音频切片，返回 `text` 转录结果 |
-| `/api/tts/synthesize` | `POST`| 单句快速声音克隆合成 | 接受 target_text, voice_id 或参考音频，返回音频数据 |
-| `/api/tasks/{task_id}`| `GET` | 查询异步长文本或图合成任务进度 | 返回 progress, status, output_url 等 |
-| `/api/graph/synthesize`| `POST`| 提交搭线拓扑图并批量生成各支路音频 | 接受 nodes 与 wires 数组，启动异步图计算引擎 |
-| `/api/graph/export-zip/{task_id}`| `GET` | 打包下载整组支路生成音频母带 ZIP | 返回可下载的母带压缩包 |
+| `/api/status` | `GET` | 查询服务器运行状态与硬件探针概况 | 返回 `device`, `device_name`, `engine`, `acceleration`, `models_ready` 等 |
+| `/api/models/status` | `GET` | 检查 F5-TTS、Vocos 与 FunASR 底模本地就绪状态 | 返回 `all_ready` 及 `f5_tts`/`vocos`/`asr` 就绪详情 |
+| `/api/models/download`| `POST`| 触发后台模型镜像下载任务 | Form 字段 `mirror`（如 `"https://hf-mirror.com"` 或 `""` 官方源） |
+| `/api/models/progress`| `GET` | 查询后台模型下载实时进度 | 返回 `status`, `message`, `progress` (0~100) |
+| `/api/voices` | `GET` | 获取当前本地音色库清单 | 返回各音色 `id`, `name`, `prompt_text`, `audio_filename` 等 |
+| `/api/voices` | `POST`| 创建并保存新的克隆音色 | `multipart/form-data`: `name`, `prompt_text`, `audio_file` |
+| `/api/voices/{voice_id}`| `DELETE`| 删除指定自定义克隆音色 | 路径参数 `voice_id` |
+| `/api/transcribe` | `POST`| 上传音频并自动提取台词文本 (FunASR) | `multipart/form-data`: `audio_file`，返回 `text` 转录结果 |
+| `/api/phrase/realtime`| `POST`| 实时低延迟语音合成（内存直出 WAV） | JSON: `text`, `voice_id`, `speed`, `quality` (`ultra`/`fast`/`standard`) |
+| `/api/phrase/preview` | `POST`| 单句短语快速试听并落盘预览 | JSON: `text`, `voice_id`, `speed`，返回 `audio_url` |
+| `/api/synthesize` | `POST`| 提交长文本分句异步朗读任务 | JSON: `text`, `voice_id`, `speed`，返回 `task_id` 与 `segments` |
+| `/api/tasks/{task_id}`| `GET` | 查询异步长文本或图合成任务进度 | 返回 `progress`, `status`, `audio_url` / `branches` |
+| `/api/graph/synthesize`| `POST`| 提交搭线拓扑图并批量生成各支路音频 | JSON: `nodes`, `edges`, `branches`, `global_voice_id`, `global_speed` |
+| `/api/graph/export-zip/{task_id}`| `GET` | 打包下载整组支路生成音频母带 ZIP | 返回可下载的 `.zip` 压缩包 |
 
 ---
 

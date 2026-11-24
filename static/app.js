@@ -3,7 +3,7 @@
  */
 
 // =====================================================================
-// Ponytail 全局公共工具：Toast 提示、剪贴板、统一 API 客户端
+// 全局公共工具：Toast 提示与剪贴板
 // =====================================================================
 function showToast(message, type = 'info', duration = 3000) {
   let toastEl = document.querySelector('cgo-toast');
@@ -56,30 +56,6 @@ async function copyText(text, successTip = '已复制到剪贴板') {
   }
 }
 
-async function apiFetch(endpoint, options = {}) {
-  const { silent = false, ...rest } = options;
-  try {
-    const res = await fetch(endpoint, {
-      headers: {
-        'Content-Type': 'application/json',
-        ...(rest.headers || {})
-      },
-      ...rest
-    });
-    if (!res.ok) {
-      const errPayload = await res.json().catch(() => ({}));
-      const msg = errPayload.detail || errPayload.message || errPayload.error || ('HTTP ' + res.status);
-      throw new Error(msg);
-    }
-    return await res.json();
-  } catch (err) {
-    if (!silent) {
-      showToast(err.message || '网络请求异常', 'danger');
-    }
-    throw err;
-  }
-}
-
 
 // 全局应用状态
 let state = {
@@ -92,14 +68,15 @@ let state = {
   recordedBlob: null,
   recordTimerInterval: null,
   recordSeconds: 0,
+  recordStream: null,
+  previewObjectUrl: null,
+  isSubmittingVoice: false,
+  classicPollTimer: null,
   audioContext: null,
   analyser: null,
   animFrameId: null,
 
   // 经典朗读状态
-  currentTaskId: null,
-  segments: [],
-  masterAudioUrl: null,
   playbackRates: [1.0, 1.25, 1.5, 2.0, 0.75],
   currentRateIdx: 0,
   isMasterPlaying: false
@@ -120,6 +97,7 @@ let graphState = {
   activeTaskId: null,
   branches: [], // [{ id, title, path_labels, path_node_ids, full_text, audio_url, status, color }]
   isSynthesizing: false,
+  pollTimer: null,
 
   // 支路专属路径定制与分流绑定表 (解决公共节点开门方向冲突与独立解绑)
   branchOverrides: {}, // { [branchId]: { [fromNodeId]: targetNodeId || '__none__' } }
@@ -127,7 +105,6 @@ let graphState = {
   // 公共短语智能中继透传模式 (默认开启，防止笛卡尔积组合爆炸)
   passThroughMode: true,
   spotlightBranchId: null, // 当前探照灯聚焦的支路 ID
-  lockedSpotlight: false,  // 是否锁定聚焦
   filterKeyword: '',       // 支路筛选搜索词
 
   // 苹果无边记视口系统：平移 (Pan) 与 缩放 (Zoom)
@@ -402,7 +379,8 @@ function renderModelCards(data) {
 // 触发后台下载任务
 async function triggerModelDownload() {
   const btn = document.getElementById('startDownloadBtn');
-  const mirror = document.getElementById('modelMirrorSelect')?.value || 'https://hf-mirror.com';
+  const mirrorEl = document.getElementById('modelMirrorSelect');
+  const mirror = mirrorEl ? mirrorEl.value : 'https://hf-mirror.com';
 
   const formData = new FormData();
   formData.append('mirror', mirror);
@@ -455,7 +433,7 @@ function startPollingModelDownload() {
           btn.disabled = false;
           btn.innerHTML = '<cgo-icon name="check" size="14"></cgo-icon> <span>下载完成，已就绪</span>';
         }
-        showToast('🎉 声学底模与 ASR 组件下载完成！', 'success');
+        showToast('声学底模与 ASR 组件下载完成！', 'success');
         checkModelHubStatus();
       } else if (data.status === 'failed') {
         clearInterval(modelDownloadPollTimer);
@@ -507,17 +485,17 @@ function openHardwareModal() {
       tipBox.style.background = 'rgba(16, 124, 65, 0.08)';
       tipBox.style.border = '1px solid rgba(16, 124, 65, 0.2)';
       tipBox.style.color = 'var(--text-main)';
-      tipBox.innerHTML = '<strong>⚡ NVIDIA CUDA 性能调优就绪：</strong> 当前处于极致高吞吐推理模式，支持原生半精度 (FP16) 连续流匹配。短语生成延迟预计 < 0.5 秒。';
+      tipBox.innerHTML = '<strong><cgo-icon name="sparkle" size="13" style="vertical-align: -2px;"></cgo-icon> NVIDIA CUDA 性能调优就绪：</strong> 当前处于极致高吞吐推理模式，支持原生半精度 (FP16) 连续流匹配。短语生成延迟预计 < 0.5 秒。';
     } else if (isMps) {
       tipBox.style.background = 'rgba(0, 120, 212, 0.08)';
       tipBox.style.border = '1px solid rgba(0, 120, 212, 0.2)';
       tipBox.style.color = 'var(--text-main)';
-      tipBox.innerHTML = '<strong>🍏 Apple Silicon Metal MPS 加速就绪：</strong> 充分利用统一内存 (Unified Memory) 架构与 Neural Engine 协处理器，秒级高保真声音复刻。';
+      tipBox.innerHTML = '<strong><cgo-icon name="view-grid" size="13" style="vertical-align: -2px;"></cgo-icon> Apple Silicon Metal MPS 加速就绪：</strong> 充分利用统一内存 (Unified Memory) 架构与 Neural Engine 协处理器，秒级高保真声音复刻。';
     } else {
       tipBox.style.background = 'rgba(216, 59, 1, 0.08)';
       tipBox.style.border = '1px solid rgba(216, 59, 1, 0.2)';
       tipBox.style.color = 'var(--text-main)';
-      tipBox.innerHTML = '<strong>💻 纯 CPU 计算模式：</strong> 未检测到可用独显。系统已自动启用 16 步高效流匹配求解算法，以确保在 Intel/AMD CPU 上保持流畅度。';
+      tipBox.innerHTML = '<strong><cgo-icon name="settings" size="13" style="vertical-align: -2px;"></cgo-icon> 纯 CPU 计算模式：</strong> 未检测到可用独显。系统已自动启用 16 步高效流匹配求解算法，以确保在 Intel/AMD CPU 上保持流畅度。';
     }
   }
 }
@@ -549,20 +527,34 @@ function closeAboutHelpModal(e) {
 window.openAboutHelpModal = openAboutHelpModal;
 window.closeAboutHelpModal = closeAboutHelpModal;
 
+// 同步顶部全局音色试听按钮绑定
+function syncActiveVoicePreviewBtn() {
+  const previewBtn = document.getElementById('previewActiveAudioBtn');
+  if (!previewBtn) return;
+  const v = (state.voices || []).find(item => item.id === state.selectedVoiceId) || state.voices?.[0] || null;
+  if (v) {
+    previewBtn.onclick = (e) => playVoiceAudio(e, v.audio_filename);
+  } else {
+    previewBtn.onclick = null;
+  }
+}
+
 // 加载音色列表
 async function loadVoices() {
   try {
     const res = await fetch('/api/voices');
     const data = await res.json();
-    state.voices = data;
+    state.voices = Array.isArray(data) ? data : [];
 
-    if (state.voices.length > 0 && !state.selectedVoiceId) {
-      state.selectedVoiceId = state.voices[0].id;
+    const hasSelected = state.voices.some(v => v.id === state.selectedVoiceId);
+    if (!hasSelected) {
+      state.selectedVoiceId = state.voices.length > 0 ? state.voices[0].id : null;
     }
 
     renderGlobalVoiceSelect();
     renderVoiceList();
     updateAllNodeVoiceSelects();
+    syncActiveVoicePreviewBtn();
   } catch (err) {
     console.error('Failed to load voices:', err);
   }
@@ -580,14 +572,9 @@ function renderGlobalVoiceSelect() {
 // 切换当前全局音色
 function selectVoice(voiceId) {
   state.selectedVoiceId = voiceId;
-  const v = state.voices.find(item => item.id === voiceId);
   renderGlobalVoiceSelect();
   renderVoiceList();
-
-  const previewBtn = document.getElementById('previewActiveAudioBtn');
-  if (previewBtn && v) {
-    previewBtn.onclick = (e) => playVoiceAudio(e, v.audio_filename);
-  }
+  syncActiveVoicePreviewBtn();
 }
 
 // 播放参考音色原声
@@ -694,6 +681,13 @@ function toggleRibbonCollapse(forceState = null) {
   }, 260);
 }
 
+// 获取当前全局语速设置
+function getGlobalSpeed() {
+  const slider = document.getElementById('speedSlider') || document.getElementById('phrasesSpeedSlider');
+  const val = slider ? parseFloat(slider.value) : 1.0;
+  return Number.isFinite(val) ? val : 1.0;
+}
+
 // 声学语速滑块同步 (所有 Tab 保持多向同步)
 function onSpeedSliderChange(val) {
   const num = typeof val === 'number' ? val : parseFloat(val);
@@ -724,7 +718,6 @@ function stepSpeed(delta) {
 // 更新世界空间变换矩阵
 function updateWorldTransform() {
   const world = document.getElementById('freeformWorld');
-  const zoomDisplay = document.getElementById('zoomLevelDisplay');
   const zoomValue = document.getElementById('zoom-value');
   const zoomSlider = document.getElementById('zoom-slider');
 
@@ -732,7 +725,6 @@ function updateWorldTransform() {
     world.style.transform = `translate(${graphState.panX}px, ${graphState.panY}px) scale(${graphState.zoom})`;
   }
   const pct = `${Math.round(graphState.zoom * 100)}%`;
-  if (zoomDisplay) zoomDisplay.innerText = pct;
   if (zoomValue) zoomValue.innerText = pct;
   if (zoomSlider && document.activeElement !== zoomSlider) {
     zoomSlider.value = graphState.zoom.toFixed(2);
@@ -1131,8 +1123,25 @@ function syncVoicelinesFromBranches() {
   }
 }
 
+// 重置支路交互与高亮/导出状态（模板切换、导入、清空时调用）
+function resetGraphInteractionState() {
+  graphState.branchOverrides = {};
+  graphState.spotlightBranchId = null;
+  graphState.activeTaskId = null;
+
+  const exportBtn = document.getElementById('exportZipBtn');
+  const drawerExportBtn = document.getElementById('drawerExportZipBtn');
+  if (exportBtn) exportBtn.disabled = true;
+  if (drawerExportBtn) drawerExportBtn.disabled = true;
+
+  document.querySelectorAll('.cgo-node-card').forEach(el => {
+    el.classList.remove('node-spotlight-active', 'node-spotlight-dimmed');
+  });
+}
+
 // 载入大兴机场线标准模板 (采用支路强绑定的 voiceline 记录格式，告别混杂混乱)
 function loadSubwayTemplate() {
+  resetGraphInteractionState();
   graphState.nodes = [
     { id: 'node_a', label: 'A', text: '欢迎乘坐"大兴机场线"列车。下一站: ', voiceId: null, speed: 1.0, x: -103, y: 411 },
 
@@ -1207,6 +1216,7 @@ function loadSubwayTemplate() {
 
 // 载入 30 车站大型干线演示模板 (验证 30 条平行总线排线与探照灯聚焦区分能力，采用 voicelines 强绑定)
 function loadLargeSubwayTemplate() {
+  resetGraphInteractionState();
   const stationNames = [
     '苹果园', '古城', '八角游乐园', '八宝山', '玉泉路', '五棵松', '万寿路', '公主坟',
     '军事博物馆', '木樨地', '南礼士路', '复兴门', '西单', '天安门西', '天安门东', '王府井',
@@ -1361,26 +1371,58 @@ function loadGraphFromJson(data) {
     return false;
   }
 
-  graphState.nodes = data.nodes.map(n => ({
-    id: String(n.id || `node_${Date.now()}_${Math.random().toString(36).substr(2, 4)}`),
-    label: String(n.label || 'Node'),
-    text: n.text || '',
-    voiceId: n.voiceId || null,
-    speed: typeof n.speed === 'number' ? n.speed : 1.0,
-    x: typeof n.x === 'number' ? n.x : 60,
-    y: typeof n.y === 'number' ? n.y : 60,
-    relayMode: n.relayMode || null
-  }));
+  resetGraphInteractionState();
+
+  const idMap = new Map();
+  const usedIds = new Set();
+  graphState.nodes = data.nodes.map((n, idx) => {
+    const rawId = n && n.id != null ? String(n.id) : '';
+    let baseId = rawId.replace(/[^A-Za-z0-9_-]/g, '');
+    if (!baseId) baseId = `node_${idx + 1}`;
+    let safeId = baseId;
+    let suffix = 2;
+    while (usedIds.has(safeId)) {
+      safeId = `${baseId}_${suffix++}`;
+    }
+    usedIds.add(safeId);
+    if (rawId) idMap.set(rawId, safeId);
+
+    return {
+      id: safeId,
+      label: String(n.label || 'Node'),
+      text: n.text || '',
+      voiceId: n.voiceId || null,
+      speed: typeof n.speed === 'number' ? n.speed : 1.0,
+      x: typeof n.x === 'number' ? n.x : 60,
+      y: typeof n.y === 'number' ? n.y : 60,
+      relayMode: n.relayMode || null
+    };
+  });
+
+  const mapId = (raw) => {
+    const key = raw != null ? String(raw) : '';
+    return idMap.get(key) || key.replace(/[^A-Za-z0-9_-]/g, '');
+  };
 
   if (data.voicelines && typeof data.voicelines === 'object') {
     // 优先采用与支路强绑定的 voicelines 格式
-    setGraphVoicelines(data.voicelines);
+    const sanitizedVoicelines = {};
+    Object.keys(data.voicelines).forEach(k => {
+      const list = data.voicelines[k];
+      if (Array.isArray(list)) {
+        sanitizedVoicelines[k] = list
+          .filter(e => e && e.from && e.to)
+          .map(e => ({ from: mapId(e.from), to: mapId(e.to) }))
+          .filter(e => e.from && e.to);
+      }
+    });
+    setGraphVoicelines(sanitizedVoicelines);
   } else if (Array.isArray(data.edges)) {
     // 兼容历史 edges 格式
-    graphState.edges = data.edges.filter(e => e && e.from && e.to).map(e => ({
-      from: String(e.from),
-      to: String(e.to)
-    }));
+    graphState.edges = data.edges
+      .filter(e => e && e.from && e.to)
+      .map(e => ({ from: mapId(e.from), to: mapId(e.to) }))
+      .filter(e => e.from && e.to);
     graphState.voicelines = null;
   }
 
@@ -1419,10 +1461,7 @@ function handleImportJsonFile(event) {
   if (!file) return;
   const reader = new FileReader();
   reader.onload = function (evt) {
-    const ok = loadGraphFromJson(evt.target.result);
-    if (ok) {
-      showToast(`成功载入拓扑结构：共 ${graphState.nodes.length} 个短语模块，${graphState.edges.length} 条连线！`, "success");
-    }
+    loadGraphFromJson(evt.target.result);
   };
   reader.readAsText(file, 'utf-8');
   event.target.value = '';
@@ -1500,6 +1539,7 @@ function deletePhraseNode(nodeId) {
 function clearAllPhraseNodes() {
   if (graphState.nodes.length === 0) return;
   if (!confirm('确定要清空所有短语与连线吗？')) return;
+  resetGraphInteractionState();
   graphState.nodes = [];
   graphState.edges = [];
   graphState.voicelines = {};
@@ -1513,6 +1553,7 @@ function clearAllPhraseNodes() {
 // 清空所有电线
 function clearAllWires() {
   if (graphState.edges.length === 0) return;
+  resetGraphInteractionState();
   graphState.edges = [];
   graphState.voicelines = {};
   renderCanvasNodes();
@@ -1701,7 +1742,7 @@ function renderCanvasNodes() {
         <!-- 接入插孔 (左侧纯净几何端点) -->
         <div class="port input-port" id="port-in-${n.id}" data-node-id="${n.id}" data-port-type="in" title="接入端"></div>
 
-        <div class="node-header-handle" onmousedown="startDragNode(event, '${n.id}')" ontouchstart="startDragNode(event, '${n.id}')">
+        <div class="node-header-handle" onpointerdown="startDragNode(event, '${n.id}')">
           <div class="node-badge-title">
             <cgo-badge variant="info">${escapeHtml(n.label)}</cgo-badge>
             <span class="node-title-text">短语 ${escapeHtml(n.label)}</span>
@@ -1727,7 +1768,7 @@ function renderCanvasNodes() {
 
         <!-- 串联导出插孔 (右侧纯净几何端点) -->
         <div class="port output-port" id="port-out-${n.id}" data-node-id="${n.id}" data-port-type="out"
-             onmousedown="startConnectWire(event, '${n.id}')" ontouchstart="startConnectWire(event, '${n.id}')" title="导出端 (拖拽出电线)"></div>
+             onpointerdown="startConnectWire(event, '${n.id}')" title="导出端 (拖拽出电线)"></div>
       </div>
     `;
   }).join('');
@@ -1890,7 +1931,7 @@ function renderWires() {
 
 // 开始拖动卡片节点
 function startDragNode(e, nodeId) {
-  if (e.button !== undefined && e.button !== 0) return;
+  if (e.pointerType === 'mouse' && e.button !== 0) return;
   e.preventDefault();
   e.stopPropagation();
 
@@ -1909,7 +1950,7 @@ function startDragNode(e, nodeId) {
 
 // 开始拉电线
 function startConnectWire(e, fromNodeId) {
-  if (e.button !== undefined && e.button !== 0) return;
+  if (e.pointerType === 'mouse' && e.button !== 0) return;
   e.preventDefault();
   e.stopPropagation();
 
@@ -1924,12 +1965,27 @@ function startConnectWire(e, fromNodeId) {
   }
 }
 
-// 更新节点文字
+let _resolveBranchTimer = null;
+
+// 更新节点文字 (防抖重新求解支路)
 function onPhraseNodeTextChange(nodeId, text) {
   const node = graphState.nodes.find(n => n.id === nodeId);
   if (!node) return;
   node.text = text;
-  resolveGraphBranches();
+  if (_resolveBranchTimer) clearTimeout(_resolveBranchTimer);
+  _resolveBranchTimer = setTimeout(() => {
+    _resolveBranchTimer = null;
+    resolveGraphBranches();
+  }, 150);
+}
+
+// 短语表格编辑文字时局部同步画布卡片文本，避免全量重建 DOM
+function onTablePhraseTextChange(nodeId, text) {
+  onPhraseNodeTextChange(nodeId, text);
+  const textarea = document.getElementById(`node-textarea-${nodeId}`);
+  if (textarea && textarea.value !== text) {
+    textarea.value = text;
+  }
 }
 
 // 更新节点音色
@@ -1950,7 +2006,7 @@ async function previewSinglePhrase(nodeId) {
   const btn = document.getElementById(`node-listen-btn-${nodeId}`);
   if (btn) {
     btn.disabled = true;
-    btn.innerHTML = `<cgo-icon name="sparkle" size="11"></cgo-icon> 生成中...`;
+    btn.innerHTML = `<cgo-icon name="sparkle" size="11"></cgo-icon> 稍候`;
   }
 
   try {
@@ -1960,7 +2016,7 @@ async function previewSinglePhrase(nodeId) {
       body: JSON.stringify({
         text: node.text.trim(),
         voice_id: node.voiceId || state.selectedVoiceId,
-        speed: 1.0
+        speed: node.speed || getGlobalSpeed()
       })
     });
     const data = await res.json();
@@ -2016,33 +2072,6 @@ function resolveGraphBranches() {
 
   const startNodes = Object.keys(nodeMap).filter(nid => inDegree[nid] === 0 && outDegree[nid] > 0);
   const endNodes = new Set(Object.keys(nodeMap).filter(nid => outDegree[nid] === 0 && inDegree[nid] > 0));
-
-  // 识别公共中继节点并建立 1:1 通道绑定 (避免 20~900 条笛卡尔积爆炸)
-  const relayPairMap = {};
-  if (graphState.passThroughMode) {
-    Object.keys(nodeMap).forEach(nid => {
-      if (inEdges[nid].length > 1 && adj[nid].length > 1) {
-        // 将入边按上游节点 Y 坐标升序排序
-        const sortedIns = inEdges[nid].slice().sort((a, b) => {
-          return (nodeMap[a].y - nodeMap[b].y) || (nodeMap[a].x - nodeMap[b].x);
-        });
-        // 将出边按下游节点 Y 坐标升序排序
-        const sortedOuts = adj[nid].slice().sort((a, b) => {
-          return (nodeMap[a].y - nodeMap[b].y) || (nodeMap[a].x - nodeMap[b].x);
-        });
-
-        const mapping = {};
-        sortedIns.forEach((src, idx) => {
-          if (idx < sortedOuts.length) {
-            mapping[src] = sortedOuts[idx];
-          } else {
-            mapping[src] = sortedOuts[sortedOuts.length - 1];
-          }
-        });
-        relayPairMap[nid] = mapping;
-      }
-    });
-  }
 
   const paths = [];
   function dfs(curr, currentPath, visited, currentSlot, currentTotalSlots, branchIndex) {
@@ -2282,9 +2311,9 @@ function renderBranchCards() {
           const toN = nodeMap[toId];
           if (!toN) return '';
           const isCurrent = nextInPath === toId;
-          return `<option value="${toId}" ${isCurrent ? 'selected' : ''}>${toN.label}: ${escapeHtml(toN.text.slice(0, 12))}</option>`;
+          return `<option value="${toId}" ${isCurrent ? 'selected' : ''}>${escapeHtml(toN.label)}: ${escapeHtml(toN.text.slice(0, 12))}</option>`;
         }).join('')}
-              <option value="__none__" ${!nextInPath ? 'selected' : ''}>✂️ 不连接 (在此截断)</option>
+              <option value="__none__" ${!nextInPath ? 'selected' : ''}>不连接 (在此截断)</option>
             </select>
           </div>
         `;
@@ -2319,7 +2348,7 @@ function renderBranchCards() {
 
           <div class="branch-card-actions" onclick="event.stopPropagation()">
             <button class="branch-tail-cut-btn" onclick="event.stopPropagation(); disconnectBranchTail(${b.id})" title="仅从当前支路断开末尾节点（不影响全网其他支路）">
-              ✂️ 仅断开当前
+              <cgo-icon name="close" size="11"></cgo-icon> 仅断开当前
             </button>
             ${b.audio_url && b.audio_url !== 'null' ? `
               <a class="cgo-native-dl-btn" href="${b.audio_url}" download="${escapeHtml(b.title)}.wav">下载</a>
@@ -2398,8 +2427,6 @@ function clearBranchHighlight() {
 
 // 保持历史接口兼容
 const clearSpotlight = clearBranchHighlight;
-const highlightBranch = applyBranchHighlight;
-const toggleLockSpotlight = toggleSelectBranch;
 
 // 切换公共短语中继透传模式
 function togglePassThroughMode() {
@@ -2452,11 +2479,15 @@ window.toggleBottomDrawer = toggleBottomDrawer;
 
 // 批量合成所有支路
 async function startGraphSynthesis() {
+  if (graphState.isSynthesizing) {
+    return;
+  }
   if (graphState.branches.length === 0) {
     showToast('未检测到任何完整的起点到终点支路！请在画布上使用电线连接短语。', 'warning');
     return;
   }
 
+  graphState.isSynthesizing = true;
   toggleBottomDrawer(true);
 
   const btn = document.getElementById('startGraphSynthBtn');
@@ -2499,8 +2530,8 @@ async function startGraphSynthesis() {
         branches: graphState.branches,
         voicelines: graphState.voicelines,
         pass_through_mode: graphState.passThroughMode,
-        global_voice_id: state.selectedVoiceId,
-        global_speed: parseFloat(document.getElementById('speedSlider')?.value || 1.0)
+        global_voice_id: state.selectedVoiceId || '',
+        global_speed: getGlobalSpeed()
       })
     });
 
@@ -2518,6 +2549,7 @@ async function startGraphSynthesis() {
     graphState.activeTaskId = data.task_id;
     pollGraphTask(data.task_id);
   } catch (err) {
+    graphState.isSynthesizing = false;
     showToast('合成失败：' + err.message, 'danger');
     if (btn) btn.disabled = false;
     if (btnText) btnText.innerText = '批量合成支路';
@@ -2527,17 +2559,29 @@ async function startGraphSynthesis() {
 
 // 轮询合成进度
 function pollGraphTask(taskId) {
+  if (graphState.pollTimer) {
+    clearInterval(graphState.pollTimer);
+    graphState.pollTimer = null;
+  }
+
+  const resetGraphUi = (hideProgress = false) => {
+    graphState.isSynthesizing = false;
+    const progressWrap = document.getElementById('graphProgressWrap');
+    const synthBtn = document.getElementById('startGraphSynthBtn');
+    const synthBtnText = document.getElementById('startGraphSynthBtnText');
+    if (hideProgress && progressWrap) progressWrap.classList.add('hidden');
+    if (synthBtn) synthBtn.disabled = false;
+    if (synthBtnText) synthBtnText.innerText = '批量合成支路';
+  };
+
   const timer = setInterval(async () => {
     try {
       const res = await fetch(`/api/tasks/${taskId}`);
       if (res.status === 404) {
         clearInterval(timer);
+        graphState.pollTimer = null;
         console.warn(`[CGo Voice] 任务 ${taskId} 不存在或服务已重启，停止轮询`);
-        if (progressWrap) progressWrap.classList.add('hidden');
-        const synthBtn = document.getElementById('startGraphSynthBtn');
-        const synthBtnText = document.getElementById('startGraphSynthBtnText');
-        if (synthBtn) synthBtn.disabled = false;
-        if (synthBtnText) synthBtnText.innerText = '批量合成支路';
+        resetGraphUi(true);
         return;
       }
       if (!res.ok) return;
@@ -2554,17 +2598,20 @@ function pollGraphTask(taskId) {
 
       if (task.status === 'completed') {
         clearInterval(timer);
+        graphState.pollTimer = null;
+        graphState.isSynthesizing = false;
         onGraphSynthesisComplete(task);
       } else if (task.status === 'error') {
         clearInterval(timer);
+        graphState.pollTimer = null;
         showToast('合成遇到错误：' + (task.error || '未知异常'), 'danger');
-        document.getElementById('startGraphSynthBtn').disabled = false;
-        document.getElementById('startGraphSynthBtnText').innerText = '批量合成支路';
+        resetGraphUi(true);
       }
     } catch (e) {
       console.warn('Poll error:', e);
     }
   }, 350);
+  graphState.pollTimer = timer;
 }
 
 // 合成完成处理
@@ -2599,7 +2646,7 @@ function playBranchById(branchId) {
   const branch = graphState.branches.find(b => b.id === branchId);
   if (!branch) return;
   if (!branch.audio_url || branch.audio_url === 'null' || branch.audio_url === 'undefined') {
-    showToast(`轨道 ${branchId} 尚未生成音频。，请先点击右上角「批量合成支路」按钮完成推理！`, "warning");
+    showToast(`轨道 ${branchId} 尚未生成音频，请先点击右上角「批量合成支路」按钮完成推理！`, "warning");
     return;
   }
   loadMasterAudio(branch.audio_url, branch.title);
@@ -2649,7 +2696,7 @@ function renderPhrasesTable() {
         <td><cgo-badge variant="info">${escapeHtml(n.label)}</cgo-badge></td>
         <td>
           <input type="text" class="cgo-native-input" value="${escapeHtml(n.text)}" 
-                 oninput="onPhraseNodeTextChange('${n.id}', this.value); renderCanvasNodes();">
+                 oninput="onTablePhraseTextChange('${n.id}', this.value)">
         </td>
         <td>
           <select class="cgo-native-input" onchange="onPhraseNodeVoiceChange('${n.id}', this.value); renderCanvasNodes();">
@@ -2695,24 +2742,23 @@ function renderVoiceList() {
         </div>
         <div style="display: flex; gap: 6px; align-items: center;">
           <cgo-button variant="ghost" size="sm" icon="play" onclick="playVoiceAudio(event, '${v.audio_filename}')">试听</cgo-button>
-          ${!v.is_preset ? `<cgo-button variant="danger" size="sm" icon="delete" onclick="handleDeleteVoice(event, '${v.id}', '${escapeHtml(v.name)}')">删除</cgo-button>` : ''}
+          ${!v.is_preset ? `<cgo-button variant="danger" size="sm" icon="delete" onclick="handleDeleteVoice(event, '${v.id}')">删除</cgo-button>` : ''}
         </div>
       </div>
     `;
   }).join('');
 }
 
-async function handleDeleteVoice(event, voiceId, voiceName) {
+async function handleDeleteVoice(event, voiceId) {
   if (event) event.stopPropagation();
+  const targetVoice = (state.voices || []).find(v => v.id === voiceId);
+  const voiceName = targetVoice ? targetVoice.name : voiceId;
   if (!confirm(`确定要删除声音「${voiceName}」吗？`)) return;
   try {
-    const res = await fetch(`/api/voices/${voiceId}`, { method: 'DELETE' });
+    const res = await fetch(`/api/voices/${encodeURIComponent(voiceId)}`, { method: 'DELETE' });
     if (!res.ok) throw new Error('删除失败');
     showToast(`声音「${voiceName}」已删除`, 'info');
     await loadVoices();
-    if (state.selectedVoiceId === voiceId && state.voices.length > 0) {
-      selectVoice(state.voices[0].id);
-    }
   } catch (err) {
     showToast('删除失败：' + err.message, 'danger');
   }
@@ -2824,11 +2870,99 @@ function switchAudioSource(tab) {
   }
 }
 
+function _getBlobExtension(blob) {
+  if (!blob) return 'wav';
+  if (blob.name && blob.name.includes('.')) {
+    const ext = blob.name.split('.').pop().toLowerCase().replace(/[^a-z0-9]/g, '');
+    if (ext) return ext;
+  }
+  const mime = (blob.type || '').toLowerCase();
+  if (mime.includes('webm')) return 'webm';
+  if (mime.includes('ogg')) return 'ogg';
+  if (mime.includes('mp4') || mime.includes('m4a')) return 'm4a';
+  if (mime.includes('mpeg') || mime.includes('mp3')) return 'mp3';
+  return 'wav';
+}
+
+function _setPreviewAudioBlob(blob) {
+  if (state.previewObjectUrl) {
+    URL.revokeObjectURL(state.previewObjectUrl);
+    state.previewObjectUrl = null;
+  }
+  state.recordedBlob = blob;
+  const player = document.getElementById('audioPreviewPlayer');
+  const prevWrap = document.getElementById('readyAudioPreview');
+  if (blob && player && prevWrap) {
+    const url = URL.createObjectURL(blob);
+    state.previewObjectUrl = url;
+    player.src = url;
+    prevWrap.classList.remove('hidden');
+  }
+}
+
+function _stopRecordingResources() {
+  if (state.animFrameId) {
+    cancelAnimationFrame(state.animFrameId);
+    state.animFrameId = null;
+  }
+  if (state.audioContext) {
+    state.audioContext.close().catch(() => { });
+    state.audioContext = null;
+    state.analyser = null;
+  }
+  if (state.recordStream) {
+    state.recordStream.getTracks().forEach(t => t.stop());
+    state.recordStream = null;
+  }
+}
+
+function _startRecordVisualizer(stream) {
+  const canvas = document.getElementById('recordVisualizer');
+  if (!canvas) return;
+  const AudioCtx = window.AudioContext || window.webkitAudioContext;
+  if (!AudioCtx) return;
+
+  try {
+    const ctx = new AudioCtx();
+    const source = ctx.createMediaStreamSource(stream);
+    const analyser = ctx.createAnalyser();
+    analyser.fftSize = 128;
+    source.connect(analyser);
+    state.audioContext = ctx;
+    state.analyser = analyser;
+
+    const canvasCtx = canvas.getContext('2d');
+    const bufferLen = analyser.frequencyBinCount;
+    const dataArray = new Uint8Array(bufferLen);
+
+    const draw = () => {
+      if (!state.isRecording || !state.analyser) return;
+      state.animFrameId = requestAnimationFrame(draw);
+      analyser.getByteFrequencyData(dataArray);
+      canvasCtx.fillStyle = '#000000';
+      canvasCtx.fillRect(0, 0, canvas.width, canvas.height);
+
+      const barWidth = Math.max(2, (canvas.width / bufferLen) * 1.6);
+      let x = 0;
+      for (let i = 0; i < bufferLen; i++) {
+        const barHeight = (dataArray[i] / 255) * canvas.height;
+        canvasCtx.fillStyle = '#38bdf8';
+        canvasCtx.fillRect(x, canvas.height - barHeight, barWidth - 1, barHeight);
+        x += barWidth;
+      }
+    };
+    draw();
+  } catch (e) {
+    console.warn('Record visualizer init error:', e);
+  }
+}
+
 async function toggleRecording() {
   const btn = document.getElementById('recordBtn');
   if (!state.isRecording) {
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      state.recordStream = stream;
       state.mediaRecorder = new MediaRecorder(stream);
       state.audioChunks = [];
 
@@ -2837,51 +2971,53 @@ async function toggleRecording() {
       };
 
       state.mediaRecorder.onstop = () => {
-        state.recordedBlob = new Blob(state.audioChunks, { type: 'audio/wav' });
-        const url = URL.createObjectURL(state.recordedBlob);
-        const player = document.getElementById('audioPreviewPlayer');
-        const prevWrap = document.getElementById('readyAudioPreview');
-        player.src = url;
-        prevWrap.classList.remove('hidden');
+        const mimeType = state.mediaRecorder?.mimeType || 'audio/webm';
+        const blob = new Blob(state.audioChunks, { type: mimeType });
+        _setPreviewAudioBlob(blob);
+        _stopRecordingResources();
       };
 
       state.mediaRecorder.start();
       state.isRecording = true;
       btn.innerText = '停止录音';
       startRecordTimer();
+      _startRecordVisualizer(stream);
     } catch (e) {
+      _stopRecordingResources();
       showToast('无法访问麦克风：' + e.message, 'danger');
     }
   } else {
-    state.mediaRecorder.stop();
     state.isRecording = false;
-    btn.innerText = '重新录制';
     stopRecordTimer();
+    if (state.mediaRecorder && state.mediaRecorder.state !== 'inactive') {
+      state.mediaRecorder.stop();
+    } else {
+      _stopRecordingResources();
+    }
+    btn.innerText = '重新录制';
   }
 }
 
 function startRecordTimer() {
   state.recordSeconds = 0;
   const timer = document.getElementById('recordTimer');
+  if (state.recordTimerInterval) clearInterval(state.recordTimerInterval);
+  if (timer) timer.innerText = formatTime(0);
   state.recordTimerInterval = setInterval(() => {
     state.recordSeconds++;
-    timer.innerText = formatTime(state.recordSeconds);
+    if (timer) timer.innerText = formatTime(state.recordSeconds);
   }, 1000);
 }
 
 function stopRecordTimer() {
   clearInterval(state.recordTimerInterval);
+  state.recordTimerInterval = null;
 }
 
 function handleFileSelected(event) {
   const file = event.target.files[0];
   if (!file) return;
-  state.recordedBlob = file;
-  const url = URL.createObjectURL(file);
-  const player = document.getElementById('audioPreviewPlayer');
-  const prevWrap = document.getElementById('readyAudioPreview');
-  player.src = url;
-  prevWrap.classList.remove('hidden');
+  _setPreviewAudioBlob(file);
 }
 
 async function autoTranscribeAudio() {
@@ -2894,13 +3030,14 @@ async function autoTranscribeAudio() {
 
   try {
     const formData = new FormData();
-    formData.append('audio_file', state.recordedBlob, 'speech.wav');
+    const ext = _getBlobExtension(state.recordedBlob);
+    formData.append('audio_file', state.recordedBlob, `speech.${ext}`);
     const res = await fetch('/api/transcribe', { method: 'POST', body: formData });
     const data = await res.json();
     if (data.status === 'success' && data.text) {
       promptEl.value = data.text;
     } else {
-      promptEl.placeholder = '未识别出文字，请手动输入台词';
+      promptEl.placeholder = data.error ? `识别失败: ${data.error}` : '未识别出文字，请手动输入台词';
     }
   } catch (err) {
     showToast('识别失败：' + err.message, 'danger');
@@ -2909,6 +3046,7 @@ async function autoTranscribeAudio() {
 
 async function handleCloneSubmit(event) {
   if (event && event.preventDefault) event.preventDefault();
+  if (state.isSubmittingVoice) return;
 
   const nameInput = document.getElementById('newVoiceName');
   const promptInput = document.getElementById('promptText');
@@ -2932,6 +3070,7 @@ async function handleCloneSubmit(event) {
     return;
   }
 
+  state.isSubmittingVoice = true;
   const submitBtn = document.getElementById('saveVoiceBtn');
   if (submitBtn) {
     submitBtn.setAttribute('loading', '');
@@ -2941,7 +3080,7 @@ async function handleCloneSubmit(event) {
   const formData = new FormData();
   formData.append('name', name);
   formData.append('prompt_text', promptText);
-  const ext = (state.recordedBlob.name && state.recordedBlob.name.split('.').pop()) || 'wav';
+  const ext = _getBlobExtension(state.recordedBlob);
   formData.append('audio_file', state.recordedBlob, `sample.${ext}`);
 
   try {
@@ -2961,6 +3100,10 @@ async function handleCloneSubmit(event) {
     if (nameInput) nameInput.value = '';
     if (promptInput) promptInput.value = '';
     state.recordedBlob = null;
+    if (state.previewObjectUrl) {
+      URL.revokeObjectURL(state.previewObjectUrl);
+      state.previewObjectUrl = null;
+    }
     const fileInput = document.getElementById('audioFileInput');
     if (fileInput) fileInput.value = '';
     const prevWrap = document.getElementById('readyAudioPreview');
@@ -2976,6 +3119,7 @@ async function handleCloneSubmit(event) {
   } catch (e) {
     showToast('克隆失败：' + e.message, 'danger');
   } finally {
+    state.isSubmittingVoice = false;
     if (submitBtn) {
       submitBtn.removeAttribute('loading');
       submitBtn.disabled = false;
@@ -3022,7 +3166,16 @@ function updateTextStats() {
 function clearText() {
   const input = document.getElementById('ttsTextInput');
   if (input) input.value = '';
+  const list = document.getElementById('segmentCardsList');
+  if (list) list.innerHTML = '';
   updateTextStats();
+}
+
+function _setReaderSynthBusy(busy) {
+  const btn1 = document.getElementById('generateBtn');
+  const btn2 = document.getElementById('readerRibbonSynthBtn');
+  if (btn1) btn1.disabled = busy;
+  if (btn2) btn2.disabled = busy;
 }
 
 async function startSynthesis() {
@@ -3032,7 +3185,12 @@ async function startSynthesis() {
     showToast('请输入待朗读的内容！', 'warning');
     return;
   }
+  if (!state.selectedVoiceId) {
+    showToast('请先选择或克隆一个音色！', 'warning');
+    return;
+  }
 
+  _setReaderSynthBusy(true);
   try {
     const res = await fetch('/api/synthesize', {
       method: 'POST',
@@ -3040,46 +3198,69 @@ async function startSynthesis() {
       body: JSON.stringify({
         text: text,
         voice_id: state.selectedVoiceId,
-        speed: 1.0,
+        speed: getGlobalSpeed(),
         temperature: 1.0,
         split_method: 'cut5'
       })
     });
-    const data = await res.json();
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      throw new Error(data.detail || `HTTP ${res.status}`);
+    }
     pollClassicTask(data.task_id);
   } catch (e) {
+    _setReaderSynthBusy(false);
     showToast('启动失败：' + e.message, 'danger');
   }
 }
 
 function pollClassicTask(taskId) {
+  if (state.classicPollTimer) {
+    clearInterval(state.classicPollTimer);
+    state.classicPollTimer = null;
+  }
+
   const timer = setInterval(async () => {
-    const res = await fetch(`/api/tasks/${taskId}`);
-    if (res.status === 404) {
-      clearInterval(timer);
-      console.warn(`[CGo Voice] 任务 ${taskId} 不存在，停止轮询`);
-      return;
-    }
-    if (!res.ok) return;
-    const task = await res.json();
-
-    const list = document.getElementById('segmentCardsList');
-    if (list) {
-      list.innerHTML = (task.segments || []).map(seg => `
-        <div style="background: var(--card-bg); border: 1px solid var(--office-border); padding: 8px 12px; margin-bottom: 6px; border-radius: 4px; display: flex; justify-content: space-between;">
-          <span>${escapeHtml(seg.text)}</span>
-          <span>${seg.status === 'done' ? '完成' : '处理中'}</span>
-        </div>
-      `).join('');
-    }
-
-    if (task.status === 'completed') {
-      clearInterval(timer);
-      if (task.audio_url && task.audio_url !== 'null' && task.audio_url !== 'undefined') {
-        loadMasterAudio(task.audio_url, '长文本朗读母带');
+    try {
+      const res = await fetch(`/api/tasks/${taskId}`);
+      if (res.status === 404) {
+        clearInterval(timer);
+        state.classicPollTimer = null;
+        _setReaderSynthBusy(false);
+        console.warn(`[CGo Voice] 任务 ${taskId} 不存在，停止轮询`);
+        return;
       }
+      if (!res.ok) return;
+      const task = await res.json();
+
+      const list = document.getElementById('segmentCardsList');
+      if (list) {
+        list.innerHTML = (task.segments || []).map(seg => `
+          <div style="background: var(--card-bg); border: 1px solid var(--office-border); padding: 8px 12px; margin-bottom: 6px; border-radius: 4px; display: flex; justify-content: space-between;">
+            <span>${escapeHtml(seg.text)}</span>
+            <span>${seg.status === 'done' ? '完成' : (seg.status === 'error' ? '失败' : '处理中')}</span>
+          </div>
+        `).join('');
+      }
+
+      if (task.status === 'completed') {
+        clearInterval(timer);
+        state.classicPollTimer = null;
+        _setReaderSynthBusy(false);
+        if (task.audio_url && task.audio_url !== 'null' && task.audio_url !== 'undefined') {
+          loadMasterAudio(task.audio_url, '长文本朗读母带');
+        }
+      } else if (task.status === 'error') {
+        clearInterval(timer);
+        state.classicPollTimer = null;
+        _setReaderSynthBusy(false);
+        showToast('朗读合成失败：' + (task.error || '未知异常'), 'danger');
+      }
+    } catch (e) {
+      console.warn('Classic poll error:', e);
     }
   }, 400);
+  state.classicPollTimer = timer;
 }
 
 // ==========================================================================
@@ -3137,14 +3318,24 @@ function initMasterAudioEvents() {
 
 function toggleMasterPlay() {
   const audio = document.getElementById('masterAudioElement');
+  if (!audio || !audio.getAttribute('src')) {
+    showToast('暂无可播放的母带音频', 'warning');
+    return;
+  }
   if (audio.paused) {
-    audio.play();
-    state.isMasterPlaying = true;
+    audio.play().then(() => {
+      state.isMasterPlaying = true;
+      updateMasterPlayIcon();
+    }).catch(e => {
+      state.isMasterPlaying = false;
+      updateMasterPlayIcon();
+      console.warn('Audio play error:', e);
+    });
   } else {
     audio.pause();
     state.isMasterPlaying = false;
+    updateMasterPlayIcon();
   }
-  updateMasterPlayIcon();
 }
 
 function updateMasterPlayIcon() {

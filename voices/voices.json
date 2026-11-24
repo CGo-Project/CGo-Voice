@@ -1,14 +1,5 @@
 [
   {
-    "id": "custom_0bc88375",
-    "name": "黄华",
-    "category": "custom",
-    "prompt_text": "乘客您好，欢迎乘坐：地铁九号线列车。本次列车终点站是：国家图书馆站。",
-    "audio_filename": "custom_0bc88375.wav",
-    "is_preset": false,
-    "created_at": "刚刚"
-  },
-  {
     "id": "preset_gentle_female",
     "name": "知性温婉·若澜 (示例)",
     "category": "female",

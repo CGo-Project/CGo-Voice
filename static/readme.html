@@ -311,15 +311,15 @@
             <td>FP16 半精度</td>
             <td><strong>&lt; 0.05</strong> (极速实时)</td>
             <td>4GB+ VRAM (RTX 30/40系等)</td>
-            <td>🟢 官方推荐</td>
+            <td><cgo-badge variant="success">官方推荐</cgo-badge></td>
           </tr>
           <tr>
             <td><strong>Apple Silicon (Mac)</strong></td>
             <td>Metal MPS</td>
-            <td>FP32 / Fallback</td>
+            <td>FP16 / Fallback</td>
             <td><strong>0.2 ~ 0.4</strong> (秒级吞吐)</td>
             <td>8GB+ 统一系统内存</td>
-            <td>🟢 原生支持</td>
+            <td><cgo-badge variant="info">原生支持</cgo-badge></td>
           </tr>
           <tr>
             <td><strong>通用 x86/ARM CPU</strong></td>
@@ -327,7 +327,7 @@
             <td>FP32 (16 步加速)</td>
             <td><strong>1.2 ~ 2.0</strong> (平稳可用)</td>
             <td>8GB+ 系统内存</td>
-            <td>🟡 自适应兼容</td>
+            <td><cgo-badge variant="warning">自适应兼容</cgo-badge></td>
           </tr>
         </tbody>
       </table>
@@ -349,12 +349,12 @@
 
       <h2>4. AI 声音克隆安全伦理与本地隐私承诺</h2>
       <div class="alert-box alert-success">
-        <strong>🔒 本地优先隐私策略 (Local-First)：</strong><br>
+        <strong><cgo-icon name="lock" size="14" style="vertical-align: -2px;"></cgo-icon> 本地优先隐私策略 (Local-First)：</strong><br>
         CGo Voice 核心声学模型完全在您本地硬件设备上闭环运行。未经您的允许，系统绝不向任何第三方或云端服务器上传、存储或分析您的声音生物数据。
       </div>
 
       <div class="alert-box alert-warning">
-        <strong>⚠️ 法律红线与严正禁止项：</strong><br>
+        <strong><cgo-icon name="warning" size="14" style="vertical-align: -2px;"></cgo-icon> 法律红线与严正禁止项：</strong><br>
         1. 严禁在未经原始说话人书面或口头明确授权的情况下擅自克隆他人声音；<br>
         2. 严禁将本项目用于任何电信网络诈骗、虚假身份冒充、非法造谣传播或侵犯他人名誉权；<br>
         3. 使用者须对其在本地生成的一切音频内容承担 100% 完全法律责任。

@@ -19,7 +19,7 @@ if [ ! -d ".venv" ]; then
     if [ -x "$UV_CMD" ]; then
         echo "[*] 使用 uv 极速包管理器构建虚拟环境..."
         "$UV_CMD" venv --python 3.10 --prompt "CGo-Voice"
-        "$UV_CMD" pip install -r requirements.txt
+        "$UV_CMD" pip install -r requirements.txt --python .venv/bin/python
     else
         echo "[*] 使用标准 Python3 venv 构建环境..."
         python3 -m venv .venv
