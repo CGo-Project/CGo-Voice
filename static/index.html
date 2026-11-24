@@ -108,8 +108,13 @@
       </div>
     </div>
 
-    <!-- 顶部右侧：帮助与关于、主题切换与辅助功能 -->
+    <!-- 顶部右侧：本地算力教程（仅在线版可见）、帮助与关于、主题切换 -->
     <div class="title-bar-right">
+      <button class="title-bar-btn hidden" id="openOnlineGuideBtn" onclick="openOnlineGuideModal()"
+        title="查看本地算力下载、安装与连接向导（仅在线版显示）">
+        <cgo-icon name="download" size="14"></cgo-icon>
+        <span class="btn-text">本地算力教程</span>
+      </button>
       <button class="title-bar-btn" id="openAboutHelpBtn" onclick="openAboutHelpModal()"
         title="查看关于与帮助、快捷键、开源协议、GitHub 社区与安全伦理声明">
         <cgo-icon name="help" size="14"></cgo-icon>
@@ -1231,7 +1236,132 @@
     </div>
   </div>
 
-  <script src="./app.js?v=261124.141500"></script>
+  <!-- =====================================================================
+       9. 在线版专属：本地算力下载、安装与连接统一向导弹窗 (Online-Only Guide)
+       ===================================================================== -->
+  <div class="modal-overlay" id="onlineGuideOverlay" style="display: none;" onclick="closeOnlineGuideModal(event)">
+    <div class="modal-dialog" id="onlineGuideModal" style="width: min(720px, 94vw); max-height: 90vh; display: flex; flex-direction: column;" onclick="event.stopPropagation()">
+      <button class="dialog-close-btn" onclick="closeOnlineGuideModal()" title="关闭">×</button>
+
+      <div class="help-header" style="flex-shrink: 0; padding: 20px 24px 14px 24px; border-bottom: 1px solid var(--border-color, rgba(0,0,0,0.08)); justify-content: space-between;">
+        <div style="display: flex; align-items: center; gap: 12px;">
+          <cgo-icon name="download" size="26" style="color: var(--primary-color, #0078d4);"></cgo-icon>
+          <div>
+            <h3 style="margin: 0; font-size: 16px; font-weight: 700; color: var(--text-main);">在线工作台 · 本地算力下载与启动指南</h3>
+            <p style="margin: 3px 0 0 0; font-size: 12px; color: var(--text-light);">当前为纯网页界面，声音克隆与推理在您自己的电脑上运行，无需上传声纹</p>
+          </div>
+        </div>
+        <cgo-badge variant="warning" id="onlineGuideConnBadge">未连接本地算力</cgo-badge>
+      </div>
+
+      <div class="help-body cgo-scrollbar" style="overflow-y: auto; padding: 18px 24px; font-size: 13px; line-height: 1.6; color: var(--text-secondary);">
+        <!-- 提前准备清单 -->
+        <div style="background: rgba(0, 120, 212, 0.06); border: 1px solid rgba(0, 120, 212, 0.2); border-radius: 8px; padding: 12px 16px; margin-bottom: 14px;">
+          <div style="font-weight: 600; font-size: 13px; color: var(--primary-color, #0078d4); margin-bottom: 6px; display: flex; align-items: center; gap: 6px;">
+            <cgo-icon name="info" size="15"></cgo-icon>
+            <span>需要提前下载哪些内容？（全程免费开源）</span>
+          </div>
+          <div style="font-size: 12px; line-height: 1.7;">
+            1. <strong>Python 3.10 或更高版本</strong>：本地运行环境底座（仅首次安装，约 30 MB）；<br>
+            2. <strong>CGo Voice 本地算力包</strong>：开源程序压缩包（约 10 MB，解压后一键启动）；<br>
+            3. <strong>AI 声学底模与识别模型</strong>：F5-TTS（~1.2 GB）+ Vocos（~50 MB）+ FunASR（~800 MB），启动后可在网页内一键从国内高速镜像下载；<br>
+            4. <strong>浏览器建议</strong>：请使用 <strong>Chrome</strong> 或 <strong>Edge</strong> 浏览器访问本页（Safari 会拦截在线 HTTPS 网页访问本机 127.0.0.1）。
+          </div>
+        </div>
+
+        <!-- 系统切换选项卡 -->
+        <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; gap: 10px; flex-wrap: wrap;">
+          <span style="font-size: 12px; font-weight: 600; color: var(--text-main);">选择您的电脑系统查看对应步骤：</span>
+          <div class="tab-pill-group" style="margin: 0;">
+            <button type="button" class="tab-btn active" id="guideTabWin" onclick="switchOnlineGuideOs('win')">Windows 电脑</button>
+            <button type="button" class="tab-btn" id="guideTabMac" onclick="switchOnlineGuideOs('mac')">macOS / Linux</button>
+          </div>
+        </div>
+
+        <!-- 步骤 1 -->
+        <div style="background: var(--card-bg, #fff); border: 1px solid var(--border-color, rgba(0,0,0,0.08)); border-radius: 8px; padding: 12px 16px; margin-bottom: 10px;">
+          <div style="font-weight: 600; font-size: 13px; color: var(--text-main); margin-bottom: 4px; display: flex; align-items: center; justify-content: space-between;">
+            <span>第 1 步：安装 Python 3.10+（已安装可跳过）</span>
+            <a href="https://www.python.org/downloads/" target="_blank" class="nav-btn" style="text-decoration: none; font-size: 11px; padding: 2px 8px;">
+              <cgo-icon name="external" size="11"></cgo-icon> 官网下载 Python
+            </a>
+          </div>
+          <div class="guide-os-win" style="font-size: 12px;">
+            下载并打开 Python 安装包时，<strong>务必勾选最底部的「Add Python to PATH」</strong>，再点击 Install Now 完成安装。
+          </div>
+          <div class="guide-os-mac hidden" style="font-size: 12px;">
+            macOS 可直接下载官方 Universal2 安装包，或使用 Homebrew 执行 <code>brew install python@3.10</code>。
+          </div>
+        </div>
+
+        <!-- 步骤 2 -->
+        <div style="background: var(--card-bg, #fff); border: 1px solid var(--border-color, rgba(0,0,0,0.08)); border-radius: 8px; padding: 12px 16px; margin-bottom: 10px;">
+          <div style="font-weight: 600; font-size: 13px; color: var(--text-main); margin-bottom: 6px; display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;">
+            <span>第 2 步：下载 CGo Voice 本地算力包</span>
+            <a href="https://github.com/CGo-Project/CGo-Voice/archive/refs/heads/main.zip" target="_blank" class="nav-btn" style="text-decoration: none; font-size: 11px; padding: 2px 10px; border-color: var(--primary-color, #0078d4); color: var(--primary-color, #0078d4);">
+              <cgo-icon name="download" size="11"></cgo-icon> 直接下载 ZIP 压缩包
+            </a>
+          </div>
+          <div style="font-size: 12px;">
+            下载后<strong>解压到纯英文路径文件夹</strong>（例如 <code>D:\CGo-Voice</code>），或使用 Git 命令克隆：
+          </div>
+          <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 6px; padding: 6px 10px; background: var(--bg-color, #f4f6f9); border-radius: 6px; font-family: ui-monospace, monospace; font-size: 11.5px;">
+            <code style="overflow-x: auto; white-space: nowrap;">git clone https://github.com/CGo-Project/CGo-Voice.git</code>
+            <button type="button" class="ribbon-btn-sm" style="width: auto; flex-shrink: 0;" onclick="copyText('git clone https://github.com/CGo-Project/CGo-Voice.git', '已复制克隆命令')">
+              <cgo-icon name="copy" size="12"></cgo-icon> 复制
+            </button>
+          </div>
+        </div>
+
+        <!-- 步骤 3 -->
+        <div style="background: var(--card-bg, #fff); border: 1px solid var(--border-color, rgba(0,0,0,0.08)); border-radius: 8px; padding: 12px 16px; margin-bottom: 10px;">
+          <div style="font-weight: 600; font-size: 13px; color: var(--text-main); margin-bottom: 4px;">
+            第 3 步：一键启动本地算力服务
+          </div>
+          <div class="guide-os-win" style="font-size: 12px;">
+            打开解压后的文件夹，<strong>直接双击运行 <code>start.bat</code></strong>。首次运行会自动安装运行库（约 2~5 分钟），当黑框中出现 <code>http://127.0.0.1:7860</code> 字样即代表算力服务已启动。
+          </div>
+          <div class="guide-os-mac hidden" style="font-size: 12px;">
+            进入解压文件夹并执行以下命令（首次启动会自动创建虚拟环境并安装依赖）：
+            <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 6px; padding: 6px 10px; background: var(--bg-color, #f4f6f9); border-radius: 6px; font-family: ui-monospace, monospace; font-size: 11.5px;">
+              <code style="overflow-x: auto; white-space: nowrap;">cd CGo-Voice && chmod +x start.sh && ./start.sh</code>
+              <button type="button" class="ribbon-btn-sm" style="width: auto; flex-shrink: 0;" onclick="copyText('cd CGo-Voice && chmod +x start.sh && ./start.sh', '已复制启动命令')">
+                <cgo-icon name="copy" size="12"></cgo-icon> 复制
+              </button>
+            </div>
+          </div>
+          <div style="font-size: 11.5px; color: var(--text-light); margin-top: 6px;">
+            提示：连上本页后，点击底部状态栏 <strong>【底模管理中心】</strong> ➔ 选择国内镜像 ➔ 点击 <strong>【一键高速下载全部底模】</strong> 即可自动拉取 AI 模型。
+          </div>
+        </div>
+
+        <!-- 步骤 4 -->
+        <div style="background: var(--card-bg, #fff); border: 1px solid var(--border-color, rgba(0,0,0,0.08)); border-radius: 8px; padding: 12px 16px;">
+          <div style="font-weight: 600; font-size: 13px; color: var(--text-main); margin-bottom: 4px;">
+            第 4 步：允许浏览器访问“本地网络设备”
+          </div>
+          <div style="font-size: 12px;">
+            本地算力启动后，点击下方 <strong>【连接并检测】</strong>。若浏览器弹出 <em>“想要查找并连接到您本地网络上的设备”</em>，请务必点击 <strong>【允许】</strong>。
+          </div>
+        </div>
+      </div>
+
+      <!-- 底部统一连接控制栏 -->
+      <div style="flex-shrink: 0; padding: 12px 24px 16px 24px; border-top: 1px solid var(--border-color, rgba(0,0,0,0.08)); display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;">
+        <div style="display: flex; align-items: center; gap: 8px; flex: 1; min-width: 240px;">
+          <span style="font-size: 12px; color: var(--text-light); white-space: nowrap;">本地服务地址:</span>
+          <input type="text" id="onlineGuideEndpointInput" class="cgo-native-input" value="http://127.0.0.1:7860" placeholder="http://127.0.0.1:7860" style="flex: 1; font-size: 12px; height: 30px;" />
+          <cgo-button variant="primary" size="sm" icon="refresh" onclick="applyLocalComputeEndpoint(document.getElementById('onlineGuideEndpointInput')?.value)">连接并检测</cgo-button>
+        </div>
+        <div style="display: flex; align-items: center; gap: 8px;">
+          <button type="button" class="nav-btn" style="font-size: 12px; padding: 4px 10px;" onclick="dismissOnlineGuideAuto()" title="以后打开在线版不再自动弹出本向导（仍可从右上角随时打开）">不再自动弹出</button>
+          <button type="button" class="nav-btn" style="font-size: 12px; padding: 4px 10px;" onclick="closeOnlineGuideModal()">关闭</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="./app.js?v=261124.145000"></script>
 </body>
 
 </html>

@@ -78,3 +78,7 @@ ehthumbs.db
 *.log
 logs/
 *.pid
+
+# 7. 线上纯静态分发构建脚本与产物
+build_dist.py
+dist/

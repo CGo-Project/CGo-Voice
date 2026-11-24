@@ -3,8 +3,121 @@
  */
 
 // =====================================================================
-// 全局公共工具：Toast 提示与剪贴板
+// 全局公共工具：本地算力端点解析、Toast 提示与剪贴板
 // =====================================================================
+const DEFAULT_LOCAL_API_BASE = 'http://127.0.0.1:7860';
+const API_BASE_STORAGE_KEY = 'cgo_voice_api_base';
+
+function isLocalOriginHost() {
+  const host = (window.location && window.location.hostname) || '';
+  return host === '' || host === '127.0.0.1' || host === 'localhost' || host === '::1' || host === '[::1]';
+}
+
+function resolveInitialApiBase() {
+  try {
+    const params = new URLSearchParams(window.location.search || '');
+    const apiParam = (params.get('api') || '').trim();
+    if (apiParam === 'reset' || apiParam === 'local') {
+      localStorage.removeItem(API_BASE_STORAGE_KEY);
+    } else if (/^https?:\/\//i.test(apiParam)) {
+      const cleaned = apiParam.replace(/\/+$/, '');
+      localStorage.setItem(API_BASE_STORAGE_KEY, cleaned);
+      return cleaned;
+    }
+    const saved = (localStorage.getItem(API_BASE_STORAGE_KEY) || '').trim();
+    if (/^https?:\/\//i.test(saved)) {
+      return saved.replace(/\/+$/, '');
+    }
+  } catch (_) { }
+  return isLocalOriginHost() ? '' : DEFAULT_LOCAL_API_BASE;
+}
+
+let API_BASE = resolveInitialApiBase();
+
+function apiUrl(path) {
+  if (!path || typeof path !== 'string') return path;
+  if (/^https?:\/\//i.test(path) || path.startsWith('blob:') || path.startsWith('data:')) {
+    return path;
+  }
+  const normalized = path.startsWith('/') ? path : `/${path}`;
+  return API_BASE ? `${API_BASE}${normalized}` : normalized;
+}
+
+async function applyLocalComputeEndpoint(rawUrl) {
+  const trimmed = (rawUrl || '').trim().replace(/\/+$/, '');
+  if (!trimmed) {
+    localStorage.removeItem(API_BASE_STORAGE_KEY);
+    API_BASE = isLocalOriginHost() ? '' : DEFAULT_LOCAL_API_BASE;
+  } else if (/^https?:\/\//i.test(trimmed)) {
+    localStorage.setItem(API_BASE_STORAGE_KEY, trimmed);
+    API_BASE = trimmed;
+  } else {
+    showToast('请输入以 http:// 或 https:// 开头的有效本地算力地址', 'warning');
+    return;
+  }
+  window.systemHardwareInfo = null;
+  await initSystemStatus();
+  loadVoices();
+  if (document.getElementById('hardwareOverlay')?.style.display === 'block') {
+    openHardwareModal();
+  }
+}
+window.applyLocalComputeEndpoint = applyLocalComputeEndpoint;
+
+// 仅在线版：本地算力下载与启动统一向导控制
+function updateOnlineGuideStatus() {
+  const badge = document.getElementById('onlineGuideConnBadge');
+  const input = document.getElementById('onlineGuideEndpointInput');
+  if (input) {
+    input.value = API_BASE || DEFAULT_LOCAL_API_BASE;
+  }
+  if (!badge) return;
+  if (window.systemHardwareInfo) {
+    badge.setAttribute('variant', 'success');
+    badge.innerText = `已连接 (${window.systemHardwareInfo.short_name || window.systemHardwareInfo.device})`;
+  } else {
+    badge.setAttribute('variant', 'warning');
+    badge.innerText = '未连接本地算力';
+  }
+}
+
+function switchOnlineGuideOs(os) {
+  const isWin = os === 'win';
+  const btnWin = document.getElementById('guideTabWin');
+  const btnMac = document.getElementById('guideTabMac');
+  if (btnWin) btnWin.classList.toggle('active', isWin);
+  if (btnMac) btnMac.classList.toggle('active', !isWin);
+  document.querySelectorAll('.guide-os-win').forEach(el => el.classList.toggle('hidden', !isWin));
+  document.querySelectorAll('.guide-os-mac').forEach(el => el.classList.toggle('hidden', isWin));
+}
+window.switchOnlineGuideOs = switchOnlineGuideOs;
+
+function openOnlineGuideModal() {
+  const overlay = document.getElementById('onlineGuideOverlay');
+  if (!overlay) return;
+  const isWin = /Win/i.test(navigator.platform || navigator.userAgent || '');
+  switchOnlineGuideOs(isWin ? 'win' : 'mac');
+  updateOnlineGuideStatus();
+  overlay.style.display = 'block';
+}
+window.openOnlineGuideModal = openOnlineGuideModal;
+
+function closeOnlineGuideModal(e) {
+  if (e && e.target && e.target !== document.getElementById('onlineGuideOverlay') && !e.target.classList.contains('dialog-close-btn')) {
+    return;
+  }
+  const overlay = document.getElementById('onlineGuideOverlay');
+  if (overlay) overlay.style.display = 'none';
+}
+window.closeOnlineGuideModal = closeOnlineGuideModal;
+
+function dismissOnlineGuideAuto() {
+  localStorage.setItem('cgo_voice_hide_online_guide', 'true');
+  closeOnlineGuideModal();
+  showToast('已关闭自动弹出，随时可点击顶部「本地算力教程」重新打开', 'info');
+}
+window.dismissOnlineGuideAuto = dismissOnlineGuideAuto;
+
 function showToast(message, type = 'info', duration = 3000) {
   let toastEl = document.querySelector('cgo-toast');
   if (!toastEl) {
@@ -157,6 +270,10 @@ function getBranchColor(index, total) {
 
 // 页面初始化
 document.addEventListener('DOMContentLoaded', () => {
+  if (!isLocalOriginHost()) {
+    const guideBtn = document.getElementById('openOnlineGuideBtn');
+    if (guideBtn) guideBtn.classList.remove('hidden');
+  }
   initSystemStatus();
   loadVoices();
   initMasterAudioEvents();
@@ -208,10 +325,12 @@ let modelDownloadPollTimer = null;
 // 检查系统状态与硬件探针
 async function initSystemStatus() {
   try {
-    const res = await fetch('/api/status');
+    const res = await fetch(apiUrl('/api/status'));
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const data = await res.json();
     window.systemHardwareInfo = data;
     window.systemModelStatus = data.model_details;
+    updateOnlineGuideStatus();
 
     // 1. 更新硬件算力角标
     const deviceBadge = document.getElementById('deviceStatusBadge');
@@ -250,6 +369,21 @@ async function initSystemStatus() {
     }
   } catch (err) {
     console.warn('Status fetch error:', err);
+    window.systemHardwareInfo = null;
+    updateOnlineGuideStatus();
+    const deviceBadge = document.getElementById('deviceStatusBadge');
+    const modelBadge = document.getElementById('modelStatusBadge');
+    const modelItem = document.getElementById('statusModelItem');
+    if (deviceBadge) deviceBadge.innerText = '未连接本地算力 (点击查看教程)';
+    if (modelBadge) modelBadge.innerText = '等待本地引擎';
+    if (modelItem) modelItem.classList.add('warning');
+    if (!isLocalOriginHost() && !localStorage.getItem('cgo_voice_hide_online_guide') && !sessionStorage.getItem('online_guide_auto_opened')) {
+      sessionStorage.setItem('online_guide_auto_opened', 'true');
+      openOnlineGuideModal();
+    } else if (API_BASE && !sessionStorage.getItem('local_engine_prompted')) {
+      sessionStorage.setItem('local_engine_prompted', 'true');
+      showToast(`当前为线上界面，请在本机启动 CGo Voice 算力服务 (${API_BASE})`, 'warning', 5000);
+    }
   }
 }
 
@@ -281,7 +415,7 @@ async function checkModelHubStatus(isManual = false) {
   }
 
   try {
-    const res = await fetch('/api/models/status');
+    const res = await fetch(apiUrl('/api/models/status'));
     const data = await res.json();
     window.systemModelStatus = data;
 
@@ -390,7 +524,7 @@ async function triggerModelDownload() {
       btn.disabled = true;
       btn.innerHTML = '<cgo-icon name="time" size="14" class="cgo-spin"></cgo-icon> <span>正在提交请求...</span>';
     }
-    const res = await fetch('/api/models/download', {
+    const res = await fetch(apiUrl('/api/models/download'), {
       method: 'POST',
       body: formData
     });
@@ -415,7 +549,7 @@ function startPollingModelDownload() {
 
   modelDownloadPollTimer = setInterval(async () => {
     try {
-      const res = await fetch('/api/models/progress');
+      const res = await fetch(apiUrl('/api/models/progress'));
       const data = await res.json();
 
       const textEl = document.getElementById('modelProgressText');
@@ -458,7 +592,40 @@ function openHardwareModal() {
   const hw = window.systemHardwareInfo;
   const card = document.getElementById('hardwareInfoCard');
   const tipBox = document.getElementById('hardwareTipBox');
-  if (!card || !hw) return;
+  if (!card) return;
+
+  const currentEndpoint = API_BASE || window.location.origin;
+  const endpointConfigHtml = (!isLocalOriginHost() || API_BASE) ? `
+    <div style="background: var(--card-bg); border: 1px solid var(--office-border); border-radius: 8px; padding: 12px 14px;">
+      <div style="font-size: 12px; font-weight: 600; margin-bottom: 6px; color: var(--text-main);">本地算力服务地址 (Local Compute Endpoint)</div>
+      <div style="display: flex; gap: 8px; align-items: center;">
+        <input type="text" id="localComputeEndpointInput" class="cgo-native-input" value="${escapeHtml(API_BASE || DEFAULT_LOCAL_API_BASE)}" placeholder="http://127.0.0.1:7860" style="flex: 1; font-size: 12px;" />
+        <cgo-button variant="primary" size="sm" onclick="applyLocalComputeEndpoint(document.getElementById('localComputeEndpointInput')?.value)">重新连接</cgo-button>
+      </div>
+    </div>
+  ` : '';
+
+  if (!hw) {
+    card.innerHTML = `
+      <div style="background: var(--card-bg); border: 1px solid var(--office-border); border-radius: 8px; padding: 14px;">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
+          <span style="font-size: 14px; font-weight: 600;">算力连接状态:</span>
+          <cgo-badge variant="danger">未连接</cgo-badge>
+        </div>
+        <div style="font-size: 13px; color: var(--text-main); line-height: 1.6;">
+          当前无法访问本地算力接口 <code>${escapeHtml(currentEndpoint)}</code>。请确保您已在本机运行 <strong>CGo Voice</strong> 服务端（<code>./start.sh</code> 或 <code>start.bat</code>）。
+        </div>
+      </div>
+      ${endpointConfigHtml}
+    `;
+    if (tipBox) {
+      tipBox.style.background = 'rgba(216, 59, 1, 0.08)';
+      tipBox.style.border = '1px solid rgba(216, 59, 1, 0.2)';
+      tipBox.style.color = 'var(--text-main)';
+      tipBox.innerHTML = '<strong><cgo-icon name="info" size="13" style="vertical-align: -2px;"></cgo-icon> 线上界面 + 本地算力指引：</strong> 需在本机下载并启动 CGo Voice 算力服务，推荐使用 Chrome / Edge 浏览器。 <a href="javascript:void(0)" onclick="closeHardwareModal(); openOnlineGuideModal();" style="color: var(--primary-color, #0078d4); font-weight: 600; text-decoration: underline;">打开完整下载与启动教程</a>';
+    }
+    return;
+  }
 
   const isCuda = hw.device === 'cuda';
   const isMps = hw.device === 'mps';
@@ -478,6 +645,7 @@ function openHardwareModal() {
         <div>声学大模型: <strong>${escapeHtml(hw.engine)}</strong></div>
       </div>
     </div>
+    ${endpointConfigHtml}
   `;
 
   if (tipBox) {
@@ -542,7 +710,7 @@ function syncActiveVoicePreviewBtn() {
 // 加载音色列表
 async function loadVoices() {
   try {
-    const res = await fetch('/api/voices');
+    const res = await fetch(apiUrl('/api/voices'));
     const data = await res.json();
     state.voices = Array.isArray(data) ? data : [];
 
@@ -582,7 +750,7 @@ let previewAudio = new Audio();
 function playVoiceAudio(event, filename) {
   if (event) event.stopPropagation();
   if (!filename || filename === 'null' || filename === 'undefined') return;
-  const url = `/voices/${filename}`;
+  const url = apiUrl(`/voices/${filename}`);
   if (previewAudio.src.endsWith(url) && !previewAudio.paused) {
     previewAudio.pause();
   } else {
@@ -2010,7 +2178,7 @@ async function previewSinglePhrase(nodeId) {
   }
 
   try {
-    const res = await fetch('/api/phrase/preview', {
+    const res = await fetch(apiUrl('/api/phrase/preview'), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -2021,7 +2189,7 @@ async function previewSinglePhrase(nodeId) {
     });
     const data = await res.json();
     if (data.status === 'success' && data.audio_url) {
-      const audio = new Audio(data.audio_url);
+      const audio = new Audio(apiUrl(data.audio_url));
       audio.play();
     } else {
       throw new Error(data.error || data.detail || '生成失败');
@@ -2351,7 +2519,7 @@ function renderBranchCards() {
               <cgo-icon name="close" size="11"></cgo-icon> 仅断开当前
             </button>
             ${b.audio_url && b.audio_url !== 'null' ? `
-              <a class="cgo-native-dl-btn" href="${b.audio_url}" download="${escapeHtml(b.title)}.wav">下载</a>
+              <a class="cgo-native-dl-btn" href="${apiUrl(b.audio_url)}" download="${escapeHtml(b.title)}.wav">下载</a>
             ` : `<span style="font-size: var(--font-size-base-sub, 12px); color: var(--text-light);">未合成</span>`}
           </div>
         </div>
@@ -2509,7 +2677,7 @@ async function startGraphSynthesis() {
   if (drawerExportBtn) drawerExportBtn.disabled = true;
 
   try {
-    const res = await fetch('/api/graph/synthesize', {
+    const res = await fetch(apiUrl('/api/graph/synthesize'), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -2576,7 +2744,7 @@ function pollGraphTask(taskId) {
 
   const timer = setInterval(async () => {
     try {
-      const res = await fetch(`/api/tasks/${taskId}`);
+      const res = await fetch(apiUrl(`/api/tasks/${taskId}`));
       if (res.status === 404) {
         clearInterval(timer);
         graphState.pollTimer = null;
@@ -2668,7 +2836,7 @@ function exportGraphZip() {
     showToast('请先完成一次批量支路合成！', 'warning');
     return;
   }
-  const zipUrl = `/api/graph/export-zip/${graphState.activeTaskId}`;
+  const zipUrl = apiUrl(`/api/graph/export-zip/${graphState.activeTaskId}`);
   const a = document.createElement('a');
   a.href = zipUrl;
   a.download = `cgovoice_branches_${graphState.activeTaskId}.zip`;
@@ -2755,7 +2923,7 @@ async function handleDeleteVoice(event, voiceId) {
   const voiceName = targetVoice ? targetVoice.name : voiceId;
   if (!confirm(`确定要删除声音「${voiceName}」吗？`)) return;
   try {
-    const res = await fetch(`/api/voices/${encodeURIComponent(voiceId)}`, { method: 'DELETE' });
+    const res = await fetch(apiUrl(`/api/voices/${encodeURIComponent(voiceId)}`), { method: 'DELETE' });
     if (!res.ok) throw new Error('删除失败');
     showToast(`声音「${voiceName}」已删除`, 'info');
     await loadVoices();
@@ -2784,14 +2952,14 @@ async function handleClearVoiceLibrary() {
     // 优先调用批量清理接口
     let succeeded = false;
     try {
-      const res = await fetch('/api/voices/clear', { method: 'POST' });
+      const res = await fetch(apiUrl('/api/voices/clear'), { method: 'POST' });
       if (res.ok) succeeded = true;
     } catch (_) { }
 
     // fallback 逐一删除
     if (!succeeded) {
       for (const v of customVoices) {
-        await fetch(`/api/voices/${v.id}`, { method: 'DELETE' });
+        await fetch(apiUrl(`/api/voices/${v.id}`), { method: 'DELETE' });
       }
     }
 
@@ -2824,14 +2992,14 @@ async function handleResetVoiceLibrary() {
   try {
     let succeeded = false;
     try {
-      const res = await fetch('/api/voices/reset', { method: 'POST' });
+      const res = await fetch(apiUrl('/api/voices/reset'), { method: 'POST' });
       if (res.ok) succeeded = true;
     } catch (_) { }
 
     if (!succeeded) {
       const customVoices = (state.voices || []).filter(v => !v.is_preset);
       for (const v of customVoices) {
-        await fetch(`/api/voices/${v.id}`, { method: 'DELETE' });
+        await fetch(apiUrl(`/api/voices/${v.id}`), { method: 'DELETE' });
       }
     }
 
@@ -3032,7 +3200,7 @@ async function autoTranscribeAudio() {
     const formData = new FormData();
     const ext = _getBlobExtension(state.recordedBlob);
     formData.append('audio_file', state.recordedBlob, `speech.${ext}`);
-    const res = await fetch('/api/transcribe', { method: 'POST', body: formData });
+    const res = await fetch(apiUrl('/api/transcribe'), { method: 'POST', body: formData });
     const data = await res.json();
     if (data.status === 'success' && data.text) {
       promptEl.value = data.text;
@@ -3084,7 +3252,7 @@ async function handleCloneSubmit(event) {
   formData.append('audio_file', state.recordedBlob, `sample.${ext}`);
 
   try {
-    const res = await fetch('/api/voices', { method: 'POST', body: formData });
+    const res = await fetch(apiUrl('/api/voices'), { method: 'POST', body: formData });
     if (!res.ok) {
       let detail = '克隆创建失败';
       try {
@@ -3192,7 +3360,7 @@ async function startSynthesis() {
 
   _setReaderSynthBusy(true);
   try {
-    const res = await fetch('/api/synthesize', {
+    const res = await fetch(apiUrl('/api/synthesize'), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -3222,7 +3390,7 @@ function pollClassicTask(taskId) {
 
   const timer = setInterval(async () => {
     try {
-      const res = await fetch(`/api/tasks/${taskId}`);
+      const res = await fetch(apiUrl(`/api/tasks/${taskId}`));
       if (res.status === 404) {
         clearInterval(timer);
         state.classicPollTimer = null;
@@ -3278,9 +3446,11 @@ function loadMasterAudio(audioUrl, title) {
   const titleEl = document.getElementById('masterTrackTitle');
   const dlLink = document.getElementById('downloadAudioLink');
 
+  const resolvedUrl = apiUrl(audioUrl);
+
   if (bar) bar.classList.remove('hidden');
   if (audio) {
-    audio.src = audioUrl;
+    audio.src = resolvedUrl;
     audio.play().then(() => {
       state.isMasterPlaying = true;
       updateMasterPlayIcon();
@@ -3288,7 +3458,7 @@ function loadMasterAudio(audioUrl, title) {
   }
   if (titleEl) titleEl.innerText = title || '音频母带';
   if (dlLink) {
-    dlLink.href = audioUrl;
+    dlLink.href = resolvedUrl;
     dlLink.download = `${title || 'master'}.wav`;
   }
 }
