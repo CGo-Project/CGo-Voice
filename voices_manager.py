@@ -4,6 +4,7 @@ import shutil
 import threading
 import uuid
 from copy import deepcopy
+from datetime import date
 from pathlib import Path
 
 BASE_DIR = Path(__file__).resolve().parent
@@ -81,7 +82,7 @@ class VoiceManager:
             "prompt_text": prompt_text,
             "audio_filename": dest_filename,
             "is_preset": False,
-            "created_at": "刚刚"
+            "created_at": date.today().isoformat()
         }
 
         with self._lock:

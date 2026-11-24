@@ -38,6 +38,13 @@
     "realtime_api": true,
     "models_ready": true,
     "model_details": { "all_ready": true },
+    "network": {
+      "bind_host": "0.0.0.0",
+      "bind_port": 7860,
+      "lan_accessible": true,
+      "lan_urls": ["http://192.168.1.20:7860"],
+      "auth_required": false
+    },
     "status_msg": "全系统与声学底模已就绪"
   }
   ```
@@ -251,3 +258,32 @@
 
 #### `GET /api/graph/export-zip/{task_id}`
 将合成完成的所有支路音频以及母带清单一键打包下载为 `.zip` 压缩包。
+
+---
+
+### 2.7 移动端伴侣协同草稿接口
+
+#### `GET /api/mobile/drafts`
+获取移动端推送至桌面收件箱的路径草稿与补录干声列表（最多保留最近 30 条）。
+
+#### `POST /api/mobile/drafts/path`
+保存移动端拖拽拼装的简易路径草稿。
+
+- **请求体 (JSON)**：`title`、`nodes`（非空数组）、`edges`、`summary`。
+
+#### `POST /api/mobile/drafts/take`
+上传移动端补录干声并自动转码为 48kHz 单声道 WAV（单文件最大 25 MB）。
+
+- **请求参数 (`multipart/form-data`)**：`title`、`transcript`、`phrase_label`、`audio_file`。
+
+#### `DELETE /api/mobile/drafts/{draft_id}`
+删除指定草稿并清理关联的干声 `.wav` 文件。
+
+---
+
+## 3. 安全与口令鉴权约定（`--token` / `CGOVOICE_TOKEN`）
+
+- 服务端启动时传入 `--token <口令>` 或设置环境变量 `CGOVOICE_TOKEN` 后，除静态资源与 `GET /api/status` 外，所有 `/api/*`、`/voices/*` 与 `/outputs/*` 请求均需携带：
+  - 请求头 `X-CGo-Token: <口令>` 或 `Authorization: Bearer <口令>`；
+  - 或用于媒体播放/下载的查询参数 `?token=<口令>`。
+- 音频上传接口（`/api/transcribe`、`/api/voices`、`/api/mobile/drafts/take`）统一限制单次上传体积不超过 **25 MB**（超限返回 `413`）。

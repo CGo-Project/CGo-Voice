@@ -37,20 +37,31 @@ if [ ! -e "$PROJECT_DIR/.venv/bin/ffmpeg" ]; then
     fi
 fi
 
-# 3. 检查并释放端口 7860 (防止历史孤儿进程残留)
+# 3. 解析目标端口并检查释放占用进程 (防止历史孤儿进程残留)
+TARGET_PORT="7860"
+PREV_ARG=""
+for arg in "$@"; do
+    if [ "$PREV_ARG" = "--port" ] && [[ "$arg" =~ ^[0-9]+$ ]]; then
+        TARGET_PORT="$arg"
+    elif [[ "$arg" =~ ^--port=([0-9]+)$ ]]; then
+        TARGET_PORT="${BASH_REMATCH[1]}"
+    fi
+    PREV_ARG="$arg"
+done
+
 if command -v lsof >/dev/null 2>&1; then
-    OLD_7860=$(lsof -ti:7860 2>/dev/null)
-    if [ -n "$OLD_7860" ]; then
-        echo "[!] 发现端口 7860 已被残留进程 (PID: $OLD_7860) 占用，正在释放..."
-        kill -9 $OLD_7860 2>/dev/null
+    OLD_PORT_PIDS=$(lsof -ti:"$TARGET_PORT" 2>/dev/null)
+    if [ -n "$OLD_PORT_PIDS" ]; then
+        echo "[!] 发现端口 $TARGET_PORT 已被残留进程 (PID: $OLD_PORT_PIDS) 占用，正在释放..."
+        kill -9 $OLD_PORT_PIDS 2>/dev/null
         sleep 1
     fi
 fi
 
-# 4. 启动 Web 工作台主服务 (Port 7860)
-echo "[*] 正在启动 CGo 播音工厂服务端 (Port 7860)..."
+# 4. 启动 Web 工作台主服务
+echo "[*] 正在启动 CGo 播音工厂服务端 (Port $TARGET_PORT)..."
 echo "----------------------------------------------------------"
-echo "  本机浏览器访问: http://127.0.0.1:7860"
+echo "  本机浏览器访问: http://127.0.0.1:$TARGET_PORT"
 echo "  如需手机/平板局域网连接，请使用: ./start.sh --lan"
 echo "----------------------------------------------------------"
 

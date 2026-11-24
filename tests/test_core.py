@@ -31,6 +31,13 @@ class TextNormalizerTests(unittest.TestCase):
         self.assertEqual(server.preprocess_chinese_text_for_tts("草桥站站"), "草桥站")
         self.assertEqual(server.preprocess_chinese_text_for_tts("本站站台"), "本站站台")
 
+    def test_landline_and_hotline_numbers(self):
+        self.assertEqual(preprocess_text_for_tts("010-12345678"), "零一零 一二三四五六七八")
+        self.assertEqual(preprocess_text_for_tts("010-96165"), "零一零 九六一六五")
+        self.assertEqual(preprocess_text_for_tts("021-63189188"), "零二一 六三一八九一八八")
+        self.assertEqual(preprocess_text_for_tts("400-123-4567"), "四零零 一二三 四五六七")
+        self.assertEqual(preprocess_text_for_tts("1-3号线"), "一至三号线")
+
 
 class DagPassThroughTests(unittest.TestCase):
     def test_four_stations_two_doors_produces_four_paths(self):
@@ -303,9 +310,184 @@ class ServerApiAndSecurityTests(unittest.TestCase):
                 d_res = self.client.delete(f"/api/mobile/drafts/{take_draft['id']}")
                 self.assertEqual(d_res.status_code, 200)
                 self.assertFalse(wav_file.exists())
+
+                # Prune old outputs protects active take draft wav, removes expired normal wav
+                with mock.patch.object(server, "_transcode_to_wav_sync", side_effect=fake_transcode):
+                    keep_res = self.client.post(
+                        "/api/mobile/drafts/take",
+                        data={"title": "保留干声"},
+                        files={"audio_file": ("keep.wav", b"RIFFkeep", "audio/wav")},
+                    )
+                self.assertEqual(keep_res.status_code, 200)
+                keep_wav = tmp_dir / keep_res.json()["draft"]["audio_filename"]
+                old_prev = tmp_dir / "prev_old.wav"
+                old_prev.write_bytes(b"RIFFold")
+                stale_ts = 1000.0
+                os.utime(keep_wav, (stale_ts, stale_ts))
+                os.utime(old_prev, (stale_ts, stale_ts))
+                server._prune_old_outputs(max_age_sec=60)
+                self.assertTrue(keep_wav.exists())
+                self.assertFalse(old_prev.exists())
+
+                # Evicting beyond 30 drafts removes evicted take wav files
+                for i in range(31):
+                    p_i = self.client.post(
+                        "/api/mobile/drafts/path",
+                        json={"title": f"路径{i}", "nodes": [{"id": "n1", "text": "站"}], "edges": []},
+                    )
+                    self.assertEqual(p_i.status_code, 200)
+                self.assertFalse(keep_wav.exists())
             finally:
                 server.OUTPUTS_DIR = orig_outputs
                 server.MOBILE_DRAFTS_FILE = orig_drafts
+
+    def test_upload_size_limit_transcode_strictness_mirror_and_token_auth(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_dir = Path(tmp)
+            orig_outputs = server.OUTPUTS_DIR
+            orig_drafts = server.MOBILE_DRAFTS_FILE
+            orig_token = server.SERVER_RUNTIME.get("token", "")
+            server.OUTPUTS_DIR = tmp_dir
+            server.MOBILE_DRAFTS_FILE = tmp_dir / ".mobile_drafts.json"
+            try:
+                # Upload size limit -> 413
+                with mock.patch.object(server, "MAX_AUDIO_UPLOAD_BYTES", 10):
+                    big_res = self.client.post(
+                        "/api/mobile/drafts/take",
+                        data={"title": "超大"},
+                        files={"audio_file": ("big.wav", b"0123456789ABCDEF", "audio/wav")},
+                    )
+                    self.assertEqual(big_res.status_code, 413)
+
+                # Non-WAV upload with failing ffmpeg -> 422 (must not spoof .wav)
+                with mock.patch.object(server.subprocess, "run", side_effect=FileNotFoundError("no ffmpeg")):
+                    bad_res = self.client.post(
+                        "/api/mobile/drafts/take",
+                        data={"title": "坏音频"},
+                        files={"audio_file": ("bad.webm", b"not_a_riff_wav", "audio/webm")},
+                    )
+                    self.assertEqual(bad_res.status_code, 422)
+
+                # Mirror whitelist -> 400 for untrusted mirror
+                m_res = self.client.post("/api/models/download", data={"mirror": "https://evil.example.com"})
+                self.assertEqual(m_res.status_code, 400)
+
+                # Token auth middleware -> 401 without token, 200 with X-CGo-Token, CORS preserved on 401
+                server.SERVER_RUNTIME["token"] = "secret123"
+                st = self.client.get("/api/status").json()
+                self.assertTrue(st["network"]["auth_required"])
+
+                unauth = self.client.post(
+                    "/api/mobile/drafts/path",
+                    json={"title": "无口令", "nodes": [{"id": "n1", "text": "A"}], "edges": []},
+                    headers={"Origin": "https://example.com"},
+                )
+                self.assertEqual(unauth.status_code, 401)
+                self.assertEqual(unauth.headers.get("access-control-allow-origin"), "*")
+
+                authed = self.client.post(
+                    "/api/mobile/drafts/path",
+                    json={"title": "有口令", "nodes": [{"id": "n1", "text": "A"}], "edges": []},
+                    headers={"X-CGo-Token": "secret123"},
+                )
+                self.assertEqual(authed.status_code, 200)
+            finally:
+                server.SERVER_RUNTIME["token"] = orig_token
+                server.OUTPUTS_DIR = orig_outputs
+                server.MOBILE_DRAFTS_FILE = orig_drafts
+
+    def test_atempo_filter_and_graph_node_speed_default(self):
+        self.assertEqual(server._build_atempo_filter(1.0), "atempo=1")
+        self.assertEqual(server._build_atempo_filter(0.3), "atempo=0.5,atempo=0.6")
+        self.assertEqual(server._build_atempo_filter(2.5), "atempo=2.0,atempo=1.25")
+        node = server.GraphNode(id="n1", text="测试")
+        self.assertIsNone(node.speed)
+
+    def test_token_protects_private_get_routes_and_allows_status(self):
+        orig_token = server.SERVER_RUNTIME.get("token", "")
+        try:
+            server.SERVER_RUNTIME["token"] = "secret123"
+            self.assertEqual(self.client.get("/api/status").status_code, 200)
+            self.assertEqual(self.client.get("/api/voices").status_code, 401)
+            self.assertEqual(self.client.get("/voices/sample_female.wav").status_code, 401)
+            self.assertEqual(self.client.get("/api/mobile/drafts").status_code, 401)
+
+            self.assertEqual(
+                self.client.get("/api/voices", headers={"X-CGo-Token": "secret123"}).status_code,
+                200,
+            )
+            self.assertEqual(
+                self.client.get("/voices/sample_female.wav?token=secret123").status_code,
+                200,
+            )
+            self.assertEqual(
+                self.client.get("/api/mobile/drafts", headers={"Authorization": "Bearer secret123"}).status_code,
+                200,
+            )
+        finally:
+            server.SERVER_RUNTIME["token"] = orig_token
+
+    def test_graph_background_marks_branch_error_on_partial_phrase_failure(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_dir = Path(tmp)
+            orig_outputs = server.OUTPUTS_DIR
+            server.OUTPUTS_DIR = tmp_dir
+            task_id = "graph_partial_fail"
+            server.TASKS_DB[task_id] = {
+                "task_id": task_id,
+                "type": "graph",
+                "status": "processing",
+                "progress": 0.0,
+                "step_desc": "",
+                "branches": [
+                    {
+                        "id": 1,
+                        "title": "t",
+                        "path_labels": ["A", "B"],
+                        "path_node_ids": ["n1", "n2"],
+                        "full_text": "第一句第二句",
+                        "audio_url": None,
+                        "status": "pending",
+                    }
+                ],
+                "elapsed": 0.0,
+                "start_time": 0.0,
+            }
+
+            def partial_synth(ref_audio, prompt_text, text, output_path, speed=1.0):
+                if "第一句" in text:
+                    output_path.write_bytes(b"RIFFfake")
+                    return True
+                return False
+
+            try:
+                nodes = [
+                    server.GraphNode(id="n1", label="A", text="第一句"),
+                    server.GraphNode(id="n2", label="B", text="第二句"),
+                ]
+                voice = {"id": "preset_gentle_female", "audio_filename": "sample_female.wav", "prompt_text": "测试"}
+                with (
+                    mock.patch.object(server, "synthesize_sentence_f5", side_effect=partial_synth),
+                    mock.patch.object(server, "optimize_phrase_segment_audio", return_value=None),
+                ):
+                    asyncio.run(
+                        server.process_graph_task_background(
+                            task_id=task_id,
+                            nodes=nodes,
+                            edges=[],
+                            paths=[["n1", "n2"]],
+                            global_voice=voice,
+                            global_speed=1.0,
+                        )
+                    )
+                task = server.TASKS_DB[task_id]
+                self.assertEqual(task["status"], "error")
+                self.assertEqual(task["branches"][0]["status"], "error")
+                self.assertIsNone(task["branches"][0]["audio_url"])
+                self.assertFalse((tmp_dir / f"{task_id}_branch_1.wav").exists())
+            finally:
+                server.TASKS_DB.pop(task_id, None)
+                server.OUTPUTS_DIR = orig_outputs
 
 
 if __name__ == "__main__":

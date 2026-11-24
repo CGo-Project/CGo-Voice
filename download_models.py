@@ -139,7 +139,7 @@ def download_models(mirror="https://hf-mirror.com", progress_callback=None):
 
     if progress_callback:
         progress_callback("所有模型组件校验并准备就绪！", 100)
-    print("\n🎉 [完成] 所有声学与识别模型配置就绪，可直接启动 CGo Voice 播音工厂！")
+    print("\n[完成] 所有声学与识别模型配置就绪，可直接启动 CGo Voice 播音工厂！")
     return True
 
 def main():

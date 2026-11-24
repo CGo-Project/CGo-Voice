@@ -8,7 +8,7 @@
 
   <title>CGo Voice 播音工厂 - 广播级零样本声音克隆与现代化连线拓扑播音工作台</title>
 
-  <!-- Anti-Flicker 防闪烁主题脚本 -->
+  <!-- Anti-Flicker 防闪烁主题与移动平台检测脚本 -->
   <script>
     (function () {
       var t = localStorage.getItem('app-theme');
@@ -17,6 +17,15 @@
       if (hm) document.documentElement.setAttribute('header-mode', hm);
       var gm = localStorage.getItem('cgo_glass_mode') || 'liquid';
       if (gm) document.documentElement.setAttribute('glass-mode', gm);
+      var ua = navigator.userAgent || '';
+      var isMobilePlatform =
+        (navigator.userAgentData && navigator.userAgentData.mobile === true) ||
+        /iPhone|iPad|iPod|Android|HarmonyOS|OpenHarmony|HMSCore|Mobile|Tablet|Phone|Windows Phone/i.test(ua) ||
+        (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1 && !window.MSStream);
+      if (isMobilePlatform) document.documentElement.setAttribute('data-mobile-platform', 'true');
+      if (isMobilePlatform || (window.matchMedia && window.matchMedia('(max-width: 768px)').matches)) {
+        document.documentElement.setAttribute('data-mobile-mode', 'true');
+      }
     })();
   </script>
 
@@ -60,7 +69,7 @@
   <link rel="stylesheet" href="./cgoui/cgo_element.css?v=261022.215836">
   <link rel="stylesheet" href="./cgoui/cgo_ui.css?v=261022.215836">
   <link rel="stylesheet" href="./cgoui/cgo_components.css?v=261022.215836">
-  <link rel="stylesheet" href="./style.css?v=261124.160000">
+  <link rel="stylesheet" href="./style.css?v=261124.224500">
 
   <!-- CGoUI 标准 Web Components -->
   <script type="module" src="./cgoui/cgo-ui.js?v=261022.215836"></script>
@@ -456,7 +465,7 @@
           <p>正在探测算力服务...</p>
         </div>
         <div class="mobile-inline-btn-row">
-          <button type="button" class="mobile-btn mobile-btn-secondary" onclick="connectMobileEndpoint()">
+          <button type="button" class="mobile-btn mobile-btn-secondary" onclick="pingMobileCompute()">
             <cgo-icon name="refresh" size="15" aria-hidden="true"></cgo-icon>
             <span>重新测速</span>
           </button>
@@ -474,6 +483,12 @@
           <input type="url" id="mobileEndpointInput" class="mobile-input" inputmode="url" autocapitalize="none"
             autocorrect="off" spellcheck="false" placeholder="http://192.168.1.20:7860 或 https://..."
             oninput="checkMobileMixedContentHint(this.value)">
+        </div>
+
+        <div class="mobile-field hidden" id="mobileTokenFieldWrap">
+          <label for="mobileTokenInput">访问口令（可选，若主机启用了 --token）</label>
+          <input type="password" id="mobileTokenInput" class="mobile-input" autocapitalize="none"
+            autocorrect="off" spellcheck="false" placeholder="输入算力主机设置的访问口令">
         </div>
 
         <div class="mobile-alert-box hidden" id="mobileMixedContentAlert">
@@ -781,34 +796,6 @@
           </div>
           <div class="ribbon-group-label">母带合成与工程</div>
         </div>
-
-        <div class="ribbon-divider"></div>
-
-        <!-- 分组 4: 声学语速参数 -->
-        <div class="ribbon-group">
-          <div class="ribbon-group-controls">
-            <div class="ribbon-param-box">
-              <div class="param-label-row">
-                <span>全局语速:</span>
-                <strong id="speedVal" onclick="onSpeedSliderChange(1.0)" title="点击恢复 1.0x 标准语速">1.0x</strong>
-              </div>
-              <div class="param-slider-row">
-                <button class="param-step-btn" onclick="stepSpeed(-0.1)" title="减慢 0.1x">
-                  <cgo-icon name="zoom-out" size="12"></cgo-icon>
-                </button>
-                <input type="range" id="speedSlider" min="0.6" max="1.8" step="0.1" value="1.0"
-                  oninput="onSpeedSliderChange(this.value)">
-                <button class="param-step-btn" onclick="stepSpeed(0.1)" title="加快 0.1x">
-                  <cgo-icon name="zoom-in" size="12"></cgo-icon>
-                </button>
-                <button class="param-step-btn" onclick="onSpeedSliderChange(1.0)" title="恢复 1.0x">
-                  <cgo-icon name="zoom-reset" size="12"></cgo-icon>
-                </button>
-              </div>
-            </div>
-          </div>
-          <div class="ribbon-group-label">声学语速</div>
-        </div>
       </div>
 
       <!-- ==================== TAB 2: 短语表格清单 (Phrases) ==================== -->
@@ -893,34 +880,6 @@
             </button>
           </div>
           <div class="ribbon-group-label">流程与视图联动</div>
-        </div>
-
-        <div class="ribbon-divider"></div>
-
-        <!-- 分组 4: 声学语速参数 -->
-        <div class="ribbon-group">
-          <div class="ribbon-group-controls">
-            <div class="ribbon-param-box">
-              <div class="param-label-row">
-                <span>全局语速:</span>
-                <strong id="phrasesSpeedVal" onclick="onSpeedSliderChange(1.0)" title="点击恢复 1.0x 标准语速">1.0x</strong>
-              </div>
-              <div class="param-slider-row">
-                <button class="param-step-btn" onclick="stepSpeed(-0.1)" title="减慢 0.1x">
-                  <cgo-icon name="zoom-out" size="12"></cgo-icon>
-                </button>
-                <input type="range" id="phrasesSpeedSlider" min="0.6" max="1.8" step="0.1" value="1.0"
-                  oninput="onSpeedSliderChange(this.value)">
-                <button class="param-step-btn" onclick="stepSpeed(0.1)" title="加快 0.1x">
-                  <cgo-icon name="zoom-in" size="12"></cgo-icon>
-                </button>
-                <button class="param-step-btn" onclick="onSpeedSliderChange(1.0)" title="恢复 1.0x">
-                  <cgo-icon name="zoom-reset" size="12"></cgo-icon>
-                </button>
-              </div>
-            </div>
-          </div>
-          <div class="ribbon-group-label">声学语速</div>
         </div>
       </div>
 
@@ -1017,34 +976,6 @@
           </div>
           <div class="ribbon-group-label">流程联动</div>
         </div>
-
-        <div class="ribbon-divider"></div>
-
-        <!-- 分组 4: 声学语速参数 -->
-        <div class="ribbon-group">
-          <div class="ribbon-group-controls">
-            <div class="ribbon-param-box">
-              <div class="param-label-row">
-                <span>全局语速:</span>
-                <strong id="voicesSpeedVal" onclick="onSpeedSliderChange(1.0)" title="点击恢复 1.0x 标准语速">1.0x</strong>
-              </div>
-              <div class="param-slider-row">
-                <button class="param-step-btn" onclick="stepSpeed(-0.1)" title="减慢 0.1x">
-                  <cgo-icon name="zoom-out" size="12"></cgo-icon>
-                </button>
-                <input type="range" id="voicesSpeedSlider" min="0.6" max="1.8" step="0.1" value="1.0"
-                  oninput="onSpeedSliderChange(this.value)">
-                <button class="param-step-btn" onclick="stepSpeed(0.1)" title="加快 0.1x">
-                  <cgo-icon name="zoom-in" size="12"></cgo-icon>
-                </button>
-                <button class="param-step-btn" onclick="onSpeedSliderChange(1.0)" title="恢复 1.0x">
-                  <cgo-icon name="zoom-reset" size="12"></cgo-icon>
-                </button>
-              </div>
-            </div>
-          </div>
-          <div class="ribbon-group-label">声学语速</div>
-        </div>
       </div>
 
       <!-- ==================== TAB 4: 经典长文本朗读 (Reader) ==================== -->
@@ -1116,34 +1047,33 @@
           </div>
           <div class="ribbon-group-label">流程联动</div>
         </div>
+      </div>
 
-        <div class="ribbon-divider"></div>
-
-        <!-- 分组 4: 声学语速参数 -->
-        <div class="ribbon-group">
-          <div class="ribbon-group-controls">
-            <div class="ribbon-param-box">
-              <div class="param-label-row">
-                <span>全局语速:</span>
-                <strong id="readerSpeedVal" onclick="onSpeedSliderChange(1.0)" title="点击恢复 1.0x 标准语速">1.0x</strong>
-              </div>
-              <div class="param-slider-row">
-                <button class="param-step-btn" onclick="stepSpeed(-0.1)" title="减慢 0.1x">
-                  <cgo-icon name="zoom-out" size="12"></cgo-icon>
-                </button>
-                <input type="range" id="readerSpeedSlider" min="0.6" max="1.8" step="0.1" value="1.0"
-                  oninput="onSpeedSliderChange(this.value)">
-                <button class="param-step-btn" onclick="stepSpeed(0.1)" title="加快 0.1x">
-                  <cgo-icon name="zoom-in" size="12"></cgo-icon>
-                </button>
-                <button class="param-step-btn" onclick="onSpeedSliderChange(1.0)" title="恢复 1.0x">
-                  <cgo-icon name="zoom-reset" size="12"></cgo-icon>
-                </button>
-              </div>
+      <!-- 全局共享：声学语速参数（全选项卡常驻） -->
+      <div class="ribbon-divider"></div>
+      <div class="ribbon-group">
+        <div class="ribbon-group-controls">
+          <div class="ribbon-param-box">
+            <div class="param-label-row">
+              <span>全局语速:</span>
+              <strong id="speedVal" onclick="onSpeedSliderChange(1.0)" title="点击恢复 1.0x 标准语速">1.0x</strong>
+            </div>
+            <div class="param-slider-row">
+              <button class="param-step-btn" onclick="stepSpeed(-0.1)" title="减慢 0.1x">
+                <cgo-icon name="zoom-out" size="12"></cgo-icon>
+              </button>
+              <input type="range" id="speedSlider" min="0.6" max="1.8" step="0.1" value="1.0"
+                oninput="onSpeedSliderChange(this.value)">
+              <button class="param-step-btn" onclick="stepSpeed(0.1)" title="加快 0.1x">
+                <cgo-icon name="zoom-in" size="12"></cgo-icon>
+              </button>
+              <button class="param-step-btn" onclick="onSpeedSliderChange(1.0)" title="恢复 1.0x">
+                <cgo-icon name="zoom-reset" size="12"></cgo-icon>
+              </button>
             </div>
           </div>
-          <div class="ribbon-group-label">声学语速</div>
         </div>
+        <div class="ribbon-group-label">声学语速</div>
       </div>
 
     </div>
@@ -1454,6 +1384,9 @@
     <div class="player-right">
       <button class="player-rate-btn" id="playbackRateBtn" onclick="cyclePlaybackRate()">1.0x</button>
       <a class="cgo-native-dl-btn" id="downloadAudioLink" download="cloned_audio.wav" href="#">下载 WAV</a>
+      <button type="button" class="player-close-btn" onclick="closeMasterPlayer()" title="关闭播放器" aria-label="关闭播放器">
+        <cgo-icon name="close" size="14" aria-hidden="true"></cgo-icon>
+      </button>
     </div>
 
     <audio id="masterAudioElement"></audio>
@@ -1905,7 +1838,9 @@
     </div>
   </dialog>
 
-  <script src="./app.js?v=261124.160000"></script>
+  <script src="./app.js?v=261124.224500"></script>
+  <script src="./graph.js?v=261124.224500"></script>
+  <script src="./mobile.js?v=261124.224500"></script>
 </body>
 
 </html>

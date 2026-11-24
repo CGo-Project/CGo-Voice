@@ -7,6 +7,7 @@ import os
 import sys
 import re
 import io
+import hmac
 import socket
 import wave
 import time
@@ -30,7 +31,7 @@ model_download_lock = threading.Lock()
 from fastapi import FastAPI, Request, UploadFile, File, Form, HTTPException, BackgroundTasks
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
-from fastapi.responses import FileResponse, Response
+from fastapi.responses import FileResponse, Response, JSONResponse
 from pydantic import BaseModel, Field, ConfigDict
 import uvicorn
 
@@ -90,7 +91,16 @@ from contextlib import asynccontextmanager
 TASKS_DB = {}
 mobile_drafts_lock = threading.Lock()
 MOBILE_DRAFTS_FILE = OUTPUTS_DIR / ".mobile_drafts.json"
-SERVER_RUNTIME = {"host": "127.0.0.1", "port": 7860}
+SERVER_RUNTIME = {
+    "host": "127.0.0.1",
+    "port": 7860,
+    "token": os.environ.get("CGOVOICE_TOKEN", "").strip(),
+}
+MAX_AUDIO_UPLOAD_BYTES = 25 * 1024 * 1024
+ALLOWED_MODEL_MIRRORS = {"", "https://hf-mirror.com", "https://huggingface.co"}
+_LAN_IP_CACHE: Dict[str, Any] = {"ts": 0.0, "ips": []}
+_last_outputs_prune_ts = 0.0
+_outputs_prune_lock = threading.Lock()
 
 
 def _prune_tasks_db(max_tasks: int = 100) -> None:
@@ -105,18 +115,34 @@ def _prune_tasks_db(max_tasks: int = 100) -> None:
 
 
 def _prune_old_outputs(max_age_sec: int = 86400) -> None:
-    """清理超过 max_age_sec 的历史生成音频与打包缓存"""
+    """清理超过 max_age_sec 的历史生成音频与打包缓存（保护收件箱草稿关联干声）"""
     if not OUTPUTS_DIR.exists():
         return
+    protected_files = set()
+    for d in _load_mobile_drafts():
+        fn = d.get("audio_filename")
+        if isinstance(fn, str) and fn:
+            protected_files.add(fn)
     cutoff = time.time() - max_age_sec
     for p in OUTPUTS_DIR.iterdir():
-        if p.name.startswith(".") or not p.is_file():
+        if p.name.startswith(".") or p.name in protected_files or not p.is_file():
             continue
         try:
             if p.stat().st_mtime < cutoff:
                 p.unlink(missing_ok=True)
         except OSError:
             pass
+
+
+def _maybe_prune_old_outputs(interval_sec: int = 3600) -> None:
+    """节流触发 outputs/ 过期清理，避免常驻服务磁盘持续增长"""
+    global _last_outputs_prune_ts
+    now = time.time()
+    with _outputs_prune_lock:
+        if now - _last_outputs_prune_ts < interval_sec:
+            return
+        _last_outputs_prune_ts = now
+    _prune_old_outputs()
 
 os.environ["HF_ENDPOINT"] = os.environ.get("HF_ENDPOINT", "https://hf-mirror.com")
 os.environ["PYTORCH_ENABLE_MPS_FALLBACK"] = "1"
@@ -299,7 +325,35 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(title="CGo Voice - CGo 播音工厂", lifespan=lifespan)
 
+@app.middleware("http")
+async def security_and_private_network_middleware(request: Request, call_next):
+    expected_token = (SERVER_RUNTIME.get("token") or "").strip()
+    path = request.url.path
+    is_protected_path = (
+        (path.startswith("/api/") and path != "/api/status")
+        or path.startswith("/voices/")
+        or path.startswith("/outputs/")
+    )
+    if expected_token and request.method != "OPTIONS" and is_protected_path:
+        auth_header = request.headers.get("authorization", "")
+        bearer_token = auth_header[7:].strip() if auth_header.lower().startswith("bearer ") else ""
+        provided = (
+            request.headers.get("x-cgo-token")
+            or bearer_token
+            or request.query_params.get("token")
+            or ""
+        ).strip()
+        if not hmac.compare_digest(provided, expected_token):
+            return JSONResponse(status_code=401, content={"detail": "需要有效的访问口令 (X-CGo-Token)"})
+
+    response = await call_next(request)
+    if request.headers.get("access-control-request-private-network", "").lower() == "true":
+        response.headers["Access-Control-Allow-Private-Network"] = "true"
+    return response
+
+
 # 允许同机或局域网前端设计工具（如 CGo TrainLCD）直连调用语音合成接口
+# 注册在安全中间件之后，确保 401 等提前返回也能带上 CORS 头
 _cors_env = os.environ.get("CGOVOICE_CORS_ORIGINS", "").strip()
 _cors_origins = [o.strip() for o in _cors_env.split(",") if o.strip()] if _cors_env else ["*"]
 _cors_kwargs: Dict[str, Any] = {
@@ -312,14 +366,6 @@ _cors_kwargs: Dict[str, Any] = {
 if "allow_private_network" in inspect.signature(CORSMiddleware.__init__).parameters:
     _cors_kwargs["allow_private_network"] = True
 app.add_middleware(CORSMiddleware, **_cors_kwargs)
-
-
-@app.middleware("http")
-async def allow_private_network_preflight(request: Request, call_next):
-    response = await call_next(request)
-    if request.headers.get("access-control-request-private-network", "").lower() == "true":
-        response.headers["Access-Control-Allow-Private-Network"] = "true"
-    return response
 
 # 挂载静态文件与 CGoUI 核心资源目录
 app.mount("/cgoui", StaticFiles(directory=str(STATIC_DIR / "cgoui")), name="cgoui")
@@ -338,41 +384,36 @@ async def get_voice_audio(filename: str):
         raise HTTPException(status_code=404, detail="音频不存在")
     return FileResponse(target, media_type="audio/wav")
 
-@app.get("/")
-@app.get("/index.html")
-async def index():
-    return FileResponse(STATIC_DIR / "index.html")
+_STATIC_ENTRY_ROUTES = [
+    ("/", "index.html", None),
+    ("/index.html", "index.html", None),
+    ("/style.css", "style.css", "text/css"),
+    ("/favicon.ico", "favicon.ico", "image/x-icon"),
+    ("/app.js", "app.js", "application/javascript"),
+    ("/graph.js", "graph.js", "application/javascript"),
+    ("/mobile.js", "mobile.js", "application/javascript"),
+    ("/cgovoice.png", "cgovoice.png", "image/png"),
+    ("/cgovoice2.png", "cgovoice2.png", "image/png"),
+    ("/readme.html", "readme.html", None),
+    ("/privacy.html", "privacy.html", None),
+]
 
-@app.get("/style.css")
-async def get_style():
-    return FileResponse(STATIC_DIR / "style.css", media_type="text/css")
 
-@app.get("/favicon.ico")
-async def get_favicon():
-    return FileResponse(STATIC_DIR / "favicon.ico", media_type="image/x-icon")
+def _make_static_entry_handler(filename: str, media_type: Optional[str]):
+    async def _serve_static_entry():
+        return FileResponse(STATIC_DIR / filename, media_type=media_type)
+    return _serve_static_entry
 
-@app.get("/app.js")
-async def get_app_js():
-    return FileResponse(STATIC_DIR / "app.js", media_type="application/javascript")
 
-@app.get("/cgovoice.png")
-async def get_cgovoice_png():
-    return FileResponse(STATIC_DIR / "cgovoice.png", media_type="image/png")
+for _route_path, _file_name, _mime in _STATIC_ENTRY_ROUTES:
+    app.add_api_route(_route_path, _make_static_entry_handler(_file_name, _mime), methods=["GET"])
 
-@app.get("/cgovoice2.png")
-async def get_cgovoice2_png():
-    return FileResponse(STATIC_DIR / "cgovoice2.png", media_type="image/png")
-
-@app.get("/readme.html")
-async def get_readme():
-    return FileResponse(STATIC_DIR / "readme.html")
-
-@app.get("/privacy.html")
-async def get_privacy():
-    return FileResponse(STATIC_DIR / "privacy.html")
 
 def _detect_lan_ipv4s() -> List[str]:
-    """动态探测本机可用的局域网 IPv4 地址，无硬编码。"""
+    """动态探测本机可用的局域网 IPv4 地址，无硬编码（带 30 秒 TTL 缓存）。"""
+    now = time.time()
+    if now - _LAN_IP_CACHE["ts"] < 30.0:
+        return list(_LAN_IP_CACHE["ips"])
     candidates: List[str] = []
     for probe_ip in ("8.8.8.8", "192.0.2.1"):
         sock = None
@@ -397,16 +438,20 @@ def _detect_lan_ipv4s() -> List[str]:
                 candidates.append(ip)
     except OSError:
         pass
-    return candidates
+    _LAN_IP_CACHE["ts"] = now
+    _LAN_IP_CACHE["ips"] = candidates
+    return list(candidates)
 
 
 @app.get("/api/status")
 async def get_status():
     hw = detect_hardware()
-    model_st = check_models_status()
+    model_st, lan_ips = await asyncio.gather(
+        asyncio.to_thread(check_models_status),
+        asyncio.to_thread(_detect_lan_ipv4s),
+    )
     bind_host = SERVER_RUNTIME.get("host", "127.0.0.1")
     bind_port = int(SERVER_RUNTIME.get("port", 7860))
-    lan_ips = _detect_lan_ipv4s()
     return {
         "device": hw["device"],
         "device_name": hw["device_name"],
@@ -423,6 +468,7 @@ async def get_status():
             "bind_port": bind_port,
             "lan_accessible": bind_host in ("0.0.0.0", "::"),
             "lan_urls": [f"http://{ip}:{bind_port}" for ip in lan_ips],
+            "auth_required": bool((SERVER_RUNTIME.get("token") or "").strip()),
         },
         "status_msg": "全系统与声学底模已就绪" if model_st["all_ready"] else "声学底模尚未全部就绪"
     }
@@ -436,6 +482,9 @@ MODEL_DOWNLOAD_STATE = {"status": "idle", "message": "就绪", "progress": 0}
 @app.post("/api/models/download")
 async def start_models_download(background_tasks: BackgroundTasks, mirror: Optional[str] = Form("https://hf-mirror.com")):
     global MODEL_DOWNLOAD_STATE
+    clean_mirror = (mirror or "").strip().rstrip("/")
+    if clean_mirror not in ALLOWED_MODEL_MIRRORS:
+        raise HTTPException(status_code=400, detail="不支持的模型镜像地址")
     with model_download_lock:
         if MODEL_DOWNLOAD_STATE["status"] == "downloading":
             return {"status": "already_downloading", "message": "模型下载任务已在后台运行中"}
@@ -450,7 +499,7 @@ async def start_models_download(background_tasks: BackgroundTasks, mirror: Optio
                     MODEL_DOWNLOAD_STATE["progress"] = pct
 
         try:
-            ok = download_models(mirror=mirror, progress_callback=progress_cb)
+            ok = download_models(mirror=clean_mirror or None, progress_callback=progress_cb)
             with model_download_lock:
                 if ok:
                     MODEL_DOWNLOAD_STATE["status"] = "success"
@@ -494,6 +543,30 @@ def _sanitize_audio_ext(filename: Optional[str], default: str = ".wav") -> str:
             return raw_ext.lower()
     return default
 
+async def _read_upload_limited(upload: UploadFile, max_bytes: Optional[int] = None) -> bytes:
+    limit = MAX_AUDIO_UPLOAD_BYTES if max_bytes is None else max_bytes
+    chunks = []
+    total = 0
+    while True:
+        chunk = await upload.read(1024 * 1024)
+        if not chunk:
+            break
+        total += len(chunk)
+        if total > limit:
+            raise HTTPException(status_code=413, detail="上传音频文件过大（最大支持 25MB）")
+        chunks.append(chunk)
+    return b"".join(chunks)
+
+
+def _is_valid_wav_header(path: Path) -> bool:
+    try:
+        with path.open("rb") as f:
+            hdr = f.read(12)
+        return len(hdr) == 12 and hdr[:4] == b"RIFF" and hdr[8:12] == b"WAVE"
+    except OSError:
+        return False
+
+
 def _transcribe_file_sync(audio_path: Path) -> str:
     with tts_engine_lock:
         model = get_asr_model()
@@ -507,12 +580,14 @@ async def transcribe_audio(audio_file: UploadFile = File(...)):
     ext = _sanitize_audio_ext(audio_file.filename, ".wav")
     tmp_path = VOICES_DIR / f"asr_tmp_{uuid.uuid4().hex[:8]}{ext}"
     try:
-        content = await audio_file.read()
+        content = await _read_upload_limited(audio_file)
         if not content:
             return {"status": "error", "error": "上传音频为空", "text": ""}
         tmp_path.write_bytes(content)
         text = await asyncio.to_thread(_transcribe_file_sync, tmp_path)
         return {"status": "success", "text": text}
+    except HTTPException:
+        raise
     except Exception as e:
         return {"status": "error", "error": str(e), "text": ""}
     finally:
@@ -528,10 +603,15 @@ def _transcode_to_wav_sync(src_path: Path, dst_path: Path) -> None:
     ]
     try:
         res = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
-        if res.returncode != 0 or not dst_path.exists() or dst_path.stat().st_size == 0:
-            shutil.copy2(src_path, dst_path)
+        if res.returncode == 0 and dst_path.exists() and dst_path.stat().st_size > 0:
+            return
     except FileNotFoundError:
+        pass
+    if _is_valid_wav_header(src_path):
         shutil.copy2(src_path, dst_path)
+        return
+    dst_path.unlink(missing_ok=True)
+    raise RuntimeError("音频转码失败，请确认上传有效音频并已配置 ffmpeg")
 
 @app.post("/api/voices")
 async def create_voice(
@@ -546,7 +626,7 @@ async def create_voice(
     if not clean_prompt:
         raise HTTPException(status_code=400, detail="参考音频台词不能为空")
 
-    content = await audio_file.read()
+    content = await _read_upload_limited(audio_file)
     if not content:
         raise HTTPException(status_code=400, detail="参考音频文件不能为空")
 
@@ -565,6 +645,8 @@ async def create_voice(
         return voice_meta
     except HTTPException:
         raise
+    except RuntimeError as e:
+        raise HTTPException(status_code=422, detail=str(e))
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
     finally:
@@ -684,6 +766,20 @@ def optimize_phrase_segment_audio(audio_path: Path, text: str) -> Optional[Audio
         print(f"[optimize_phrase_segment_audio 异常] {e}")
         return None
 
+def _build_atempo_filter(speed: float) -> str:
+    """将任意合法语速 (0.3~2.5) 拆分为 ffmpeg atempo 支持的 [0.5, 2.0] 链式滤镜。"""
+    s = max(0.3, min(2.5, float(speed)))
+    factors: List[str] = []
+    while s > 2.0:
+        factors.append("atempo=2.0")
+        s /= 2.0
+    while s < 0.5:
+        factors.append("atempo=0.5")
+        s /= 0.5
+    factors.append(f"atempo={s:.3f}".rstrip("0").rstrip("."))
+    return ",".join(factors)
+
+
 def synthesize_sentence_f5(ref_audio: Path, prompt_text: str, text: str, output_path: Path, speed: float = 1.0) -> bool:
     """
     使用 F5-TTS (Flow Matching 连续流匹配扩散大模型) 执行广播级零样本声音克隆推理
@@ -733,7 +829,7 @@ def synthesize_sentence_f5(ref_audio: Path, prompt_text: str, text: str, output_
             cmd_conv = [
                 _get_ffmpeg_cmd(),
                 "-y", "-i", str(temp_aiff),
-                "-filter:a", f"atempo={speed}",
+                "-filter:a", _build_atempo_filter(speed),
                 "-ar", "24000", "-ac", "1",
                 str(output_path)
             ]
@@ -778,6 +874,7 @@ async def synthesize_text(req: SynthesizeRequest, background_tasks: BackgroundTa
     ]
 
     _prune_tasks_db()
+    background_tasks.add_task(_maybe_prune_old_outputs)
     TASKS_DB[task_id] = {
         "task_id": task_id,
         "voice_id": req.voice_id,
@@ -1010,6 +1107,7 @@ async def preview_phrase(req: PhrasePreviewRequest):
     if not ok or not out_path.exists():
         raise HTTPException(status_code=500, detail="语音试听生成失败")
     await asyncio.to_thread(optimize_phrase_segment_audio, out_path, clean_text)
+    await asyncio.to_thread(_maybe_prune_old_outputs)
     return {"status": "success", "audio_url": f"/outputs/{out_filename}"}
 
 class GraphNode(BaseModel):
@@ -1020,7 +1118,7 @@ class GraphNode(BaseModel):
     text: str
     voice_id: Optional[str] = None
     voiceId: Optional[str] = None
-    speed: Optional[float] = 1.0
+    speed: Optional[float] = None
     x: Optional[float] = 0.0
     y: Optional[float] = 0.0
 
@@ -1165,7 +1263,7 @@ async def synthesize_graph(req: GraphSynthesizeRequest, background_tasks: Backgr
         })
         
     _prune_tasks_db()
-    _prune_tasks_db()
+    background_tasks.add_task(_maybe_prune_old_outputs)
     TASKS_DB[task_id] = {
         "task_id": task_id,
         "type": "graph",
@@ -1204,6 +1302,7 @@ async def process_graph_task_background(
     task = TASKS_DB[task_id]
     try:
         node_map = {n.id: n for n in nodes}
+        voices_by_id = {v["id"]: v for v in voice_mgr.get_all()}
 
         # 1. 提取所有在有效支路中出现的短语节点，进行去重缓存生成
         active_node_ids = set()
@@ -1227,7 +1326,7 @@ async def process_graph_task_background(
             if not text_clean:
                 continue
             v_id = node.actual_voice_id if node.actual_voice_id else global_voice["id"]
-            v_obj = voice_mgr.get_by_id(v_id) or global_voice
+            v_obj = voices_by_id.get(v_id) or global_voice
             spd = _resolve_node_speed(node)
 
             cache_key = (text_clean, v_obj["id"], round(spd, 2))
@@ -1278,20 +1377,23 @@ async def process_graph_task_background(
             branch_info["status"] = "processing"
 
             seg_files = []
+            expected_count = 0
             for nid in path:
                 node = node_map.get(nid)
                 if not node or not node.text.strip():
                     continue
+                expected_count += 1
                 v_id = node.actual_voice_id if node.actual_voice_id else global_voice["id"]
-                v_obj = voice_mgr.get_by_id(v_id) or global_voice
+                v_obj = voices_by_id.get(v_id) or global_voice
                 spd = _resolve_node_speed(node)
                 key = (node.text.strip(), v_obj["id"], round(spd, 2))
                 seg_path = phrase_cache.get(key)
                 if seg_path and seg_path.exists():
                     seg_files.append(seg_path)
 
-            if not seg_files:
+            if expected_count == 0 or len(seg_files) < expected_count:
                 branch_info["status"] = "error"
+                branch_info["error"] = f"缺少 {max(0, expected_count - len(seg_files))} 个短语音频片段"
                 continue
 
             branch_filename = f"{task_id}_branch_{b_idx + 1}.wav"
@@ -1306,14 +1408,19 @@ async def process_graph_task_background(
                 branch_info["status"] = "error"
             await asyncio.sleep(0.02)
             
-        has_success = any(b.get("audio_url") for b in task["branches"])
-        if has_success:
+        done_count = sum(1 for b in task["branches"] if b.get("audio_url"))
+        if done_count == len(task["branches"]) and done_count > 0:
             task["status"] = "completed"
             task["progress"] = 1.0
-            task["step_desc"] = f"全部 {len(paths)} 条支路音频合成完成！"
+            task["step_desc"] = f"全部 {done_count} 条支路音频合成完成！"
+        elif done_count > 0:
+            task["status"] = "completed"
+            task["progress"] = 1.0
+            fail_count = len(task["branches"]) - done_count
+            task["step_desc"] = f"已合成 {done_count} 条支路，{fail_count} 条支路因短语失败已跳过"
         else:
             task["status"] = "error"
-            task["step_desc"] = "音频拼接失败，未生成有效支路音频"
+            task["step_desc"] = "音频合成失败，未生成有效支路音频"
             task["error"] = "未能生成支路音频文件"
         task["elapsed"] = f"{time.time() - task['start_time']:.2f}"
     except Exception as e:
@@ -1364,23 +1471,37 @@ async def export_graph_zip(task_id: str):
         media_type="application/zip"
     )
 
+def _unlink_take_wav_if_valid(audio_filename: Any) -> None:
+    if isinstance(audio_filename, str) and re.fullmatch(r"take_draft_[A-Za-z0-9]+\.wav", audio_filename):
+        outputs_root = OUTPUTS_DIR.resolve()
+        audio_target = (OUTPUTS_DIR / audio_filename).resolve()
+        if audio_target.parent == outputs_root and audio_target.exists():
+            audio_target.unlink(missing_ok=True)
+
+
+def _load_mobile_drafts_unlocked() -> List[Dict[str, Any]]:
+    if not MOBILE_DRAFTS_FILE.exists():
+        return []
+    try:
+        data = json.loads(MOBILE_DRAFTS_FILE.read_text(encoding="utf-8"))
+        return data if isinstance(data, list) else []
+    except Exception:
+        return []
+
+
+def _save_mobile_drafts_unlocked(drafts: List[Dict[str, Any]]) -> None:
+    kept = drafts[:30]
+    evicted = drafts[30:]
+    tmp_path = MOBILE_DRAFTS_FILE.with_suffix(".tmp")
+    tmp_path.write_text(json.dumps(kept, ensure_ascii=False, indent=2), encoding="utf-8")
+    tmp_path.replace(MOBILE_DRAFTS_FILE)
+    for item in evicted:
+        _unlink_take_wav_if_valid(item.get("audio_filename"))
+
+
 def _load_mobile_drafts() -> List[Dict[str, Any]]:
     with mobile_drafts_lock:
-        if not MOBILE_DRAFTS_FILE.exists():
-            return []
-        try:
-            data = json.loads(MOBILE_DRAFTS_FILE.read_text(encoding="utf-8"))
-            return data if isinstance(data, list) else []
-        except Exception:
-            return []
-
-
-def _save_mobile_drafts(drafts: List[Dict[str, Any]]) -> None:
-    trimmed = drafts[:30]
-    with mobile_drafts_lock:
-        tmp_path = MOBILE_DRAFTS_FILE.with_suffix(".tmp")
-        tmp_path.write_text(json.dumps(trimmed, ensure_ascii=False, indent=2), encoding="utf-8")
-        tmp_path.replace(MOBILE_DRAFTS_FILE)
+        return _load_mobile_drafts_unlocked()
 
 
 class MobilePathDraftRequest(BaseModel):
@@ -1413,9 +1534,10 @@ async def create_mobile_path_draft(req: MobilePathDraftRequest):
         "edges": req.edges,
         "created_at": int(time.time()),
     }
-    drafts = _load_mobile_drafts()
-    drafts.insert(0, item)
-    _save_mobile_drafts(drafts)
+    with mobile_drafts_lock:
+        drafts = _load_mobile_drafts_unlocked()
+        drafts.insert(0, item)
+        _save_mobile_drafts_unlocked(drafts)
     return {"status": "success", "draft": item}
 
 
@@ -1426,7 +1548,7 @@ async def create_mobile_take_draft(
     phrase_label: str = Form(""),
     audio_file: UploadFile = File(...),
 ):
-    content = await audio_file.read()
+    content = await _read_upload_limited(audio_file)
     if not content:
         raise HTTPException(status_code=400, detail="上传的录音文件为空")
 
@@ -1440,6 +1562,8 @@ async def create_mobile_take_draft(
         await asyncio.to_thread(_transcode_to_wav_sync, tmp_path, wav_path)
         if not wav_path.exists() or wav_path.stat().st_size == 0:
             raise HTTPException(status_code=500, detail="录音转码失败")
+    except RuntimeError as e:
+        raise HTTPException(status_code=422, detail=str(e))
     finally:
         if tmp_path.exists():
             tmp_path.unlink(missing_ok=True)
@@ -1454,9 +1578,10 @@ async def create_mobile_take_draft(
         "audio_filename": wav_filename,
         "created_at": int(time.time()),
     }
-    drafts = _load_mobile_drafts()
-    drafts.insert(0, item)
-    _save_mobile_drafts(drafts)
+    with mobile_drafts_lock:
+        drafts = _load_mobile_drafts_unlocked()
+        drafts.insert(0, item)
+        _save_mobile_drafts_unlocked(drafts)
     return {"status": "success", "draft": item}
 
 
@@ -1464,25 +1589,19 @@ async def create_mobile_take_draft(
 async def delete_mobile_draft(draft_id: str):
     if not re.fullmatch(r"draft_[A-Za-z0-9]+", draft_id):
         raise HTTPException(status_code=400, detail="无效的草稿 ID")
-    drafts = _load_mobile_drafts()
-    remaining = []
-    removed = None
-    for item in drafts:
-        if item.get("id") == draft_id and removed is None:
-            removed = item
-        else:
-            remaining.append(item)
-    if removed is None:
-        raise HTTPException(status_code=404, detail="草稿不存在")
-
-    audio_filename = removed.get("audio_filename")
-    if isinstance(audio_filename, str) and re.fullmatch(r"take_draft_[A-Za-z0-9]+\.wav", audio_filename):
-        outputs_root = OUTPUTS_DIR.resolve()
-        audio_target = (OUTPUTS_DIR / audio_filename).resolve()
-        if audio_target.parent == outputs_root and audio_target.exists():
-            audio_target.unlink(missing_ok=True)
-
-    _save_mobile_drafts(remaining)
+    with mobile_drafts_lock:
+        drafts = _load_mobile_drafts_unlocked()
+        remaining = []
+        removed = None
+        for item in drafts:
+            if item.get("id") == draft_id and removed is None:
+                removed = item
+            else:
+                remaining.append(item)
+        if removed is None:
+            raise HTTPException(status_code=404, detail="草稿不存在")
+        _unlink_take_wav_if_valid(removed.get("audio_filename"))
+        _save_mobile_drafts_unlocked(remaining)
     return {"status": "success"}
 
 
@@ -1491,15 +1610,20 @@ if __name__ == "__main__":
     parser.add_argument("--host", default="127.0.0.1", help="监听主机地址 (默认 127.0.0.1)")
     parser.add_argument("--port", type=int, default=7860, help="监听端口 (默认 7860)")
     parser.add_argument("--lan", action="store_true", help="开启局域网监听 (等同于 --host 0.0.0.0，供手机平板访问)")
+    parser.add_argument("--token", default="", help="可选的写/删接口访问口令 (也可通过环境变量 CGOVOICE_TOKEN 设置)")
     args = parser.parse_args()
 
     lan_env = os.environ.get("CGOVOICE_LAN", "").strip().lower() in ("1", "true", "yes")
     effective_host = "0.0.0.0" if (args.lan or lan_env) else args.host
+    effective_token = (args.token or os.environ.get("CGOVOICE_TOKEN", "")).strip()
     SERVER_RUNTIME["host"] = effective_host
     SERVER_RUNTIME["port"] = args.port
+    SERVER_RUNTIME["token"] = effective_token
 
     print("==================================================")
     print(f"  CGo Voice (CGo 播音工厂) 启动在: http://{effective_host}:{args.port}")
+    if effective_token:
+        print("  [安全保护] 已启用写/删接口访问口令 (X-CGo-Token)")
     if effective_host in ("0.0.0.0", "::"):
         for ip in _detect_lan_ipv4s():
             print(f"  [局域网/移动端访问] http://{ip}:{args.port}")
