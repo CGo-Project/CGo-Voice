@@ -3,7 +3,8 @@
 
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+  <meta name="viewport"
+    content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
   <meta name="color-scheme" content="light dark">
 
   <title>CGo Voice 播音工厂 - 广播级零样本声音克隆与现代化连线拓扑播音工作台</title>
@@ -161,7 +162,8 @@
     </div>
   </header>
 
-  <button type="button" class="mobile-offline-banner hidden" id="mobileOfflineBanner" onclick="switchMobileTab('compute')">
+  <button type="button" class="mobile-offline-banner hidden" id="mobileOfflineBanner"
+    onclick="switchMobileTab('compute')">
     <cgo-icon name="warning" size="16" aria-hidden="true"></cgo-icon>
     <span class="mobile-offline-text">尚未连接算力计算机，点击引导连接局域网或远程主机（仍可离线录音暂存）</span>
     <cgo-icon name="chevron-right" size="16" aria-hidden="true"></cgo-icon>
@@ -218,8 +220,7 @@
 
         <div class="mobile-audio-preview-box hidden" id="mobileCapturePreviewWrap">
           <audio id="mobileCapturePreview" controls></audio>
-          <button type="button" class="mobile-clear-audio-btn" onclick="clearMobileCapturedAudio()"
-            aria-label="清除当前录音">
+          <button type="button" class="mobile-clear-audio-btn" onclick="clearMobileCapturedAudio()" aria-label="清除当前录音">
             <cgo-icon name="delete" size="16" aria-hidden="true"></cgo-icon>
             <span>清除重录</span>
           </button>
@@ -357,14 +358,16 @@
       <div class="mobile-card">
         <div class="mobile-quick-add-row">
           <input type="text" id="mobileNewPhraseInput" class="mobile-input" placeholder="输入短语内容，例如：下一站，草桥。">
-          <button type="button" class="mobile-btn mobile-btn-primary mobile-btn-compact" onclick="addMobilePhraseFromInput()">
+          <button type="button" class="mobile-btn mobile-btn-primary mobile-btn-compact"
+            onclick="addMobilePhraseFromInput()">
             <cgo-icon name="add" size="16" aria-hidden="true"></cgo-icon>
             <span>添加</span>
           </button>
         </div>
         <div class="mobile-preset-chips" aria-label="常用短语积木">
           <button type="button" class="mobile-preset-chip" onclick="addMobileQuickPhrase('欢迎乘坐北京地铁。')">+ 欢迎乘坐</button>
-          <button type="button" class="mobile-preset-chip" onclick="addMobileQuickPhrase('本次列车开往大兴机场方向。')">+ 开往方向</button>
+          <button type="button" class="mobile-preset-chip" onclick="addMobileQuickPhrase('本次列车开往大兴机场方向。')">+
+            开往方向</button>
           <button type="button" class="mobile-preset-chip" onclick="addMobileQuickPhrase('下一站，草桥。')">+ 下一站</button>
           <button type="button" class="mobile-preset-chip" onclick="addMobileQuickPhrase('请从左侧车门下车。')">+ 左侧下车</button>
           <button type="button" class="mobile-preset-chip" onclick="addMobileQuickPhrase('请从右侧车门下车。')">+ 右侧下车</button>
@@ -386,11 +389,13 @@
         </div>
         <p class="mobile-path-preview-text" id="mobilePathPreviewText">请从上方添加或拖动短语积木组成简易播报路径</p>
         <div class="mobile-btn-stack">
-          <button type="button" class="mobile-btn mobile-btn-primary" id="mobilePathSynthBtn" onclick="synthesizeMobilePath()">
+          <button type="button" class="mobile-btn mobile-btn-primary" id="mobilePathSynthBtn"
+            onclick="synthesizeMobilePath()">
             <cgo-icon name="sparkle" size="16" aria-hidden="true"></cgo-icon>
             <span>立即合成试听</span>
           </button>
-          <button type="button" class="mobile-btn mobile-btn-secondary" id="mobilePathPushBtn" onclick="pushMobilePathToDesktop()">
+          <button type="button" class="mobile-btn mobile-btn-secondary" id="mobilePathPushBtn"
+            onclick="pushMobilePathToDesktop()">
             <cgo-icon name="send" size="16" aria-hidden="true"></cgo-icon>
             <span>推送路径草稿到电脑画布</span>
           </button>
@@ -437,7 +442,8 @@
           <span>约 <strong id="mobileEstDuration">0</strong> 秒</span>
           <span><strong id="mobileEstSegments">0</strong> 句</span>
         </div>
-        <button type="button" class="mobile-btn mobile-btn-primary" id="mobileReaderSynthBtn" onclick="startSynthesis()">
+        <button type="button" class="mobile-btn mobile-btn-primary" id="mobileReaderSynthBtn"
+          onclick="startSynthesis()">
           <cgo-icon name="sparkle" size="16" aria-hidden="true"></cgo-icon>
           <span>启动朗读合成</span>
         </button>
@@ -487,8 +493,8 @@
 
         <div class="mobile-field hidden" id="mobileTokenFieldWrap">
           <label for="mobileTokenInput">访问口令（可选，若主机启用了 --token）</label>
-          <input type="password" id="mobileTokenInput" class="mobile-input" autocapitalize="none"
-            autocorrect="off" spellcheck="false" placeholder="输入算力主机设置的访问口令">
+          <input type="password" id="mobileTokenInput" class="mobile-input" autocapitalize="none" autocorrect="off"
+            spellcheck="false" placeholder="输入算力主机设置的访问口令">
         </div>
 
         <div class="mobile-alert-box hidden" id="mobileMixedContentAlert">
@@ -496,7 +502,8 @@
           <div class="mobile-alert-body">
             <strong>浏览器混合内容拦截提示</strong>
             <p>当前页面通过 HTTPS 打开，浏览器会拦截向纯 HTTP 局域网地址的 API 请求。建议直接用手机浏览器访问该局域网地址（或为远程算力配置 HTTPS）。</p>
-            <button type="button" class="mobile-btn mobile-btn-primary mobile-btn-compact" onclick="openLanUrlDirectly()">
+            <button type="button" class="mobile-btn mobile-btn-primary mobile-btn-compact"
+              onclick="openLanUrlDirectly()">
               <cgo-icon name="external" size="14" aria-hidden="true"></cgo-icon>
               <span>直接打开局域网工作台</span>
             </button>
@@ -535,10 +542,12 @@
         </div>
 
         <div class="mobile-guide-body" id="mobileGuideLanBody">
-          <p class="mobile-guide-step"><strong>1. 在算力电脑开启局域网监听：</strong>进入项目目录后加 <code>--lan</code> 参数启动（macOS/Linux 或 Windows）：</p>
+          <p class="mobile-guide-step"><strong>1. 在算力电脑开启局域网监听：</strong>进入项目目录后加 <code>--lan</code> 参数启动（macOS/Linux 或
+            Windows）：</p>
           <div class="mobile-cmd-box">
             <code>./start.sh --lan</code>
-            <button type="button" class="mobile-copy-btn" onclick="copyText('./start.sh --lan', '已复制 macOS/Linux 启动命令')">
+            <button type="button" class="mobile-copy-btn"
+              onclick="copyText('./start.sh --lan', '已复制 macOS/Linux 启动命令')">
               <cgo-icon name="copy" size="14" aria-hidden="true"></cgo-icon>
               <span>复制</span>
             </button>
@@ -550,15 +559,18 @@
               <span>复制</span>
             </button>
           </div>
-          <p class="mobile-guide-step"><strong>2. 查看电脑局域网地址：</strong>电脑控制台与桌面端右上角「移动端协同」均会列出如 <code>http://192.168.x.x:7860</code> 的地址。</p>
-          <p class="mobile-guide-step"><strong>3. 手机访问与录音提示：</strong>确保手机与电脑在同一 Wi-Fi 并放行 7860 端口。若使用纯 HTTP 地址，可通过「系统录音」或「导入音频」完成采样。</p>
+          <p class="mobile-guide-step"><strong>2. 查看电脑局域网地址：</strong>电脑控制台与桌面端右上角「移动端协同」均会列出如
+            <code>http://192.168.x.x:7860</code> 的地址。</p>
+          <p class="mobile-guide-step"><strong>3. 手机访问与录音提示：</strong>确保手机与电脑在同一 Wi-Fi 并放行 7860 端口。若使用纯 HTTP
+            地址，可通过「系统录音」或「导入音频」完成采样。</p>
         </div>
 
         <div class="mobile-guide-body hidden" id="mobileGuideRemoteBody">
           <p class="mobile-guide-step"><strong>方案 A：Cloudflare Tunnel 临时安全隧道（推荐，自带 HTTPS，支持网页直接录音）：</strong></p>
           <div class="mobile-cmd-box">
             <code>cloudflared tunnel --url http://127.0.0.1:7860</code>
-            <button type="button" class="mobile-copy-btn" onclick="copyText('cloudflared tunnel --url http://127.0.0.1:7860', '已复制 Tunnel 命令')">
+            <button type="button" class="mobile-copy-btn"
+              onclick="copyText('cloudflared tunnel --url http://127.0.0.1:7860', '已复制 Tunnel 命令')">
               <cgo-icon name="copy" size="14" aria-hidden="true"></cgo-icon>
               <span>复制</span>
             </button>
@@ -566,12 +578,14 @@
           <p class="mobile-guide-step"><strong>方案 B：Tailscale Serve 私有组网 HTTPS（适合公司/家中长期固定远程算力）：</strong></p>
           <div class="mobile-cmd-box">
             <code>tailscale serve --bg http://127.0.0.1:7860</code>
-            <button type="button" class="mobile-copy-btn" onclick="copyText('tailscale serve --bg http://127.0.0.1:7860', '已复制 Tailscale 命令')">
+            <button type="button" class="mobile-copy-btn"
+              onclick="copyText('tailscale serve --bg http://127.0.0.1:7860', '已复制 Tailscale 命令')">
               <cgo-icon name="copy" size="14" aria-hidden="true"></cgo-icon>
               <span>复制</span>
             </button>
           </div>
-          <p class="mobile-guide-step"><strong>3. 填入上方地址：</strong>将生成的 <code>https://...</code> 域名填入上方「算力计算机地址」并点击连接即可随时随地远程推理。</p>
+          <p class="mobile-guide-step"><strong>3. 填入上方地址：</strong>将生成的 <code>https://...</code>
+            域名填入上方「算力计算机地址」并点击连接即可随时随地远程推理。</p>
         </div>
       </div>
 
@@ -1309,7 +1323,8 @@
                 </div>
 
                 <div style="margin-top: 16px;">
-                  <cgo-button type="submit" id="saveVoiceBtn" variant="primary" style="width: 100%;">保存并设为当前全局音色</cgo-button>
+                  <cgo-button type="submit" id="saveVoiceBtn" variant="primary"
+                    style="width: 100%;">保存并设为当前全局音色</cgo-button>
                 </div>
               </form>
             </cgo-card>
@@ -1541,7 +1556,8 @@
         <!-- 离线使用小提示 -->
         <div
           style="margin-top: 14px; padding: 10px 14px; background: rgba(0, 120, 212, 0.05); border-left: 3px solid #0078d4; border-radius: 4px; font-size: 12px; color: var(--text-secondary); line-height: 1.5;">
-          <strong><cgo-icon name="info" size="13" style="vertical-align: -2px;"></cgo-icon> 离线环境与内网服务器指引：</strong> 若服务器处于无公网内网环境，可直接将提前下载的权重拷贝至本机缓存目录 <code>~/.cache/huggingface/hub</code> 与
+          <strong><cgo-icon name="info" size="13" style="vertical-align: -2px;"></cgo-icon> 离线环境与内网服务器指引：</strong>
+          若服务器处于无公网内网环境，可直接将提前下载的权重拷贝至本机缓存目录 <code>~/.cache/huggingface/hub</code> 与
           <code>~/.cache/modelscope</code>，即可离线零流量秒级启动！
         </div>
       </div>
@@ -1580,21 +1596,28 @@
        8. 关于与帮助弹窗 (About & Help Modal)
        ===================================================================== -->
   <div class="modal-overlay" id="aboutHelpOverlay" style="display: none;" onclick="closeAboutHelpModal(event)">
-    <div class="modal-dialog" id="aboutHelpModal" style="width: min(680px, 94vw); max-height: 88vh; display: flex; flex-direction: column;" onclick="event.stopPropagation()">
+    <div class="modal-dialog" id="aboutHelpModal"
+      style="width: min(680px, 94vw); max-height: 88vh; display: flex; flex-direction: column;"
+      onclick="event.stopPropagation()">
       <button class="dialog-close-btn" onclick="closeAboutHelpModal()" title="关闭">×</button>
-      
-      <div class="help-header" style="flex-shrink: 0; padding: 20px 24px 14px 24px; border-bottom: 1px solid var(--border-color, rgba(0,0,0,0.08));">
+
+      <div class="help-header"
+        style="flex-shrink: 0; padding: 20px 24px 14px 24px; border-bottom: 1px solid var(--border-color, rgba(0,0,0,0.08));">
         <img src="./cgovoice.png" alt="CGo Voice" width="32" height="32" style="object-fit: contain;">
         <div>
           <h3 style="margin: 0; font-size: 16px; font-weight: 700; color: var(--text-main);">CGo Voice 播音工厂 · 关于与帮助</h3>
-          <p style="margin: 3px 0 0 0; font-size: 12px; color: var(--text-light);">广播级零样本声音克隆 · 现代化连线拓扑播音工作台 (v1.0.0)</p>
+          <p style="margin: 3px 0 0 0; font-size: 12px; color: var(--text-light);">广播级零样本声音克隆 · 现代化连线拓扑播音工作台 (v1.0.0)
+          </p>
         </div>
       </div>
 
-      <div class="help-body" style="overflow-y: auto; padding: 18px 24px; font-size: 13px; line-height: 1.6; color: var(--text-secondary);">
+      <div class="help-body"
+        style="overflow-y: auto; padding: 18px 24px; font-size: 13px; line-height: 1.6; color: var(--text-secondary);">
         <!-- 核心特性卡片 -->
-        <div style="background: var(--card-bg, #fff); border: 1px solid var(--border-color, rgba(0,0,0,0.08)); border-radius: 8px; padding: 14px 16px; margin-bottom: 14px;">
-          <div style="font-weight: 600; font-size: 13px; color: var(--primary-color, #0078d4); margin-bottom: 6px; display: flex; align-items: center; gap: 6px;">
+        <div
+          style="background: var(--card-bg, #fff); border: 1px solid var(--border-color, rgba(0,0,0,0.08)); border-radius: 8px; padding: 14px 16px; margin-bottom: 14px;">
+          <div
+            style="font-weight: 600; font-size: 13px; color: var(--primary-color, #0078d4); margin-bottom: 6px; display: flex; align-items: center; gap: 6px;">
             <cgo-icon name="sparkle" size="15"></cgo-icon>
             <span>系统技术架构与核心特性</span>
           </div>
@@ -1607,21 +1630,28 @@
         </div>
 
         <!-- 官方开源社区与技术交流 -->
-        <div style="background: rgba(0, 120, 212, 0.05); border: 1px solid rgba(0, 120, 212, 0.2); border-radius: 8px; padding: 14px 16px; margin-bottom: 14px;">
-          <div style="font-weight: 600; font-size: 13px; color: var(--primary-color, #0078d4); margin-bottom: 6px; display: flex; align-items: center; gap: 6px;">
+        <div
+          style="background: rgba(0, 120, 212, 0.05); border: 1px solid rgba(0, 120, 212, 0.2); border-radius: 8px; padding: 14px 16px; margin-bottom: 14px;">
+          <div
+            style="font-weight: 600; font-size: 13px; color: var(--primary-color, #0078d4); margin-bottom: 6px; display: flex; align-items: center; gap: 6px;">
             <cgo-icon name="notification" size="15"></cgo-icon>
             <span>官方开源社区与技术交流 (Central Go Voice)</span>
           </div>
           <div style="font-size: 12px; color: var(--text-secondary); line-height: 1.6;">
             欢迎访问 CGo Voice 官方 GitHub 开源项目，与核心团队及广大播音、轨道交通开发者交流技术、获取音色调优支持与反馈建议：<br>
-            • <strong>GitHub 官方仓库</strong>：<a href="https://github.com/CGo-Project/CGo-Voice" target="_blank" style="color: var(--primary-color, #0078d4); font-weight: 600; text-decoration: underline;">https://github.com/CGo-Project/CGo-Voice</a><br>
-            • <strong>问题反馈与功能建议</strong>：<a href="https://github.com/CGo-Project/CGo-Voice/issues" target="_blank" style="color: var(--primary-color, #0078d4); font-weight: 600; text-decoration: underline;">GitHub Issues &amp; Discussions</a>
+            • <strong>GitHub 官方仓库</strong>：<a href="https://github.com/CGo-Project/CGo-Voice" target="_blank"
+              style="color: var(--primary-color, #0078d4); font-weight: 600; text-decoration: underline;">https://github.com/CGo-Project/CGo-Voice</a><br>
+            • <strong>问题反馈与功能建议</strong>：<a href="https://github.com/CGo-Project/CGo-Voice/issues" target="_blank"
+              style="color: var(--primary-color, #0078d4); font-weight: 600; text-decoration: underline;">GitHub Issues
+              &amp; Discussions</a>
           </div>
         </div>
 
         <!-- 开源协议与上游致谢 -->
-        <div style="background: var(--card-bg, #fff); border: 1px solid var(--border-color, rgba(0,0,0,0.08)); border-radius: 8px; padding: 14px 16px; margin-bottom: 14px;">
-          <div style="font-weight: 600; font-size: 13px; color: var(--text-main); margin-bottom: 6px; display: flex; align-items: center; gap: 6px;">
+        <div
+          style="background: var(--card-bg, #fff); border: 1px solid var(--border-color, rgba(0,0,0,0.08)); border-radius: 8px; padding: 14px 16px; margin-bottom: 14px;">
+          <div
+            style="font-weight: 600; font-size: 13px; color: var(--text-main); margin-bottom: 6px; display: flex; align-items: center; gap: 6px;">
             <cgo-icon name="file" size="15"></cgo-icon>
             <span>开源许可协议与上游致谢 (License & Credits)</span>
           </div>
@@ -1635,8 +1665,10 @@
         </div>
 
         <!-- AI 声音安全伦理声明 -->
-        <div style="background: rgba(216, 59, 1, 0.06); border: 1px solid rgba(216, 59, 1, 0.2); border-radius: 8px; padding: 14px 16px;">
-          <div style="font-weight: 600; font-size: 13px; color: #d83b01; margin-bottom: 6px; display: flex; align-items: center; gap: 6px;">
+        <div
+          style="background: rgba(216, 59, 1, 0.06); border: 1px solid rgba(216, 59, 1, 0.2); border-radius: 8px; padding: 14px 16px;">
+          <div
+            style="font-weight: 600; font-size: 13px; color: #d83b01; margin-bottom: 6px; display: flex; align-items: center; gap: 6px;">
             <cgo-icon name="warning" size="15"></cgo-icon>
             <span>AI 声音克隆安全伦理与本地隐私红线</span>
           </div>
@@ -1649,9 +1681,10 @@
       </div>
 
       <!-- 底部快捷外链栏 -->
-      <div style="flex-shrink: 0; padding: 12px 24px 18px 24px; border-top: 1px solid var(--border-color, rgba(0,0,0,0.08)); display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;">
+      <div
+        style="flex-shrink: 0; padding: 12px 24px 18px 24px; border-top: 1px solid var(--border-color, rgba(0,0,0,0.08)); display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;">
         <div style="font-size: 11px; color: var(--text-light);">
-          © 2026 Central Go Team · CGo Voice Contributors
+          Copyright © 2023-<span class="js-copyright-year">2026</span> Central Go Team · CGo Voice Contributors
         </div>
         <div style="display: flex; align-items: center; gap: 8px;">
           <a href="./readme.html" target="_blank" class="nav-btn" style="text-decoration: none; font-size: 12px;">
@@ -1662,7 +1695,8 @@
             <cgo-icon name="lock" size="13"></cgo-icon>
             <span>隐私政策</span>
           </a>
-          <a href="https://github.com/CGo-Project/CGo-Voice" target="_blank" class="nav-btn" style="text-decoration: none; font-size: 12px; border-color: var(--primary-color, #0078d4); color: var(--primary-color, #0078d4);">
+          <a href="https://github.com/CGo-Project/CGo-Voice" target="_blank" class="nav-btn"
+            style="text-decoration: none; font-size: 12px; border-color: var(--primary-color, #0078d4); color: var(--primary-color, #0078d4);">
             <cgo-icon name="external" size="13"></cgo-icon>
             <span>GitHub</span>
           </a>
@@ -1675,24 +1709,31 @@
        9. 在线版专属：本地算力下载、安装与连接统一向导弹窗 (Online-Only Guide)
        ===================================================================== -->
   <div class="modal-overlay" id="onlineGuideOverlay" style="display: none;" onclick="closeOnlineGuideModal(event)">
-    <div class="modal-dialog" id="onlineGuideModal" style="width: min(720px, 94vw); max-height: 90vh; display: flex; flex-direction: column;" onclick="event.stopPropagation()">
+    <div class="modal-dialog" id="onlineGuideModal"
+      style="width: min(720px, 94vw); max-height: 90vh; display: flex; flex-direction: column;"
+      onclick="event.stopPropagation()">
       <button class="dialog-close-btn" onclick="closeOnlineGuideModal()" title="关闭">×</button>
 
-      <div class="help-header" style="flex-shrink: 0; padding: 20px 24px 14px 24px; border-bottom: 1px solid var(--border-color, rgba(0,0,0,0.08)); justify-content: space-between;">
+      <div class="help-header"
+        style="flex-shrink: 0; padding: 20px 24px 14px 24px; border-bottom: 1px solid var(--border-color, rgba(0,0,0,0.08)); justify-content: space-between;">
         <div style="display: flex; align-items: center; gap: 12px;">
           <cgo-icon name="download" size="26" style="color: var(--primary-color, #0078d4);"></cgo-icon>
           <div>
             <h3 style="margin: 0; font-size: 16px; font-weight: 700; color: var(--text-main);">在线工作台 · 本地算力下载与启动指南</h3>
-            <p style="margin: 3px 0 0 0; font-size: 12px; color: var(--text-light);">当前为纯网页界面，声音克隆与推理在您自己的电脑上运行，无需上传声纹</p>
+            <p style="margin: 3px 0 0 0; font-size: 12px; color: var(--text-light);">当前为纯网页界面，声音克隆与推理在您自己的电脑上运行，无需上传声纹
+            </p>
           </div>
         </div>
         <cgo-badge variant="warning" id="onlineGuideConnBadge">未连接本地算力</cgo-badge>
       </div>
 
-      <div class="help-body cgo-scrollbar" style="overflow-y: auto; padding: 18px 24px; font-size: 13px; line-height: 1.6; color: var(--text-secondary);">
+      <div class="help-body cgo-scrollbar"
+        style="overflow-y: auto; padding: 18px 24px; font-size: 13px; line-height: 1.6; color: var(--text-secondary);">
         <!-- 提前准备清单 -->
-        <div style="background: rgba(0, 120, 212, 0.06); border: 1px solid rgba(0, 120, 212, 0.2); border-radius: 8px; padding: 12px 16px; margin-bottom: 14px;">
-          <div style="font-weight: 600; font-size: 13px; color: var(--primary-color, #0078d4); margin-bottom: 6px; display: flex; align-items: center; gap: 6px;">
+        <div
+          style="background: rgba(0, 120, 212, 0.06); border: 1px solid rgba(0, 120, 212, 0.2); border-radius: 8px; padding: 12px 16px; margin-bottom: 14px;">
+          <div
+            style="font-weight: 600; font-size: 13px; color: var(--primary-color, #0078d4); margin-bottom: 6px; display: flex; align-items: center; gap: 6px;">
             <cgo-icon name="info" size="15"></cgo-icon>
             <span>需要提前下载哪些内容？（全程免费开源）</span>
           </div>
@@ -1700,24 +1741,31 @@
             1. <strong>Python 3.10 或更高版本</strong>：本地运行环境底座（仅首次安装，约 30 MB）；<br>
             2. <strong>CGo Voice 本地算力包</strong>：开源程序压缩包（约 10 MB，解压后一键启动）；<br>
             3. <strong>AI 声学底模与识别模型</strong>：F5-TTS（~1.2 GB）+ Vocos（~50 MB）+ FunASR（~800 MB），启动后可在网页内一键从国内高速镜像下载；<br>
-            4. <strong>浏览器建议</strong>：请使用 <strong>Chrome</strong> 或 <strong>Edge</strong> 浏览器访问本页（Safari 会拦截在线 HTTPS 网页访问本机 127.0.0.1）。
+            4. <strong>浏览器建议</strong>：请使用 <strong>Chrome</strong> 或 <strong>Edge</strong> 浏览器访问本页（Safari 会拦截在线 HTTPS
+            网页访问本机 127.0.0.1）。
           </div>
         </div>
 
         <!-- 系统切换选项卡 -->
-        <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; gap: 10px; flex-wrap: wrap;">
+        <div
+          style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; gap: 10px; flex-wrap: wrap;">
           <span style="font-size: 12px; font-weight: 600; color: var(--text-main);">选择您的电脑系统查看对应步骤：</span>
           <div class="tab-pill-group" style="margin: 0;">
-            <button type="button" class="tab-btn active" id="guideTabWin" onclick="switchOnlineGuideOs('win')">Windows 电脑</button>
-            <button type="button" class="tab-btn" id="guideTabMac" onclick="switchOnlineGuideOs('mac')">macOS / Linux</button>
+            <button type="button" class="tab-btn active" id="guideTabWin" onclick="switchOnlineGuideOs('win')">Windows
+              电脑</button>
+            <button type="button" class="tab-btn" id="guideTabMac" onclick="switchOnlineGuideOs('mac')">macOS /
+              Linux</button>
           </div>
         </div>
 
         <!-- 步骤 1 -->
-        <div style="background: var(--card-bg, #fff); border: 1px solid var(--border-color, rgba(0,0,0,0.08)); border-radius: 8px; padding: 12px 16px; margin-bottom: 10px;">
-          <div style="font-weight: 600; font-size: 13px; color: var(--text-main); margin-bottom: 4px; display: flex; align-items: center; justify-content: space-between;">
+        <div
+          style="background: var(--card-bg, #fff); border: 1px solid var(--border-color, rgba(0,0,0,0.08)); border-radius: 8px; padding: 12px 16px; margin-bottom: 10px;">
+          <div
+            style="font-weight: 600; font-size: 13px; color: var(--text-main); margin-bottom: 4px; display: flex; align-items: center; justify-content: space-between;">
             <span>第 1 步：安装 Python 3.10+（已安装可跳过）</span>
-            <a href="https://www.python.org/downloads/" target="_blank" class="nav-btn" style="text-decoration: none; font-size: 11px; padding: 2px 8px;">
+            <a href="https://www.python.org/downloads/" target="_blank" class="nav-btn"
+              style="text-decoration: none; font-size: 11px; padding: 2px 8px;">
               <cgo-icon name="external" size="11"></cgo-icon> 官网下载 Python
             </a>
           </div>
@@ -1730,37 +1778,49 @@
         </div>
 
         <!-- 步骤 2 -->
-        <div style="background: var(--card-bg, #fff); border: 1px solid var(--border-color, rgba(0,0,0,0.08)); border-radius: 8px; padding: 12px 16px; margin-bottom: 10px;">
-          <div style="font-weight: 600; font-size: 13px; color: var(--text-main); margin-bottom: 6px; display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;">
+        <div
+          style="background: var(--card-bg, #fff); border: 1px solid var(--border-color, rgba(0,0,0,0.08)); border-radius: 8px; padding: 12px 16px; margin-bottom: 10px;">
+          <div
+            style="font-weight: 600; font-size: 13px; color: var(--text-main); margin-bottom: 6px; display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;">
             <span>第 2 步：下载 CGo Voice 本地算力包</span>
-            <a href="https://github.com/CGo-Project/CGo-Voice/archive/refs/heads/main.zip" target="_blank" class="nav-btn" style="text-decoration: none; font-size: 11px; padding: 2px 10px; border-color: var(--primary-color, #0078d4); color: var(--primary-color, #0078d4);">
+            <a href="https://github.com/CGo-Project/CGo-Voice/archive/refs/heads/main.zip" target="_blank"
+              class="nav-btn"
+              style="text-decoration: none; font-size: 11px; padding: 2px 10px; border-color: var(--primary-color, #0078d4); color: var(--primary-color, #0078d4);">
               <cgo-icon name="download" size="11"></cgo-icon> 直接下载 ZIP 压缩包
             </a>
           </div>
           <div style="font-size: 12px;">
             下载后<strong>解压到纯英文路径文件夹</strong>（例如 <code>D:\CGo-Voice</code>），或使用 Git 命令克隆：
           </div>
-          <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 6px; padding: 6px 10px; background: var(--bg-color, #f4f6f9); border-radius: 6px; font-family: ui-monospace, monospace; font-size: 11.5px;">
-            <code style="overflow-x: auto; white-space: nowrap;">git clone https://github.com/CGo-Project/CGo-Voice.git</code>
-            <button type="button" class="ribbon-btn-sm" style="width: auto; flex-shrink: 0;" onclick="copyText('git clone https://github.com/CGo-Project/CGo-Voice.git', '已复制克隆命令')">
+          <div
+            style="display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 6px; padding: 6px 10px; background: var(--bg-color, #f4f6f9); border-radius: 6px; font-family: ui-monospace, monospace; font-size: 11.5px;">
+            <code
+              style="overflow-x: auto; white-space: nowrap;">git clone https://github.com/CGo-Project/CGo-Voice.git</code>
+            <button type="button" class="ribbon-btn-sm" style="width: auto; flex-shrink: 0;"
+              onclick="copyText('git clone https://github.com/CGo-Project/CGo-Voice.git', '已复制克隆命令')">
               <cgo-icon name="copy" size="12"></cgo-icon> 复制
             </button>
           </div>
         </div>
 
         <!-- 步骤 3 -->
-        <div style="background: var(--card-bg, #fff); border: 1px solid var(--border-color, rgba(0,0,0,0.08)); border-radius: 8px; padding: 12px 16px; margin-bottom: 10px;">
+        <div
+          style="background: var(--card-bg, #fff); border: 1px solid var(--border-color, rgba(0,0,0,0.08)); border-radius: 8px; padding: 12px 16px; margin-bottom: 10px;">
           <div style="font-weight: 600; font-size: 13px; color: var(--text-main); margin-bottom: 4px;">
             第 3 步：一键启动本地算力服务
           </div>
           <div class="guide-os-win" style="font-size: 12px;">
-            打开解压后的文件夹，<strong>直接双击运行 <code>start.bat</code></strong>。首次运行会自动安装运行库（约 2~5 分钟），当黑框中出现 <code>http://127.0.0.1:7860</code> 字样即代表算力服务已启动。
+            打开解压后的文件夹，<strong>直接双击运行 <code>start.bat</code></strong>。首次运行会自动安装运行库（约 2~5 分钟），当黑框中出现
+            <code>http://127.0.0.1:7860</code> 字样即代表算力服务已启动。
           </div>
           <div class="guide-os-mac hidden" style="font-size: 12px;">
             进入解压文件夹并执行以下命令（首次启动会自动创建虚拟环境并安装依赖）：
-            <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 6px; padding: 6px 10px; background: var(--bg-color, #f4f6f9); border-radius: 6px; font-family: ui-monospace, monospace; font-size: 11.5px;">
-              <code style="overflow-x: auto; white-space: nowrap;">cd CGo-Voice && chmod +x start.sh && ./start.sh</code>
-              <button type="button" class="ribbon-btn-sm" style="width: auto; flex-shrink: 0;" onclick="copyText('cd CGo-Voice && chmod +x start.sh && ./start.sh', '已复制启动命令')">
+            <div
+              style="display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 6px; padding: 6px 10px; background: var(--bg-color, #f4f6f9); border-radius: 6px; font-family: ui-monospace, monospace; font-size: 11.5px;">
+              <code
+                style="overflow-x: auto; white-space: nowrap;">cd CGo-Voice && chmod +x start.sh && ./start.sh</code>
+              <button type="button" class="ribbon-btn-sm" style="width: auto; flex-shrink: 0;"
+                onclick="copyText('cd CGo-Voice && chmod +x start.sh && ./start.sh', '已复制启动命令')">
                 <cgo-icon name="copy" size="12"></cgo-icon> 复制
               </button>
             </div>
@@ -1771,7 +1831,8 @@
         </div>
 
         <!-- 步骤 4 -->
-        <div style="background: var(--card-bg, #fff); border: 1px solid var(--border-color, rgba(0,0,0,0.08)); border-radius: 8px; padding: 12px 16px;">
+        <div
+          style="background: var(--card-bg, #fff); border: 1px solid var(--border-color, rgba(0,0,0,0.08)); border-radius: 8px; padding: 12px 16px;">
           <div style="font-weight: 600; font-size: 13px; color: var(--text-main); margin-bottom: 4px;">
             第 4 步：允许浏览器访问“本地网络设备”
           </div>
@@ -1782,15 +1843,20 @@
       </div>
 
       <!-- 底部统一连接控制栏 -->
-      <div style="flex-shrink: 0; padding: 12px 24px 16px 24px; border-top: 1px solid var(--border-color, rgba(0,0,0,0.08)); display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;">
+      <div
+        style="flex-shrink: 0; padding: 12px 24px 16px 24px; border-top: 1px solid var(--border-color, rgba(0,0,0,0.08)); display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;">
         <div style="display: flex; align-items: center; gap: 8px; flex: 1; min-width: 240px;">
           <span style="font-size: 12px; color: var(--text-light); white-space: nowrap;">本地服务地址:</span>
-          <input type="text" id="onlineGuideEndpointInput" class="cgo-native-input" value="http://127.0.0.1:7860" placeholder="http://127.0.0.1:7860" style="flex: 1; font-size: 12px; height: 30px;" />
-          <cgo-button variant="primary" size="sm" icon="refresh" onclick="applyLocalComputeEndpoint(document.getElementById('onlineGuideEndpointInput')?.value)">连接并检测</cgo-button>
+          <input type="text" id="onlineGuideEndpointInput" class="cgo-native-input" value="http://127.0.0.1:7860"
+            placeholder="http://127.0.0.1:7860" style="flex: 1; font-size: 12px; height: 30px;" />
+          <cgo-button variant="primary" size="sm" icon="refresh"
+            onclick="applyLocalComputeEndpoint(document.getElementById('onlineGuideEndpointInput')?.value)">连接并检测</cgo-button>
         </div>
         <div style="display: flex; align-items: center; gap: 8px;">
-          <button type="button" class="nav-btn" style="font-size: 12px; padding: 4px 10px;" onclick="dismissOnlineGuideAuto()" title="以后打开在线版不再自动弹出本向导（仍可从右上角随时打开）">不再自动弹出</button>
-          <button type="button" class="nav-btn" style="font-size: 12px; padding: 4px 10px;" onclick="closeOnlineGuideModal()">关闭</button>
+          <button type="button" class="nav-btn" style="font-size: 12px; padding: 4px 10px;"
+            onclick="dismissOnlineGuideAuto()" title="以后打开在线版不再自动弹出本向导（仍可从右上角随时打开）">不再自动弹出</button>
+          <button type="button" class="nav-btn" style="font-size: 12px; padding: 4px 10px;"
+            onclick="closeOnlineGuideModal()">关闭</button>
         </div>
       </div>
     </div>
