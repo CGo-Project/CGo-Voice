@@ -118,6 +118,32 @@ class VoiceManagerTests(unittest.TestCase):
         self.assertEqual(len(defaults), 2)
         self.assertEqual(len(self.mgr.get_all()), 2)
 
+    def test_skips_dangling_custom_voice_without_audio(self):
+        import json
+
+        dangling = [
+            {
+                "id": "custom_missing",
+                "name": "缺失音色",
+                "category": "custom",
+                "prompt_text": "测试台词",
+                "audio_filename": "custom_missing.wav",
+                "is_preset": False,
+                "created_at": "2026-12-17",
+            },
+            *voices_manager.DEFAULT_VOICES,
+        ]
+        voices_manager.VOICES_JSON.write_text(
+            json.dumps(dangling, ensure_ascii=False, indent=2), encoding="utf-8"
+        )
+        loaded = self.mgr.get_all()
+        self.assertEqual([v["id"] for v in loaded], ["preset_gentle_female", "preset_calm_male"])
+
+        src = self.tmp_dir / "real.wav"
+        src.write_bytes(b"RIFFreal")
+        self.mgr.add_custom_voice("有效音色", "你好", src)
+        self.assertEqual(len(self.mgr.get_all()), 3)
+
 
 class ServerApiAndSecurityTests(unittest.TestCase):
     def setUp(self):

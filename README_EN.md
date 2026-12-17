@@ -70,7 +70,7 @@ The platform introduces an innovative **Microsoft Office Ribbon UI** combined wi
 - **Classic Long-Text Reader**:
   - Smart punctuation segmenter and streaming generation pipeline for narrating long essays, lecture transcripts, and official reports.
 - **One-Click Pretrained Model Hub**:
-  - Built-in model health probe with seamless switching between **ModelScope (fast China mirror)** and HuggingFace, complete with progress tracking and air-gapped offline support.
+  - Built-in model health probe with seamless switching between **HF-Mirror / ModelScope (fast China mirrors)** and HuggingFace, complete with progress tracking and air-gapped offline support.
 - **Microsoft Office Ribbon UI System**:
   - Implements **CGoUI** native Web Components and `/all-emil` spring micro-interactions, complete with dark/light themes and anti-flicker protection.
 
@@ -83,7 +83,7 @@ The built-in hardware probe (`_detect_hardware_cached`) automatically detects an
 | Platform | Acceleration Driver | Precision | Real-Time Factor (RTF) | Recommended Memory | Status |
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | **NVIDIA GPU (x86 Linux / Windows)** | CUDA 11.8 / 12.x native | FP16 Half | **< 0.05** (Ultra-fast) | 4GB+ VRAM (RTX 30/40 series) | 🟢 Recommended |
-| **Apple Silicon (Mac M1 ~ M4)** | Metal MPS + Unified Memory | FP32 / Fallback | **0.2 ~ 0.4** (Seconds) | 8GB+ Unified Memory | 🟢 Native Support |
+| **Apple Silicon (Mac M1 ~ M4)** | Metal MPS + Unified Memory | FP16 / Fallback | **0.2 ~ 0.4** (Seconds) | 8GB+ Unified Memory | 🟢 Native Support |
 | **General CPU (Intel / AMD / Legacy)** | Multi-core OpenMP / AVX | FP32 (16-step mode) | **1.2 ~ 2.0** (Steady) | 8GB+ System RAM | 🟡 Adaptive Mode |
 
 ---
@@ -173,7 +173,7 @@ Click **Model Hub** in the bottom status bar, choose a download mirror, and clic
 # Check local status
 python download_models.py --check-only
 
-# Fast download from ModelScope mirror
+# Fast download from China mirrors (hf-mirror.com + ModelScope)
 python download_models.py
 ```
 
@@ -189,8 +189,9 @@ For offline servers without internet access, pre-download weights on a connected
 ```text
 CGo-Voice/
 ├── server.py              # FastAPI backend (hardware probe, flow matching inference, wiring engine)
-├── download_models.py     # Model detector & mirror download engine (ModelScope / HuggingFace)
+├── download_models.py     # Model detector & mirror download engine (HF-Mirror / ModelScope / HuggingFace)
 ├── voices_manager.py      # Voice library metadata and reference audio persistence
+├── text_normalizer.py     # Chinese TTS text normalizer (numbers, dates, transit lines, punctuation)
 ├── requirements.txt       # Cross-platform Python dependencies
 ├── start.sh               # macOS / Linux one-click launch script
 ├── start.bat              # Windows one-click batch script
@@ -204,14 +205,19 @@ CGo-Voice/
 │   ├── AI_SAFETY_AND_ETHICS.md     # AI safety, ethics & biometric personality rights
 │   └── API_DOCUMENTATION.md        # RESTful API & graph topology protocol
 ├── static/                # Modern Web production workbench (Pure Native Web Standards)
-│   ├── index.html         # Ribbon UI, wiring canvas, phrase table & dialogs
-│   ├── app.js             # Wiring state machine, Web Audio rendering, and hardware probes
-│   ├── style.css          # Dark glassmorphism, Office ribbon theme, typography
+│   ├── index.html         # Ribbon UI, wiring canvas, phrase table, mobile companion & dialogs
+│   ├── app.js             # Global state, hardware/model probes, voice recording & playback
+│   ├── graph.js           # Freeform infinite canvas, Bézier wires & DAG topology solver
+│   ├── mobile.js          # Mobile companion shell, offline queue & LAN/remote pairing
+│   ├── style.css          # Dark glassmorphism, Office ribbon theme, responsive & mobile styles
 │   ├── readme.html        # Embedded interactive feature and open-source documentation
 │   ├── privacy.html       # Local-first privacy and biometric protection policy
-│   ├── cgovoice.png       # Application logo
+│   ├── cgovoice.png       # Application logo (300x300)
+│   ├── cgovoice2.png      # Apple touch icon
 │   ├── favicon.ico        # Browser favicon
 │   └── cgoui/             # CGoUI Web Components design system
+├── tests/                 # Automated regression test suite
+│   └── test_core.py       # Text normalizer, DAG solver, voice manager & API security tests
 ├── voices/                # Stored voice profiles & reference audio samples
 └── outputs/               # Generated branch audios, segment slices, and exported master ZIPs
 ```
@@ -229,6 +235,8 @@ CGo-Voice/
 | `/api/voices` | `GET` | List all available cloned voices | Returns array of voice objects |
 | `/api/voices` | `POST`| Upload and register new cloned voice | `multipart/form-data`: `name`, `prompt_text`, `audio_file` |
 | `/api/voices/{voice_id}`| `DELETE`| Delete a custom cloned voice | Path param `voice_id` |
+| `/api/voices/clear` | `POST`| Remove all custom voices (keep presets) | Returns remaining preset voices |
+| `/api/voices/reset` | `POST`| Restore default preset voice library | Removes custom WAVs and resets metadata |
 | `/api/transcribe` | `POST`| Speech-to-text alignment via FunASR | `multipart/form-data`: `audio_file`, returns `text` |
 | `/api/phrase/realtime`| `POST`| Low-latency realtime WAV synthesis | JSON: `text`, `voice_id`, `speed`, `quality` (`ultra`/`fast`/`standard`) |
 | `/api/phrase/preview` | `POST`| Single-phrase preview synthesis | JSON: `text`, `voice_id`, `speed`, returns `audio_url` |
@@ -236,6 +244,12 @@ CGo-Voice/
 | `/api/tasks/{task_id}`| `GET` | Query task execution status | Returns `progress`, `status`, `audio_url` / `branches` |
 | `/api/graph/synthesize`| `POST`| Submit wiring DAG and batch generate | JSON: `nodes`, `edges`, `branches`, `global_voice_id`, `global_speed` |
 | `/api/graph/export-zip/{task_id}`| `GET` | Export all synthesized branches as ZIP | Returns downloadable `.zip` archive |
+| `/api/mobile/drafts` | `GET` | List mobile companion path/take drafts | Returns up to 30 recent `drafts` |
+| `/api/mobile/drafts/path`| `POST`| Push mobile path draft to desktop inbox | JSON: `title`, `nodes`, `edges`, `summary` |
+| `/api/mobile/drafts/take`| `POST`| Upload mobile take recording (48kHz WAV) | `multipart/form-data`: `title`, `transcript`, `phrase_label`, `audio_file` |
+| `/api/mobile/drafts/{draft_id}`| `DELETE`| Delete a mobile draft and its WAV file | Path param `draft_id` |
+
+> **LAN & Token Protection**: Launch with `--lan` to listen on `0.0.0.0` for mobile companion access, and optionally pass `--token <secret>` (or set `CGOVOICE_TOKEN`) to require `X-CGo-Token` / `Authorization: Bearer` authentication. See [API Documentation](./docs/API_DOCUMENTATION.md).
 
 ---
 

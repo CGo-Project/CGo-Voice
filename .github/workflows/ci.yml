@@ -1,0 +1,51 @@
+name: CGo Voice CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  test-and-lint:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python-version: ["3.10", "3.11"]
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python ${{ matrix.python-version }}
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      - name: Install lightweight test dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install fastapi uvicorn pydantic python-multipart numpy pydub httpx
+
+      - name: Python syntax check
+        run: python -m py_compile server.py download_models.py voices_manager.py text_normalizer.py
+
+      - name: Run unit tests
+        run: python -m unittest discover -s tests -v
+
+      - name: Verify voices.json contains only official presets
+        run: |
+          python -c '
+          import json
+          from pathlib import Path
+          voices = json.loads(Path("voices/voices.json").read_text(encoding="utf-8"))
+          assert isinstance(voices, list) and len(voices) == 2, f"Unexpected voices count: {len(voices)}"
+          for v in voices:
+              assert v.get("is_preset") is True, f"Non-preset voice in repo: {v}"
+              assert not str(v.get("id", "")).startswith("custom_"), f"Custom voice in repo: {v}"
+              assert (Path("voices") / v["audio_filename"]).is_file(), f"Missing preset wav: {v}"
+          print("voices.json preset-only check passed:", [v["id"] for v in voices])
+          '
+
+      - name: Frontend JS syntax check
+        run: node --check static/app.js static/graph.js static/mobile.js

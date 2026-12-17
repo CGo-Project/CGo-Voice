@@ -14,8 +14,6 @@
     (function () {
       var t = localStorage.getItem('app-theme');
       if (t) document.documentElement.setAttribute('data-theme', t);
-      var hm = localStorage.getItem('root_cgo_header_mode') || localStorage.getItem('cgo_header_mode');
-      if (hm) document.documentElement.setAttribute('header-mode', hm);
       var gm = localStorage.getItem('cgo_glass_mode') || 'liquid';
       if (gm) document.documentElement.setAttribute('glass-mode', gm);
       var ua = navigator.userAgent || '';
@@ -70,7 +68,7 @@
   <link rel="stylesheet" href="./cgoui/cgo_element.css?v=261022.215836">
   <link rel="stylesheet" href="./cgoui/cgo_ui.css?v=261022.215836">
   <link rel="stylesheet" href="./cgoui/cgo_components.css?v=261022.215836">
-  <link rel="stylesheet" href="./style.css?v=261124.224500">
+  <link rel="stylesheet" href="./style.css?v=261217.191600">
 
   <!-- CGoUI 标准 Web Components -->
   <script type="module" src="./cgoui/cgo-ui.js?v=261022.215836"></script>
@@ -89,7 +87,7 @@
   </style>
 </head>
 
-<body class="office-app-shell">
+<body class="office-app-shell" header-mode="classic">
 
   <!-- =====================================================================
        1. 微软 Office 风格顶部标题栏 (Title Bar)

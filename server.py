@@ -155,10 +155,13 @@ def _detect_hardware_cached() -> Dict[str, Any]:
     彻底告别芯片型号硬编码，原生跨平台支持
     """
     import platform
-    import torch
+    try:
+        import torch
+    except ImportError:
+        torch = None
 
     # 1. 优先检测 NVIDIA CUDA (Linux / Windows / x86 服务器)
-    if torch.cuda.is_available():
+    if torch is not None and torch.cuda.is_available():
         gpu_name = torch.cuda.get_device_name(0)
         vram_bytes = torch.cuda.get_device_properties(0).total_memory
         vram_gb = round(vram_bytes / (1024 ** 3), 1)
@@ -173,7 +176,7 @@ def _detect_hardware_cached() -> Dict[str, Any]:
         }
 
     # 2. 其次检测 Apple Silicon Metal (MPS 加速)
-    if hasattr(torch.backends, "mps") and torch.backends.mps.is_available():
+    if torch is not None and hasattr(torch.backends, "mps") and torch.backends.mps.is_available():
         chip_desc = "Apple Silicon"
         try:
             res = subprocess.run(["sysctl", "-n", "machdep.cpu.brand_string"], capture_output=True, text=True, timeout=1)
@@ -975,13 +978,13 @@ def synthesize_realtime_wav_bytes(
     """
     低延迟实时语音合成：FP16 + 缓存参考音频张量 + 自适应采样步数 + 内存 WAV 编码（零落盘）
     """
-    from f5_tts.infer.utils_infer import infer_batch_process
-
     hw = detect_hardware()
     safe_quality, nfe_step, cfg_strength = _resolve_realtime_params(quality, hw)
     clean_text = preprocess_chinese_text_for_tts(text).strip()
     if not clean_text:
         return (_encode_wav_bytes(np.zeros(2400, dtype=np.float32), 24000), 0, safe_quality)
+
+    from f5_tts.infer.utils_infer import infer_batch_process
 
     t0 = time.perf_counter()
 
