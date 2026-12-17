@@ -15,14 +15,13 @@ export PIP_INDEX_URL="${PIP_INDEX_URL:-https://pypi.tuna.tsinghua.edu.cn/simple}
 export PIP_EXTRA_INDEX_URL="${PIP_EXTRA_INDEX_URL:-https://pypi.org/simple}"
 export UV_DEFAULT_INDEX="${UV_DEFAULT_INDEX:-$PIP_INDEX_URL}"
 
-# 1. 检查并初始化虚拟环境 (.venv)
-if [ ! -d ".venv" ]; then
+# 1. 检查并初始化虚拟环境 (.venv) 与核心依赖（支持安装中断后自动续装）
+UV_CMD="$(command -v uv 2>/dev/null || echo "$HOME/.local/bin/uv")"
+if [ ! -x ".venv/bin/python" ]; then
     echo "[*] 未检测到虚拟环境，正在自动初始化..."
-    UV_CMD="$(command -v uv 2>/dev/null || echo "$HOME/.local/bin/uv")"
     if [ -x "$UV_CMD" ]; then
         echo "[*] 使用 uv 极速包管理器构建虚拟环境..."
         "$UV_CMD" venv --python 3.10 --prompt "CGo-Voice" || { echo "[!] 虚拟环境创建失败，请检查 Python 3.10+ 环境"; exit 1; }
-        "$UV_CMD" pip install -r requirements.txt --python .venv/bin/python || { echo "[!] 依赖安装失败，请检查网络连接或镜像配置"; exit 1; }
     else
         if ! command -v python3 >/dev/null 2>&1; then
             echo "[!] 未检测到 python3，请先安装 Python 3.10 或更高版本"
@@ -30,6 +29,14 @@ if [ ! -d ".venv" ]; then
         fi
         echo "[*] 使用标准 Python3 venv 构建环境..."
         python3 -m venv .venv || { echo "[!] 虚拟环境创建失败，请确认已安装 python3-venv"; exit 1; }
+    fi
+fi
+
+if ! ".venv/bin/python" -c "import fastapi, f5_tts, funasr" >/dev/null 2>&1; then
+    echo "[*] 正在安装或补齐运行依赖 (首次耗时约 2~5 分钟)..."
+    if [ -x "$UV_CMD" ]; then
+        "$UV_CMD" pip install -r requirements.txt --python .venv/bin/python || { echo "[!] 依赖安装失败，请检查网络连接或镜像配置"; exit 1; }
+    else
         .venv/bin/pip install --upgrade pip || { echo "[!] pip 升级失败，请检查网络连接"; exit 1; }
         .venv/bin/pip install -r requirements.txt || { echo "[!] 依赖安装失败，请检查网络连接或镜像配置"; exit 1; }
     fi
