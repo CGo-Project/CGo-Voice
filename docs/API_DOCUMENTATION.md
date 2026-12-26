@@ -126,6 +126,12 @@
 #### `DELETE /api/voices/{voice_id}`
 删除指定的自定义音色。
 
+#### `POST /api/voices/clear`
+清空所有自定义音色（保留官方示例预置音色），返回当前保留的音色列表。
+
+#### `POST /api/voices/reset`
+删除所有自定义音色文件并将 `voices.json` 重置为官方默认预置音色。
+
 ---
 
 ### 2.4 智能语音识别 (ASR) 接口

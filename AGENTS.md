@@ -67,13 +67,18 @@ CGo-Voice/
                            #  3. FunASR 离线台词对齐与转录
                            #  4. 拓扑搭线图求解器 (DAG 分支批量合成与母带缝合)
                            #  5. RESTful API 路由与静态服务挂载
-├── download_models.py     # 声学大模型探测器与多源镜像下载引擎 (ModelScope / HuggingFace)
+├── download_models.py     # 声学大模型探测器与多源镜像下载引擎 (HF-Mirror / ModelScope / HuggingFace)
 ├── voices_manager.py      # 用户音色库管理类 (元数据 voices.json、参考音频保存与试听校验)
+├── text_normalizer.py     # 中文 TTS 文本规范化器 (数字/时间/线路/标点展开)
 ├── requirements.txt       # Python 跨平台运行依赖
 ├── start.sh / start.bat   # macOS / Linux / Windows 一键自适应环境启动脚本
+├── tests/
+│   └── test_core.py       # 核心回归与安全单元测试 (文本规范化、DAG、音色库、API 鉴权)
 └── static/                # 纯原生 Web 工作台：
-    ├── index.html         # Office Ribbon 选项卡、连线画布网络、表格清单、底模与算力弹窗
-    ├── app.js             # 拓扑连线状态机、贝塞尔曲线绘制、硬件探针、Web Audio 录音播放
+    ├── index.html         # Office Ribbon 选项卡、连线画布网络、表格清单、移动端伴侣与弹窗
+    ├── app.js             # 全局状态、硬件探针、音色录制克隆、Web Audio 录音播放
+    ├── graph.js           # 苹果无边记无边界画布、贝塞尔曲线与 DAG 拓扑求解
+    ├── mobile.js          # 移动端伴侣壳层交互、离线暂存队列与局域网/远程配对
     ├── style.css          # 暗黑玻璃拟态、Office Ribbon 样式系统、物理微交互动画
     ├── readme.html        # 界面内置功能与开源技术说明独立页面
     ├── privacy.html       # 本地隐私政策与人声生物数据保护说明
@@ -120,7 +125,7 @@ CGo-Voice/
 ## 5. Agent 代码修改自检流水线
 
 在向用户交付修改前，AI Agent 必须严格执行以下自检：
-1. **Python 语法校验**：在终端运行 `python3 -m py_compile server.py download_models.py voices_manager.py`，确认无语法错误；
+1. **Python 语法与单测校验**：在终端运行 `.venv/bin/python -m py_compile server.py download_models.py voices_manager.py text_normalizer.py` 与 `.venv/bin/python -m unittest discover -s tests -v`，确认无语法错误且全部用例通过；
 2. **静态文件路径校验**：确认静态页面引用的 JS/CSS 均使用相对路径或挂载路径，未破坏 `cgoui` 资源引用；
 3. **图标合规检查**：排查修改的代码中是否有硬编码的 Emoji，全部替换为 `<cgo-icon>`；
 4. **服务连通性验证**：确认 `server.py` 能够在端口正常监听，并在修改重要逻辑后更新前端引用的缓存版本号（如 `?v=261017...`）。

@@ -70,7 +70,7 @@
 - **经典长文本朗读 (Text Reader)**：
   - 面向小说讲座、文稿与长篇通报的智能分句器，提供标点符号自适应切分与流式生成流水线，大段文字轻松朗读。
 - **一键式声学底模管理中心 (Model Hub)**：
-  - 内置模型健康探测器，提供 **ModelScope (国内极速镜像)** 与 HuggingFace 官方源实时切换，支持可视化带进度条下载与离线内网手动导入。
+  - 内置模型健康探测器，支持 **HF-Mirror 国内极速镜像 + ModelScope** 与 HuggingFace 官方源实时切换，支持可视化带进度条下载与离线内网手动导入。
 - **微软 Office Ribbon 现代化视觉交互**：
   - 深度融合 **CGoUI** 标准设计系统与 `/all-emil` 物理弹性微交互，完美适配深浅色模式（Dark/Light）与防闪烁策略，提供高阶沉浸式桌面生产力体验。
 
@@ -83,7 +83,7 @@
 | 硬件平台 | 适用驱动 / 架构 | 计算精度 | 推理延迟 (RTF) | 内存 / 显存建议 | 状态 |
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | **NVIDIA 独立显卡 (x86 Linux / Windows)** | CUDA 11.8 / 12.x 原生加速 | FP16 半精度 | **< 0.05** (极速实时) | 4GB+ 独立显存 (RTX 30/40系等) | 🟢 官方推荐 |
-| **Apple Silicon (Mac M1 ~ M4 系列)** | Metal MPS + 统一内存 | FP32 / Fallback | **0.2 ~ 0.4** (秒级吞吐) | 8GB+ 统一系统内存 | 🟢 原生支持 |
+| **Apple Silicon (Mac M1 ~ M4 系列)** | Metal MPS + 统一内存 | FP16 / Fallback | **0.2 ~ 0.4** (秒级吞吐) | 8GB+ 统一系统内存 | 🟢 原生支持 |
 | **通用 CPU (Intel / AMD / 老旧服务器)** | 多核 OpenMP / AVX 指令集 | FP32 (16 步高效求解) | **1.2 ~ 2.0** (平稳可用) | 8GB+ 系统内存 | 🟡 自适应降级 |
 
 ---
@@ -160,7 +160,7 @@ start.bat
 ```
 
 - **可视化拉线搭接**：拖动端口引出高弹性贝塞尔曲线，自动吸附目标短语端口。
-- **一键载入标准模板**：在 Ribbon 栏中点击 **“载入地铁链路”**，即可秒级生成 `A -> C1..C4 -> B` 标准拓扑。
+- **一键载入标准模板**：在 Ribbon 栏中点击 **“大兴机场线模板”** 或 **“30站干线演示”**，即可秒级生成 `A -> C1..Cn -> B` 标准拓扑。
 - **批量拓扑求解合成**：点击 **“批量合成支路”**，系统全自动进行深度优先路径推导，将公共前缀、车站变化段与尾部提示拼接并由声学大模型流水线高速生成完整音频文件。
 - **母带一键打包**：直接导出全线音频母带包 (`.zip`)，包含各支路独立音频及完整拼接母带。
 
@@ -173,7 +173,7 @@ start.bat
 2. **FunASR 工业级台词转录模型** (`paraformer-zh`，约 800MB)
 
 ### 方式 1：Web 工作台一键极速下载（强烈推荐）
-打开浏览器进入工作台，点击底部状态栏 **【底模管理中心】**，选择国内镜像源，点击 **“一键高速下载全部底模”**，即可在界面中直观查看下载进度条。
+打开浏览器进入工作台，点击底部状态栏 **【底模管理中心】**，选择 **ModelScope / HF 国内极速镜像 (推荐)**，点击 **“一键高速下载全部底模”**，即可在界面中直观查看下载进度条（F5-TTS / Vocos 通过 `hf-mirror.com` 拉取，FunASR 通过 ModelScope 拉取）。
 
 ### 方式 2：命令行预检与预载
 在启动服务前，亦可通过命令行直接预先拉取模型权重：
@@ -181,7 +181,7 @@ start.bat
 # 检查本地模型是否存在
 python download_models.py --check-only
 
-# 一键高速下载（默认使用国内 ModelScope 极速镜像节点）
+# 一键高速下载（默认使用 hf-mirror.com + ModelScope 国内极速节点）
 python download_models.py
 ```
 
@@ -197,8 +197,9 @@ python download_models.py
 ```text
 CGo-Voice/
 ├── server.py              # FastAPI 核心主后端 (硬件探针、流匹配调度、音色 API、连线拓扑图引擎)
-├── download_models.py     # 声学大模型探测器与多源镜像下载引擎 (ModelScope / HuggingFace)
+├── download_models.py     # 声学大模型探测器与多源镜像下载引擎 (HF-Mirror / ModelScope / HuggingFace)
 ├── voices_manager.py      # 音色库元数据与持久化管理 (元数据 JSON、参考音频校验)
+├── text_normalizer.py     # 中文 TTS 文本规范化器 (数字/时间/线路/标点展开)
 ├── requirements.txt       # 统一跨平台 Python 运行依赖清单
 ├── start.sh               # macOS / Linux 一键环境自检与自适应启动脚本
 ├── start.bat              # Windows 一键环境自检与启动批处理脚本
@@ -212,14 +213,19 @@ CGo-Voice/
 │   ├── AI_SAFETY_AND_ETHICS.md     # AI 声音安全伦理与人格权守则
 │   └── API_DOCUMENTATION.md        # RESTful API 与拓扑协议技术规范
 ├── static/                # 现代化 Web 前端生产力工作台 (纯原生 Web 标准构建)
-│   ├── index.html         # Ribbon 功能区、连线画布网络、短语表格与弹窗
-│   ├── app.js             # 拓扑连线状态机、硬件探针、Web Audio 播放与录音
-│   ├── style.css          # 暗黑玻璃拟态、微软 Office 标准主题与排版系统
+│   ├── index.html         # Ribbon 功能区、连线画布网络、短语表格、移动端伴侣与弹窗
+│   ├── app.js             # 全局状态、硬件/底模探针、音色录制克隆与播放器逻辑
+│   ├── graph.js           # 苹果无边记无边界画布、贝塞尔电线与 DAG 拓扑求解引擎
+│   ├── mobile.js          # 移动端伴侣壳层交互、离线暂存队列与局域网/远程算力配对
+│   ├── style.css          # 暗黑玻璃拟态、微软 Office 标准主题、响应式与移动端样式系统
 │   ├── readme.html        # 界面内置功能与开源技术说明独立主页
 │   ├── privacy.html       # 本地隐私保护与人声数据安全说明
-│   ├── cgovoice.png       # 项目官方标志 (单色/透明背景)
+│   ├── cgovoice.png       # 项目官方标志 (300x300)
+│   ├── cgovoice2.png      # 移动端 Apple Touch 图标
 │   ├── favicon.ico        # 网页标志图标
 │   └── cgoui/             # CGoUI 标准原生 Web Components 组件库体系
+├── tests/                 # 核心自动化回归测试套件
+│   └── test_core.py       # 文本规范化、DAG 求解、音色管理与接口安全单测
 ├── voices/                # 用户创建的音色库与参考音频存储目录
 └── outputs/               # 生成的支路音频、切片及导出母带存储目录
 ```
@@ -239,6 +245,8 @@ CGo-Voice/
 | `/api/voices` | `GET` | 获取当前本地音色库清单 | 返回各音色 `id`, `name`, `prompt_text`, `audio_filename` 等 |
 | `/api/voices` | `POST`| 创建并保存新的克隆音色 | `multipart/form-data`: `name`, `prompt_text`, `audio_file` |
 | `/api/voices/{voice_id}`| `DELETE`| 删除指定自定义克隆音色 | 路径参数 `voice_id` |
+| `/api/voices/clear` | `POST`| 清空所有自定义音色（保留官方示例） | 返回清理后保留的预置音色列表 |
+| `/api/voices/reset` | `POST`| 重置音色库为官方默认预置音色 | 删除自定义音频并恢复初始配置 |
 | `/api/transcribe` | `POST`| 上传音频并自动提取台词文本 (FunASR) | `multipart/form-data`: `audio_file`，返回 `text` 转录结果 |
 | `/api/phrase/realtime`| `POST`| 实时低延迟语音合成（内存直出 WAV） | JSON: `text`, `voice_id`, `speed`, `quality` (`ultra`/`fast`/`standard`) |
 | `/api/phrase/preview` | `POST`| 单句短语快速试听并落盘预览 | JSON: `text`, `voice_id`, `speed`，返回 `audio_url` |
@@ -246,6 +254,12 @@ CGo-Voice/
 | `/api/tasks/{task_id}`| `GET` | 查询异步长文本或图合成任务进度 | 返回 `progress`, `status`, `audio_url` / `branches` |
 | `/api/graph/synthesize`| `POST`| 提交搭线拓扑图并批量生成各支路音频 | JSON: `nodes`, `edges`, `branches`, `global_voice_id`, `global_speed` |
 | `/api/graph/export-zip/{task_id}`| `GET` | 打包下载整组支路生成音频母带 ZIP | 返回可下载的 `.zip` 压缩包 |
+| `/api/mobile/drafts` | `GET` | 获取移动端推送的路径草稿与补录干声 | 返回 `drafts` 列表（最多保留 30 条） |
+| `/api/mobile/drafts/path`| `POST`| 上传移动端简易路径草稿到桌面收件箱 | JSON: `title`, `nodes`, `edges`, `summary` |
+| `/api/mobile/drafts/take`| `POST`| 上传移动端补录干声并转码为 48kHz WAV | `multipart/form-data`: `title`, `transcript`, `phrase_label`, `audio_file` |
+| `/api/mobile/drafts/{draft_id}`| `DELETE`| 删除指定移动端草稿及关联干声文件 | 路径参数 `draft_id` |
+
+> **局域网与口令保护**：启动时可附加 `--lan` 开启局域网监听（供手机伴侣访问），并可通过 `--token <口令>`（或环境变量 `CGOVOICE_TOKEN`）启用 `X-CGo-Token` / `Authorization: Bearer` 鉴权。详情见 [API 文档](./docs/API_DOCUMENTATION.md)。
 
 ---
 

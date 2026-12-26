@@ -44,7 +44,19 @@ class VoiceManager:
         try:
             with open(VOICES_JSON, "r", encoding="utf-8") as f:
                 data = json.load(f)
-                return data if isinstance(data, list) else []
+                if not isinstance(data, list):
+                    return []
+                valid = []
+                for v in data:
+                    if not isinstance(v, dict):
+                        continue
+                    if v.get("is_preset", False):
+                        valid.append(v)
+                    else:
+                        fname = v.get("audio_filename", "")
+                        if isinstance(fname, str) and fname and (VOICES_DIR / fname).is_file():
+                            valid.append(v)
+                return valid
         except Exception:
             return []
 

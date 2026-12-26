@@ -182,7 +182,7 @@
         <span>隐私政策与人声生物数据保护说明</span>
       </h1>
       <div class="meta-line">
-        最后修订版本：2026 年 10 月 17 日 · 适用范围：CGo Voice 全平台客户端与 Web 播音工作台
+        最后修订版本：2026 年 12 月 17 日 · 适用范围：CGo Voice 全平台客户端与 Web 播音工作台
       </div>
 
       <div class="highlight-banner">
@@ -199,11 +199,13 @@
       </ul>
 
       <h2>2. 浏览器本地存储 (Local Storage) 说明</h2>
-      <p>为保障良好的使用体验，本平台仅在您的浏览器 <code>localStorage</code> 中存储必要的轻量偏好设置：</p>
+      <p>为保障良好的使用体验，本平台仅在您的浏览器 <code>localStorage</code> 中存储必要的轻量偏好与本地连接状态：</p>
       <ul>
         <li><code>app-theme</code>：记录您偏好的界面主题（深色 Dark / 浅色 Light / 跟随系统）；</li>
-        <li><code>active-ribbon-tab</code>：记录您上次使用的 Ribbon 功能区选项卡；</li>
-        <li>上述存储纯属无害的界面状态偏好，不包含任何个人身份信息 (PII)。</li>
+        <li><code>office_ribbon_collapsed</code>：记录桌面端 Ribbon 功能区的折叠/展开状态；</li>
+        <li><code>cgo_voice_api_base</code> / <code>cgo_voice_api_token</code> / <code>cgo_voice_hide_online_guide</code>：仅在您连接局域网/本地算力主机时，于本机浏览器保存算力地址、可选访问口令与引导弹窗偏好；</li>
+        <li><strong>移动端离线暂存队列</strong>：手机伴侣离线采集的录音与草稿仅暂存于本机浏览器存储中，待您手动点击同步后直接发送至您指定的算力电脑，不经过任何第三方服务器。</li>
+        <li>上述存储均纯属本地端状态，不包含任何遥测追踪，也不会向任何第三方上报。</li>
       </ul>
 
       <h2>3. 使用者合规责任与知情同意要求</h2>

@@ -75,6 +75,21 @@ body.office-app-shell {
   overflow-wrap: break-word;
 }
 
+/* 禁用 CGoUI 2.0 顶部渐变遮罩与移动端状态栏渐变填充（桌面端 + 移动端） */
+:root body.office-app-shell::before,
+:root[header-mode="floating"] body.office-app-shell::before,
+:root[data-header-mode="floating"] body.office-app-shell::before,
+body.office-app-shell .floating-header-scrim,
+body.office-app-shell .mobile-status-bar-fill {
+  display: none !important;
+  content: none !important;
+  background: none !important;
+  opacity: 0 !important;
+  visibility: hidden !important;
+  height: 0 !important;
+  pointer-events: none !important;
+}
+
 :where(a, code) {
   overflow-wrap: anywhere;
 }
