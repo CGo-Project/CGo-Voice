@@ -58,6 +58,7 @@ voices/clean_*
 voices/temp_*
 voices/asr_tmp_*
 voices/*.tmp
+voices/voices.json
 
 # 5. 操作系统与编辑器临时文件
 .DS_Store
@@ -82,7 +83,6 @@ logs/
 # 7. 线上纯静态分发构建脚本与产物
 build_dist.py
 dist/
-voices/voices.json
 
 # 8. 外挂引擎插件 (GPL-3.0 隔离目录) 与用户本地语气矫正录音
 plugins/

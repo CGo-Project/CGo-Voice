@@ -402,6 +402,7 @@ async function checkModelHubStatus(isManual = false) {
 
   try {
     const res = await apiFetch('/api/models/status');
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const data = await res.json();
     window.systemModelStatus = data;
 
@@ -540,6 +541,7 @@ function startPollingModelDownload() {
   modelDownloadPollTimer = setInterval(async () => {
     try {
       const res = await apiFetch('/api/models/progress');
+      if (!res.ok) return;
       const data = await res.json();
 
       const textEl = document.getElementById('modelProgressText');

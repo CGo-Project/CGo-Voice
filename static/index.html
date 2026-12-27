@@ -486,7 +486,7 @@
       </div>
 
       <!-- 连接地址表单 -->
-      <div class="mobile-card">
+      <form class="mobile-card" autocomplete="off" onsubmit="event.preventDefault(); connectMobileEndpoint();">
         <div class="mobile-field">
           <label for="mobileEndpointInput">算力计算机地址（局域网 IP 或远程 HTTPS）</label>
           <input type="url" id="mobileEndpointInput" class="mobile-input" inputmode="url" autocapitalize="none"
@@ -496,8 +496,8 @@
 
         <div class="mobile-field hidden" id="mobileTokenFieldWrap">
           <label for="mobileTokenInput">访问口令（可选，若主机启用了 --token）</label>
-          <input type="password" id="mobileTokenInput" class="mobile-input" autocapitalize="none" autocorrect="off"
-            spellcheck="false" placeholder="输入算力主机设置的访问口令">
+          <input type="password" id="mobileTokenInput" class="mobile-input" autocomplete="off" autocapitalize="none"
+            autocorrect="off" spellcheck="false" placeholder="输入算力主机设置的访问口令">
         </div>
 
         <div class="mobile-alert-box hidden" id="mobileMixedContentAlert">
@@ -527,7 +527,7 @@
           <div class="mobile-recent-title">最近连接的主机</div>
           <div class="mobile-recent-list" id="mobileRecentEndpoints"></div>
         </div>
-      </div>
+      </form>
 
       <!-- 双场景引导 -->
       <div class="mobile-card">
