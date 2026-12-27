@@ -4,6 +4,7 @@ CGo Voice - 双引擎零样本声线重配 (Zero-Shot Voice Conversion) 引擎
 2. 外挂引擎: Seed-VC (Plachtaa/seed-vc, GPL-3.0) —— 严格外部独立子进程隔离，仓库内零 GPL 源码
 """
 
+import importlib.machinery
 import importlib.util
 import os
 import re
@@ -174,6 +175,13 @@ def _import_chatterbox_s3gen():
     轻量级无副作用导入 chatterbox.models.s3gen / s3tokenizer。
     跳过 chatterbox/__init__.py，避免触发 perth / spacy-pkuseg / pykakasi / transformers==5.2 冲突。
     """
+    cb_mod = sys.modules.get("chatterbox")
+    if cb_mod is not None and getattr(cb_mod, "__spec__", None) is None and getattr(cb_mod, "__path__", None):
+        cb_spec = importlib.machinery.ModuleSpec("chatterbox", loader=None, is_package=True)
+        cb_spec.submodule_search_locations = list(cb_mod.__path__)
+        cb_mod.__spec__ = cb_spec
+        cb_mod.__package__ = "chatterbox"
+
     if "chatterbox.models.s3gen" in sys.modules and "chatterbox.models.s3tokenizer" in sys.modules:
         from chatterbox.models.s3gen import S3GEN_SR, S3Gen
         from chatterbox.models.s3tokenizer import S3_SR
@@ -187,10 +195,17 @@ def _import_chatterbox_s3gen():
     if "chatterbox" not in sys.modules:
         cb_pkg = types.ModuleType("chatterbox")
         cb_pkg.__path__ = [str(cb_root)]
+        cb_pkg.__package__ = "chatterbox"
+        cb_pkg.__spec__ = spec
         sys.modules["chatterbox"] = cb_pkg
     if "chatterbox.models" not in sys.modules:
+        models_dir = str(cb_root / "models")
         cb_models = types.ModuleType("chatterbox.models")
-        cb_models.__path__ = [str(cb_root / "models")]
+        cb_models.__path__ = [models_dir]
+        cb_models.__package__ = "chatterbox.models"
+        models_spec = importlib.machinery.ModuleSpec("chatterbox.models", loader=None, is_package=True)
+        models_spec.submodule_search_locations = [models_dir]
+        cb_models.__spec__ = models_spec
         sys.modules["chatterbox.models"] = cb_models
 
     from chatterbox.models.s3gen import S3GEN_SR, S3Gen
@@ -211,8 +226,8 @@ class ChatterboxVCEngine:
 
     def _load_unlocked(self, device: str) -> None:
         import torch
-        from huggingface_hub import hf_hub_download
         from safetensors.torch import load_file
+        from download_models import download_hf_file_with_fallback
 
         S3Gen, s3gen_sr, s3_sr = _import_chatterbox_s3gen()
         self._s3gen_sr = int(s3gen_sr)
@@ -236,10 +251,11 @@ class ChatterboxVCEngine:
                 self._unload_unlocked()
 
         print(f"[CGo Voice · VC] 正在加载内置 Chatterbox-VC (S3Gen, device={target_dev})...")
-        ckpt_path = hf_hub_download(
+        ckpt_path = download_hf_file_with_fallback(
             repo_id="ResembleAI/chatterbox",
             filename="s3gen.safetensors",
-            endpoint=os.environ.get("HF_ENDPOINT", "https://hf-mirror.com"),
+            mirror=os.environ.get("HF_ENDPOINT", "https://hf-mirror.com"),
+            prefer_local=True,
         )
         s3gen = S3Gen()
         state = load_file(str(ckpt_path), device="cpu")

@@ -14,6 +14,7 @@ import argparse
 import importlib.util
 import subprocess
 from pathlib import Path
+from typing import Optional
 
 # 默认启用国内极速镜像
 os.environ.setdefault("HF_ENDPOINT", "https://hf-mirror.com")
@@ -26,10 +27,21 @@ CHATTERBOX_LIGHT_DEPS = [
 ]
 
 
+def _is_package_installed(pkg: str) -> bool:
+    mod = sys.modules.get(pkg)
+    if mod is not None:
+        if getattr(mod, "__spec__", None) is not None or getattr(mod, "__path__", None) or getattr(mod, "__file__", None):
+            return True
+    try:
+        return importlib.util.find_spec(pkg) is not None
+    except ValueError:
+        return pkg in sys.modules
+
+
 def is_chatterbox_runtime_installed():
     """检查内置 Chatterbox-VC (S3Gen) 所需 Python 包是否已安装（不触发模块执行）。"""
     required = ["chatterbox", "conformer", "diffusers", "s3tokenizer", "librosa"]
-    missing = [pkg for pkg in required if importlib.util.find_spec(pkg) is None]
+    missing = [pkg for pkg in required if not _is_package_installed(pkg)]
     return len(missing) == 0, missing
 
 
@@ -192,13 +204,89 @@ def check_models_status():
     }
 
 
+def _sync_hf_endpoint(endpoint: str) -> str:
+    clean = (endpoint or "").strip().rstrip("/") or "https://huggingface.co"
+    template = f"{clean}/{{repo_id}}/resolve/{{revision}}/{{filename}}"
+    os.environ["HF_ENDPOINT"] = clean
+    try:
+        import huggingface_hub.constants as hf_consts
+        import huggingface_hub.file_download as hf_fd
+
+        hf_consts.ENDPOINT = clean
+        hf_consts.HUGGINGFACE_CO_URL_TEMPLATE = template
+        hf_fd.HUGGINGFACE_CO_URL_TEMPLATE = template
+        for mod_name, mod in list(sys.modules.items()):
+            if not mod_name.startswith("huggingface_hub") or mod is None:
+                continue
+            if isinstance(getattr(mod, "ENDPOINT", None), str):
+                setattr(mod, "ENDPOINT", clean)
+            if isinstance(getattr(mod, "HUGGINGFACE_CO_URL_TEMPLATE", None), str):
+                setattr(mod, "HUGGINGFACE_CO_URL_TEMPLATE", template)
+    except Exception:
+        pass
+    return clean
+
+
+def _build_hf_endpoint_candidates(mirror: Optional[str] = None):
+    if mirror is not None:
+        primary = mirror.strip().rstrip("/") or "https://huggingface.co"
+    else:
+        primary = os.environ.get("HF_ENDPOINT", "https://hf-mirror.com").strip().rstrip("/") or "https://huggingface.co"
+
+    candidates = [primary]
+    if primary == "https://hf-mirror.com":
+        candidates.append("https://huggingface.co")
+    elif primary == "https://huggingface.co":
+        candidates.append("https://hf-mirror.com")
+    else:
+        for ep in ("https://huggingface.co", "https://hf-mirror.com"):
+            if ep not in candidates:
+                candidates.append(ep)
+    return candidates
+
+
+def download_hf_file_with_fallback(
+    repo_id: str,
+    filename: str,
+    mirror: Optional[str] = None,
+    progress_callback=None,
+    prefer_local: bool = True,
+) -> str:
+    """本地缓存优先 + hf-mirror.com ↔ huggingface.co 自动回退下载。"""
+    from huggingface_hub import hf_hub_download
+
+    if prefer_local:
+        try:
+            return hf_hub_download(
+                repo_id=repo_id,
+                filename=filename,
+                local_files_only=True,
+            )
+        except Exception:
+            pass
+
+    endpoints = _build_hf_endpoint_candidates(mirror)
+    errors = []
+    for idx, ep in enumerate(endpoints):
+        if idx > 0:
+            msg = f"镜像节点暂不可用，正在自动切换至 {ep} 下载..."
+            print(f"  [!] {msg}")
+            if progress_callback:
+                progress_callback(msg, 65)
+        _sync_hf_endpoint(ep)
+        try:
+            return hf_hub_download(
+                repo_id=repo_id,
+                filename=filename,
+                endpoint=ep,
+            )
+        except Exception as e:
+            errors.append(f"{ep}: {e}")
+    raise RuntimeError("所有模型源均下载失败: " + " | ".join(errors))
+
+
 def download_chatterbox_vc_model(mirror="https://hf-mirror.com", progress_callback=None, install_runtime=True):
     """按需下载可选的内置 Chatterbox-VC (S3Gen) 权重，并可选补装轻量运行时。"""
-    if mirror and str(mirror).strip():
-        os.environ["HF_ENDPOINT"] = str(mirror).strip()
-    else:
-        os.environ["HF_ENDPOINT"] = "https://huggingface.co"
-
     if install_runtime:
         if progress_callback:
             progress_callback("正在检查内置 Chatterbox-VC 运行时依赖...", 10)
@@ -209,11 +297,12 @@ def download_chatterbox_vc_model(mirror="https://hf-mirror.com", progress_callba
         progress_callback("正在从镜像拉取 Chatterbox-VC (s3gen.safetensors, 约 1.0GB)...", 60)
     print("\n[VC] 正在校验/下载 Chatterbox-VC S3Gen 底模...")
     try:
-        from huggingface_hub import hf_hub_download
-        local_path = hf_hub_download(
+        local_path = download_hf_file_with_fallback(
             repo_id="ResembleAI/chatterbox",
             filename="s3gen.safetensors",
-            endpoint=os.environ["HF_ENDPOINT"],
+            mirror=mirror,
+            progress_callback=progress_callback,
+            prefer_local=True,
         )
         print(f"  ✓ Chatterbox-VC S3Gen 模型就绪: {local_path}")
         if progress_callback:
@@ -229,10 +318,8 @@ def download_models(mirror="https://hf-mirror.com", progress_callback=None):
     """
     下载所需的声学大模型与 ASR 模型
     """
-    if mirror and str(mirror).strip():
-        os.environ["HF_ENDPOINT"] = str(mirror).strip()
-    else:
-        os.environ["HF_ENDPOINT"] = "https://huggingface.co"
+    endpoints = _build_hf_endpoint_candidates(mirror)
+    _sync_hf_endpoint(endpoints[0])
         
     print("=" * 60)
     print("  CGo Voice · 预训练声学大模型自动配置与下载器")
@@ -243,16 +330,30 @@ def download_models(mirror="https://hf-mirror.com", progress_callback=None):
     if progress_callback:
         progress_callback("正在准备获取 F5-TTS 连续流匹配扩散大模型 (约 1.2GB)...", 20)
     print("\n[1/2] 正在校验/下载 F5-TTS 与 Vocos 声学底模...")
-    try:
-        from f5_tts.api import F5TTS
-        # 初始化时会通过 cached_path 自动从 HuggingFace/hf-mirror 下载到本地缓存
-        # 强制指定设备为 cpu，仅触发模型拉取
-        _ = F5TTS(device="cpu")
-        print("  ✓ F5-TTS 与 Vocos 模型就绪！")
-    except Exception as e:
-        print(f"  ✕ F5-TTS 模型获取出现异常: {e}")
+    f5_errors = []
+    f5_ok = False
+    for idx, ep in enumerate(endpoints):
+        if idx > 0:
+            msg = f"镜像节点暂不可用，正在自动切换至 {ep} 重试 F5-TTS..."
+            print(f"  [!] {msg}")
+            if progress_callback:
+                progress_callback(msg, 35)
+        _sync_hf_endpoint(ep)
+        try:
+            from f5_tts.api import F5TTS
+            # 初始化时会通过 cached_path 自动从 HuggingFace/hf-mirror 下载到本地缓存
+            # 强制指定设备为 cpu，仅触发模型拉取
+            _ = F5TTS(device="cpu")
+            print("  ✓ F5-TTS 与 Vocos 模型就绪！")
+            f5_ok = True
+            break
+        except Exception as e:
+            f5_errors.append(f"{ep}: {e}")
+    if not f5_ok:
+        err_msg = " | ".join(f5_errors)
+        print(f"  ✕ F5-TTS 模型获取出现异常: {err_msg}")
         if progress_callback:
-            progress_callback(f"F5-TTS 下载异常: {e}", -1)
+            progress_callback(f"F5-TTS 下载异常: {err_msg}", -1)
         return False
 
     # 2. 预载 FunASR

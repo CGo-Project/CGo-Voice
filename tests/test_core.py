@@ -100,6 +100,112 @@ class DownloadModelsTests(unittest.TestCase):
             hf_c, _ = download_models.get_cache_paths()
             self.assertEqual(hf_c, Path("/tmp/hf_test_hub"))
 
+    def test_download_hf_file_with_fallback_recovers_from_mirror_error(self):
+        import huggingface_hub
+        import huggingface_hub.constants as hf_consts
+        import huggingface_hub.file_download as hf_fd
+
+        orig_env = os.environ.get("HF_ENDPOINT")
+        orig_const = getattr(hf_consts, "ENDPOINT", None)
+        orig_const_tpl = getattr(hf_consts, "HUGGINGFACE_CO_URL_TEMPLATE", None)
+        orig_fd_tpl = getattr(hf_fd, "HUGGINGFACE_CO_URL_TEMPLATE", None)
+        try:
+            # 0. Regression: switching from hf-mirror.com to huggingface.co updates URL template & hf_hub_url
+            download_models._sync_hf_endpoint("https://hf-mirror.com")
+            download_models._sync_hf_endpoint("https://huggingface.co")
+            self.assertTrue(hf_fd.HUGGINGFACE_CO_URL_TEMPLATE.startswith("https://huggingface.co/"))
+            resolved_url = hf_fd.hf_hub_url(
+                "ResembleAI/chatterbox",
+                "s3gen.safetensors",
+                endpoint="https://huggingface.co",
+            )
+            self.assertEqual(
+                resolved_url,
+                "https://huggingface.co/ResembleAI/chatterbox/resolve/main/s3gen.safetensors",
+            )
+
+            # 1. prefer_local=True hits local cache without any remote endpoint call
+            calls = []
+
+            def fake_local_hit(**kwargs):
+                calls.append(kwargs)
+                if kwargs.get("local_files_only"):
+                    return "/tmp/cached/s3gen.safetensors"
+                raise AssertionError("Should not attempt remote download on local cache hit")
+
+            with mock.patch.object(huggingface_hub, "hf_hub_download", side_effect=fake_local_hit):
+                res = download_models.download_hf_file_with_fallback(
+                    repo_id="ResembleAI/chatterbox",
+                    filename="s3gen.safetensors",
+                    mirror="https://hf-mirror.com",
+                    prefer_local=True,
+                )
+            self.assertEqual(res, "/tmp/cached/s3gen.safetensors")
+            self.assertEqual(len(calls), 1)
+            self.assertTrue(calls[0].get("local_files_only"))
+
+            # 2. hf-mirror fails (simulating 308 -> LocalEntryNotFoundError) -> falls back to huggingface.co
+            calls.clear()
+            progress_msgs = []
+
+            def fake_mirror_fail(**kwargs):
+                calls.append(kwargs)
+                if kwargs.get("local_files_only"):
+                    raise FileNotFoundError("not cached")
+                if kwargs.get("endpoint") == "https://hf-mirror.com":
+                    raise RuntimeError("LocalEntryNotFoundError on 308")
+                return "/tmp/remote/s3gen.safetensors"
+
+            with mock.patch.object(huggingface_hub, "hf_hub_download", side_effect=fake_mirror_fail):
+                res = download_models.download_hf_file_with_fallback(
+                    repo_id="ResembleAI/chatterbox",
+                    filename="s3gen.safetensors",
+                    mirror="https://hf-mirror.com",
+                    progress_callback=lambda msg, pct: progress_msgs.append((msg, pct)),
+                    prefer_local=True,
+                )
+            self.assertEqual(res, "/tmp/remote/s3gen.safetensors")
+            self.assertEqual([c.get("endpoint") for c in calls if not c.get("local_files_only")], [
+                "https://hf-mirror.com",
+                "https://huggingface.co",
+            ])
+            self.assertTrue(any("huggingface.co" in msg for msg, _ in progress_msgs))
+
+            # 3. Reverse fallback: huggingface.co fails -> falls back to hf-mirror.com
+            calls.clear()
+
+            def fake_official_fail(**kwargs):
+                calls.append(kwargs)
+                if kwargs.get("local_files_only"):
+                    raise FileNotFoundError("not cached")
+                if kwargs.get("endpoint") == "https://huggingface.co":
+                    raise RuntimeError("official endpoint unreachable")
+                return "/tmp/mirror/s3gen.safetensors"
+
+            with mock.patch.object(huggingface_hub, "hf_hub_download", side_effect=fake_official_fail):
+                res = download_models.download_hf_file_with_fallback(
+                    repo_id="ResembleAI/chatterbox",
+                    filename="s3gen.safetensors",
+                    mirror="",
+                    prefer_local=True,
+                )
+            self.assertEqual(res, "/tmp/mirror/s3gen.safetensors")
+            self.assertEqual([c.get("endpoint") for c in calls if not c.get("local_files_only")], [
+                "https://huggingface.co",
+                "https://hf-mirror.com",
+            ])
+        finally:
+            if orig_env is None:
+                os.environ.pop("HF_ENDPOINT", None)
+            else:
+                os.environ["HF_ENDPOINT"] = orig_env
+            if orig_const is not None:
+                download_models._sync_hf_endpoint(orig_const)
+            if orig_const_tpl is not None:
+                hf_consts.HUGGINGFACE_CO_URL_TEMPLATE = orig_const_tpl
+            if orig_fd_tpl is not None:
+                hf_fd.HUGGINGFACE_CO_URL_TEMPLATE = orig_fd_tpl
+
 
 class VoiceManagerTests(unittest.TestCase):
     def setUp(self):
@@ -1209,6 +1315,47 @@ class VcAndCalibrationServerTests(unittest.TestCase):
             if voices_all[0]["audio_filename"] != voices_all[-1]["audio_filename"]:
                 self.assertEqual(mix_json["vc_segments"], 1)
                 self.assertEqual(vc_calls[0][1], voices_all[0]["audio_filename"])
+
+    def test_chatterbox_stub_import_preserves_spec_and_status_endpoints(self):
+        import importlib.util
+        import sys
+        import types
+
+        # 1. 若本地已安装 chatterbox，真实调用 _import_chatterbox_s3gen 并确认 __spec__ 与状态接口正常
+        cb_spec = None
+        try:
+            cb_spec = importlib.util.find_spec("chatterbox")
+        except ValueError:
+            cb_spec = None
+
+        if cb_spec is not None:
+            vc_engine._import_chatterbox_s3gen()
+            self.assertIn("chatterbox", sys.modules)
+            self.assertIsNotNone(getattr(sys.modules["chatterbox"], "__spec__", None))
+            self.assertIn("chatterbox.models", sys.modules)
+            self.assertIsNotNone(getattr(sys.modules["chatterbox.models"], "__spec__", None))
+            ok, missing = download_models.is_chatterbox_runtime_installed()
+            self.assertTrue(ok, f"chatterbox 运行时检测异常，missing={missing}")
+            for endpoint in ("/api/status", "/api/models/status", "/api/vc/status"):
+                res = self.client.get(endpoint)
+                self.assertEqual(res.status_code, 200, f"{endpoint} returned {res.status_code}: {res.text}")
+
+        # 2. 注入 __spec__=None 的合成模块，验证 download_models 与 /api/models/status 不再崩溃
+        saved_cb = sys.modules.get("chatterbox")
+        fake_cb = types.ModuleType("chatterbox")
+        fake_cb.__path__ = [str(self.tmp_dir)]
+        fake_cb.__spec__ = None
+        sys.modules["chatterbox"] = fake_cb
+        try:
+            installed, _missing = download_models.is_chatterbox_runtime_installed()
+            self.assertIsInstance(installed, bool)
+            res = self.client.get("/api/models/status")
+            self.assertEqual(res.status_code, 200)
+        finally:
+            if saved_cb is None:
+                sys.modules.pop("chatterbox", None)
+            else:
+                sys.modules["chatterbox"] = saved_cb
 
 
 if __name__ == "__main__":
