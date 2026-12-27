@@ -83,3 +83,8 @@ logs/
 build_dist.py
 dist/
 voices/voices.json
+
+# 8. 外挂引擎插件 (GPL-3.0 隔离目录) 与用户本地语气矫正录音
+plugins/
+calibrations/*
+!calibrations/.gitkeep

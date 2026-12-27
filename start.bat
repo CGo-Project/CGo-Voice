@@ -61,6 +61,29 @@ if errorlevel 1 (
     )
 )
 
+rem 按需补齐内置 Chatterbox-VC (S3Gen) 轻量依赖与运行时 (兼容老用户升级)
+".venv\Scripts\python.exe" -c "import conformer, diffusers, s3tokenizer, librosa" >nul 2>nul
+if errorlevel 1 (
+    echo [*] 正在补齐内置声线重配引擎轻量依赖 ^(conformer/diffusers/s3tokenizer/librosa^)...
+    where uv >nul 2>nul
+    if not errorlevel 1 (
+        uv pip install --python .venv\Scripts\python.exe "librosa>=0.10.2" "conformer==0.3.2" "diffusers==0.29.0" "s3tokenizer>=0.2.0" || echo [!] 内置 VC 轻量依赖暂未完成安装，可稍后在 Web 底模管理中心一键补装
+    ) else (
+        ".venv\Scripts\python.exe" -m pip install "librosa>=0.10.2" "conformer==0.3.2" "diffusers==0.29.0" "s3tokenizer>=0.2.0" || echo [!] 内置 VC 轻量依赖暂未完成安装，可稍后在 Web 底模管理中心一键补装
+    )
+)
+
+".venv\Scripts\python.exe" -c "import importlib.util, sys; sys.exit(0 if importlib.util.find_spec('chatterbox') else 1)" >nul 2>nul
+if errorlevel 1 (
+    echo [*] 正在安装内置声线重配引擎轻量运行时 ^(chatterbox-tts --no-deps^)...
+    where uv >nul 2>nul
+    if not errorlevel 1 (
+        uv pip install --no-deps chatterbox-tts --python .venv\Scripts\python.exe || echo [!] 内置 VC 运行时暂未完成安装，可稍后在 Web 底模管理中心一键补装
+    ) else (
+        ".venv\Scripts\python.exe" -m pip install --no-deps chatterbox-tts || echo [!] 内置 VC 运行时暂未完成安装，可稍后在 Web 底模管理中心一键补装
+    )
+)
+
 rem 确保虚拟环境中存在 ffmpeg.exe (供多媒体与语音对齐引擎直接调用)
 if not exist ".venv\Scripts\ffmpeg.exe" (
     if exist ".venv\Scripts\python.exe" (

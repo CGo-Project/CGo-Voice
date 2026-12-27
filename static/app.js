@@ -457,9 +457,13 @@ function renderModelCards(data) {
     { key: 'vocos', ...data.vocos },
     { key: 'asr', ...data.asr }
   ];
+  if (data.chatterbox_vc) {
+    models.push({ key: 'chatterbox_vc', ...data.chatterbox_vc });
+  }
 
   container.innerHTML = models.map(m => {
     const formattedPath = formatModelPath(m.path);
+    const optTag = m.optional ? ' <span style="font-size:10px;opacity:0.7;">(可选)</span>' : '';
     return `
       <div class="model-spec-card ${m.ready ? 'is-ready' : 'is-missing'}">
         <div class="model-spec-main">
@@ -468,7 +472,7 @@ function renderModelCards(data) {
           </div>
           <div class="model-spec-content">
             <div class="model-spec-header-line">
-              <span class="model-spec-name" title="${escapeHtml(m.name)}">${escapeHtml(m.name)}</span>
+              <span class="model-spec-name" title="${escapeHtml(m.name)}">${escapeHtml(m.name)}${optTag}</span>
               <span class="model-spec-size-badge">${escapeHtml(m.approx_size)}</span>
             </div>
             <div class="model-spec-sub-line">
@@ -710,6 +714,7 @@ async function loadVoices() {
     updateAllNodeVoiceSelects();
     syncActiveVoicePreviewBtn();
     syncMobileVoiceUI();
+    if (typeof refreshVcTargetVoiceOptions === 'function') refreshVcTargetVoiceOptions();
   } catch (err) {
     console.error('Failed to load voices:', err);
     syncMobileVoiceUI();
@@ -757,7 +762,7 @@ function playVoiceAudio(event, filename) {
 // ==========================================================================
 
 function switchRibbonTab(tabName) {
-  const tabs = ['wiring', 'phrases', 'voices', 'reader'];
+  const tabs = ['wiring', 'phrases', 'voices', 'reader', 'vc'];
   tabs.forEach(t => {
     const btn = document.getElementById(`ribTab${t.charAt(0).toUpperCase() + t.slice(1)}`);
     if (btn) {
@@ -779,11 +784,13 @@ function switchRibbonTab(tabName) {
   const phrasesPanel = document.getElementById('phrasesTablePanel');
   const voicesPanel = document.getElementById('voicesStudioPanel');
   const readerPanel = document.getElementById('readerStudioPanel');
+  const vcPanel = document.getElementById('vcStudioPanel');
 
   canvasWrap.classList.add('hidden');
   phrasesPanel.classList.add('hidden');
   voicesPanel.classList.add('hidden');
   readerPanel.classList.add('hidden');
+  if (vcPanel) vcPanel.classList.add('hidden');
 
   if (tabName === 'wiring') {
     canvasWrap.classList.remove('hidden');
@@ -797,6 +804,10 @@ function switchRibbonTab(tabName) {
     renderVoiceList();
   } else if (tabName === 'reader') {
     readerPanel.classList.remove('hidden');
+  } else if (tabName === 'vc' && vcPanel) {
+    vcPanel.classList.remove('hidden');
+    if (typeof refreshVcTargetVoiceOptions === 'function') refreshVcTargetVoiceOptions();
+    if (typeof refreshVcStatus === 'function') refreshVcStatus(false);
   }
 
   // 联动切换底部状态栏各选项卡的专属统计指标

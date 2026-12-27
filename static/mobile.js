@@ -133,6 +133,7 @@ function _bindDelegatedClickHandlers() {
       const action = btn.dataset.draftAction;
       if (action === 'import') importMobilePathDraft(id);
       else if (action === 'play') loadMasterAudio(btn.dataset.audioUrl, btn.dataset.draftTitle || '补录干声');
+      else if (action === 'send-vc') sendMobileDraftToVc(id);
       else if (action === 'delete') deleteMobileDraft(id);
     });
   }
@@ -1274,6 +1275,9 @@ async function refreshDesktopMobileInbox(showFeedback = false) {
                 <button type="button" class="nav-btn" data-draft-action="play" data-audio-url="${escapeHtml(d.audio_url || '')}" data-draft-title="${escapeHtml(d.title || '补录干声')}">
                   <cgo-icon name="play" size="13" aria-hidden="true"></cgo-icon> 试听
                 </button>
+                <button type="button" class="nav-btn" data-draft-action="send-vc" data-draft-id="${escapeHtml(d.id)}">
+                  <cgo-icon name="transfer" size="13" aria-hidden="true"></cgo-icon> 发送到声线重配
+                </button>
                 <a class="nav-btn" href="${escapeHtml(resolvedAudio)}" download="${escapeHtml(d.audio_filename || 'take.wav')}">
                   <cgo-icon name="download" size="13" aria-hidden="true"></cgo-icon> 下载
                 </a>
@@ -1359,6 +1363,7 @@ document.addEventListener('DOMContentLoaded', () => {
   initMobileCompanion();
   initSystemStatus();
   loadVoices();
+  if (typeof refreshVcStatus === 'function') refreshVcStatus(false);
   initMasterAudioEvents();
   initFreeformCanvasEvents();
   initRibbonInteractions();

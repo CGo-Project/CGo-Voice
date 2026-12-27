@@ -27,3 +27,12 @@ soundfile>=0.12.1
 #   pip install torch torchaudio --index-url https://download.pytorch.org/whl/cu121
 torch>=2.2.0
 torchaudio>=2.2.0
+
+# 内置声线重配引擎轻量依赖 (Chatterbox-VC / S3Gen)
+# 注：chatterbox-tts 主包必须通过 --no-deps 安装，以避免降级 torch/transformers 或引入 spacy-pkuseg 编译依赖：
+#   pip install --no-deps chatterbox-tts
+# start.sh / start.bat 与 Web 底模管理中心已自动处理该安装步骤
+librosa>=0.10.2
+conformer==0.3.2
+diffusers==0.29.0
+s3tokenizer>=0.2.0

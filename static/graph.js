@@ -158,7 +158,7 @@ function zoomToFit() {
   graphState.nodes.forEach(n => {
     minX = Math.min(minX, n.x);
     minY = Math.min(minY, n.y);
-    maxX = Math.max(maxX, n.x + 230);
+    maxX = Math.max(maxX, n.x + 262);
     maxY = Math.max(maxY, n.y + 115);
   });
 
@@ -377,7 +377,7 @@ function updateDraftWireInWorld(clientX, clientY) {
   const rect = viewport.getBoundingClientRect();
 
   // 转换为世界空间坐标
-  const x1 = fromNode.x + 230 + 7;
+  const x1 = fromNode.x + 262 + 7;
   const y1 = fromNode.y + 46;
   const worldTargetX = (clientX - rect.left - graphState.panX) / graphState.zoom;
   const worldTargetY = (clientY - rect.top - graphState.panY) / graphState.zoom;
@@ -667,6 +667,7 @@ function getGraphJsonData() {
       speed: (typeof n.speed === 'number' && n.speed > 0) ? n.speed : null,
       x: Math.round(n.x || 0),
       y: Math.round(n.y || 0),
+      ...(n.calibrationAudioId ? { calibrationAudioId: n.calibrationAudioId } : {}),
       ...(n.relayMode ? { relayMode: n.relayMode } : {})
     })),
     voicelines: voicelines,
@@ -749,6 +750,7 @@ function loadGraphFromJson(data) {
       speed: (typeof n.speed === 'number' && n.speed > 0) ? n.speed : null,
       x: typeof n.x === 'number' ? n.x : 60,
       y: typeof n.y === 'number' ? n.y : 60,
+      calibrationAudioId: n.calibrationAudioId || n.calibration_audio_id || null,
       relayMode: n.relayMode || null
     };
   });
@@ -1008,7 +1010,7 @@ function autoLayoutNodes() {
   });
 
   const layerKeys = Object.keys(layers).map(Number).sort((a, b) => a - b);
-  const colWidth = 300;
+  const colWidth = 330;
 
   layerKeys.forEach((d) => {
     const colNodes = layers[d];
@@ -1116,6 +1118,9 @@ function renderCanvasNodes() {
           <select class="node-voice-select" id="node-voice-sel-${n.id}" onchange="onPhraseNodeVoiceChange('${n.id}', this.value)" title="选择独立音色">
             ${voiceOpts}
           </select>
+          <button class="node-cal-btn ${n.calibrationAudioId ? 'is-calibrated' : ''}" onclick="openNodeCalibrationModal('${n.id}')" title="${n.calibrationAudioId ? '已绑定实录精确矫正（点击查看/更换）' : '录制或上传本人实录，精确矫正该短语停顿与语气'}">
+            <cgo-icon name="${n.calibrationAudioId ? 'check-circle' : 'preset'}" size="11"></cgo-icon> ${n.calibrationAudioId ? '已矫正' : '矫正'}
+          </button>
           <button class="node-listen-btn" id="node-listen-btn-${n.id}" onclick="previewSinglePhrase('${n.id}')" title="单独试听">
             <cgo-icon name="play" size="11"></cgo-icon> 试听
           </button>
@@ -1150,7 +1155,7 @@ function renderWires() {
   const nodeMap = {};
   graphState.nodes.forEach(n => { nodeMap[n.id] = n; });
 
-  const nodeWidth = 230;
+  const nodeWidth = 262;
 
   // 1. 分别统计并按 Y 坐标排序每个节点的全部入边和出边，实现平行排线 (Bus Ribbon Cable)
   const outEdgesMap = {};
@@ -1374,7 +1379,8 @@ async function previewSinglePhrase(nodeId, triggerBtn = null) {
       body: JSON.stringify({
         text: node.text.trim(),
         voice_id: node.voiceId || state.selectedVoiceId,
-        speed: (typeof node.speed === 'number' && node.speed > 0) ? node.speed : getGlobalSpeed()
+        speed: (typeof node.speed === 'number' && node.speed > 0) ? node.speed : getGlobalSpeed(),
+        calibration_audio_id: node.calibrationAudioId || null
       })
     });
     const data = await res.json();
@@ -1882,6 +1888,8 @@ async function startGraphSynthesis() {
           text: n.text,
           voice_id: n.voiceId || null,
           voiceId: n.voiceId || null,
+          calibration_audio_id: n.calibrationAudioId || null,
+          calibrationAudioId: n.calibrationAudioId || null,
           speed: (typeof n.speed === 'number' && n.speed > 0) ? n.speed : null
         })),
         edges: graphState.edges.map(e => ({
@@ -2078,7 +2086,7 @@ function renderPhrasesTable() {
   if (!tbody) return;
 
   if (graphState.nodes.length === 0) {
-    tbody.innerHTML = `<tr><td colspan="5" style="text-align: center; color: var(--text-light); padding: 30px;">暂无短语数据</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="6" style="text-align: center; color: var(--text-light); padding: 30px;">暂无短语数据</td></tr>`;
     return;
   }
 
@@ -2095,6 +2103,9 @@ function renderPhrasesTable() {
             <option value="default" ${!n.voiceId ? 'selected' : ''}>全局音色</option>
             ${state.voices.map(item => `<option value="${item.id}" ${item.id === n.voiceId ? 'selected' : ''}>${escapeHtml(item.name)}</option>`).join('')}
           </select>
+        </td>
+        <td>
+          <cgo-button variant="${n.calibrationAudioId ? 'success' : 'secondary'}" size="sm" icon="${n.calibrationAudioId ? 'check-circle' : 'preset'}" onclick="openNodeCalibrationModal('${n.id}')">${n.calibrationAudioId ? '已矫正' : '矫正'}</cgo-button>
         </td>
         <td>
           <cgo-button variant="ghost" size="sm" icon="play" onclick="previewSinglePhrase('${n.id}')">试听</cgo-button>

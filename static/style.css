@@ -4355,3 +4355,394 @@ html[data-mobile-mode="true"] .cgo-reader-textarea {
     border-color: var(--office-primary);
   }
 }
+
+/* ==========================================================================
+   双引擎声线重配工坊 (VC Studio) 与全站 TTS 语气停顿矫正样式
+   ========================================================================== */
+.title-cal-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 26px;
+  padding: 0 10px;
+  margin-left: 8px;
+  border-radius: 999px;
+  border: 1px solid var(--office-border);
+  background: var(--card-bg, #fff);
+  color: var(--text-secondary, var(--text-light));
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: border-color var(--dur-fast) var(--ease-out), background-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out);
+}
+
+.title-cal-btn:hover {
+  border-color: var(--office-primary);
+  color: var(--office-primary);
+}
+
+.title-cal-btn.cal-active {
+  background: rgba(16, 185, 129, 0.14);
+  border-color: rgba(16, 185, 129, 0.5);
+  color: #059669;
+}
+
+[data-theme="dark"] .title-cal-btn.cal-active {
+  color: #34d399;
+}
+
+.node-cal-btn {
+  background: var(--office-ribbon-bg);
+  border: 1px solid var(--office-border);
+  color: var(--text-light);
+  font-size: 11px;
+  font-weight: 600;
+  padding: 3px 7px;
+  border-radius: 4px;
+  cursor: pointer;
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.node-cal-btn:hover {
+  border-color: var(--office-primary);
+  color: var(--office-primary);
+}
+
+.node-cal-btn.is-calibrated {
+  background: rgba(16, 185, 129, 0.14);
+  border-color: rgba(16, 185, 129, 0.45);
+  color: #059669;
+}
+
+[data-theme="dark"] .node-cal-btn.is-calibrated {
+  color: #34d399;
+}
+
+.vc-ethics-banner {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 14px;
+  margin-bottom: 14px;
+  border-radius: 8px;
+  background: rgba(0, 120, 212, 0.06);
+  border: 1px solid rgba(0, 120, 212, 0.2);
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.vc-studio-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+
+@media (max-width: 980px) {
+  .vc-studio-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.vc-card {
+  background: var(--card-bg, #ffffff);
+  border: 1px solid var(--office-border);
+  border-radius: 10px;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.vc-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.vc-card-head h3 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-main);
+}
+
+.vc-meta-chip {
+  font-size: 11px;
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(0, 96, 152, 0.1);
+  color: var(--office-primary);
+}
+
+.vc-dropzone {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 22px 16px;
+  border: 1.5px dashed var(--office-border);
+  border-radius: 8px;
+  background: var(--bg-color, #f8f9fa);
+  color: var(--text-secondary);
+  text-align: center;
+  cursor: pointer;
+  transition: border-color var(--dur-fast) var(--ease-out), background-color var(--dur-fast) var(--ease-out);
+}
+
+.vc-dropzone:hover,
+.vc-dropzone.is-dragover {
+  border-color: var(--office-primary);
+  background: rgba(0, 120, 212, 0.06);
+}
+
+.vc-dropzone strong {
+  font-size: 13px;
+  color: var(--text-main);
+}
+
+.vc-dropzone span {
+  font-size: 11.5px;
+  color: var(--text-light);
+}
+
+.vc-visualizer {
+  width: 100%;
+  height: 54px;
+  border-radius: 6px;
+  background: #0b1219;
+  display: block;
+}
+
+.vc-record-row,
+.vc-inline-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.vc-record-row {
+  justify-content: space-between;
+  margin-top: 8px;
+}
+
+.vc-timer {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  font-size: 13px;
+}
+
+.vc-source-meta {
+  font-size: 12px;
+  color: var(--text-light);
+  line-height: 1.45;
+  word-break: break-all;
+}
+
+.vc-preview-box {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.vc-link-btn {
+  align-self: flex-start;
+  background: transparent;
+  border: none;
+  color: var(--danger-color, #ef4444);
+  font-size: 12px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 0;
+}
+
+.vc-engine-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-main);
+  margin-top: 4px;
+}
+
+.vc-engine-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+@media (max-width: 600px) {
+  .vc-engine-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.vc-engine-card {
+  border: 1.5px solid var(--office-border);
+  border-radius: 8px;
+  padding: 10px 12px;
+  background: var(--bg-color, #f8f9fa);
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  transition: border-color var(--dur-fast) var(--ease-out), background-color var(--dur-fast) var(--ease-out);
+}
+
+.vc-engine-card.active {
+  border-color: var(--office-primary);
+  background: rgba(0, 120, 212, 0.08);
+}
+
+.vc-engine-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 13px;
+}
+
+.vc-engine-card-sub {
+  font-size: 11px;
+  color: var(--text-light);
+  line-height: 1.4;
+}
+
+.vc-mini-action {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 8px;
+  border-radius: 5px;
+  border: 1px solid var(--office-border);
+  background: var(--card-bg, #fff);
+  color: var(--text-main);
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.vc-mini-action:hover {
+  border-color: var(--office-primary);
+  color: var(--office-primary);
+}
+
+.vc-params-box {
+  background: var(--bg-color, #f8f9fa);
+  border: 1px solid var(--office-border);
+  border-radius: 8px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.vc-param-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 12px;
+}
+
+.vc-param-row label {
+  min-width: 105px;
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+.vc-param-row input[type="range"] {
+  flex: 1;
+}
+
+.vc-param-row strong {
+  min-width: 48px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.vc-checkbox-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.vc-cal-switch-box {
+  padding: 10px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--office-border);
+  background: var(--bg-color, #f8f9fa);
+  margin-bottom: 12px;
+  color: var(--text-main);
+}
+
+.vc-cal-section {
+  padding: 12px;
+  border-radius: 8px;
+  border: 1px solid var(--office-border);
+  background: var(--card-bg, #fff);
+  margin-bottom: 10px;
+}
+
+.vc-cal-sec-title {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--text-main);
+  margin-bottom: 8px;
+}
+
+.vc-compare-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 10px;
+}
+
+@media (max-width: 560px) {
+  .vc-compare-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.vc-compare-label {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--text-secondary);
+  margin-bottom: 4px;
+}
+
+.cgo-node-card {
+  width: 262px;
+}
+
+.node-voice-select {
+  max-width: 116px;
+}
+
+.vc-inline-progress {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 2px;
+}
+
+.vc-inline-progress-text {
+  font-size: 11px;
+  color: var(--text-light);
+  line-height: 1.3;
+  word-break: break-all;
+}

@@ -25,6 +25,7 @@ import threading
 import subprocess
 import functools
 from datetime import datetime, timezone
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Optional, List, Any, Dict, Callable, Tuple
 import numpy as np
@@ -87,8 +88,31 @@ STATIC_DIR.mkdir(parents=True, exist_ok=True)
 from voices_manager import VoiceManager
 voice_mgr = VoiceManager()
 
-from download_models import check_models_status, download_models
+from download_models import (
+    check_models_status,
+    download_models,
+    download_chatterbox_vc_model,
+    is_chatterbox_runtime_installed,
+)
 from text_normalizer import preprocess_text_for_tts
+from vc_config import (
+    CALIBRATIONS_DIR,
+    GLOBAL_GUIDE_ID,
+    get_vc_config,
+    update_vc_config,
+    save_global_calibration_audio,
+    clear_global_calibration,
+    save_node_calibration_audio,
+    resolve_calibration_wav,
+    delete_node_calibration_audio,
+)
+from vc_engine import (
+    ALLOWED_SEED_VC_REPOS,
+    convert_voice_audio,
+    get_seed_vc_status,
+    install_seed_vc_plugin,
+    is_valid_python_executable,
+)
 
 from contextlib import asynccontextmanager
 
@@ -105,6 +129,10 @@ TTL_SWEEP_INTERVAL_SECONDS = float(os.environ.get("CGO_VOICE_TTL_SWEEP_INTERVAL_
 voice_auth_hook: Optional[Callable[..., Any]] = None
 
 mobile_drafts_lock = threading.Lock()
+chatterbox_setup_lock = threading.Lock()
+seed_vc_install_lock = threading.Lock()
+CHATTERBOX_SETUP_STATE = {"status": "idle", "message": "就绪", "progress": 0}
+SEED_VC_INSTALL_STATE = {"status": "idle", "message": "就绪", "progress": 0}
 MOBILE_DRAFTS_FILE = OUTPUTS_DIR / ".mobile_drafts.json"
 SERVER_RUNTIME = {
     "host": "127.0.0.1",
@@ -112,6 +140,7 @@ SERVER_RUNTIME = {
     "token": os.environ.get("CGOVOICE_TOKEN", "").strip(),
 }
 MAX_AUDIO_UPLOAD_BYTES = 25 * 1024 * 1024
+MAX_VC_AUDIO_UPLOAD_BYTES = 500 * 1024 * 1024
 ALLOWED_MODEL_MIRRORS = {"", "https://hf-mirror.com", "https://huggingface.co"}
 _LAN_IP_CACHE: Dict[str, Any] = {"ts": 0.0, "ips": []}
 _last_outputs_prune_ts = 0.0
@@ -713,6 +742,7 @@ async def security_and_private_network_middleware(request: Request, call_next):
         (path.startswith("/api/") and path != "/api/status")
         or path.startswith("/voices/")
         or path.startswith("/outputs/")
+        or path.startswith("/calibrations/")
     )
     if expected_token and request.method != "OPTIONS" and is_protected_path:
         auth_header = request.headers.get("authorization", "")
@@ -773,6 +803,18 @@ async def get_voice_audio(filename: str):
         raise HTTPException(status_code=404, detail="音频不存在")
     return FileResponse(target, media_type="audio/wav")
 
+
+@app.get("/calibrations/{filename}")
+async def get_calibration_audio(filename: str):
+    """仅允许读取 calibrations/ 目录下的 .wav 音频文件，避免暴露 calibration_config.json 等元数据"""
+    if ".." in filename or not re.fullmatch(r"[A-Za-z0-9_.-]+\.wav", filename):
+        raise HTTPException(status_code=404, detail="音频不存在")
+    cal_root = CALIBRATIONS_DIR.resolve()
+    target = (CALIBRATIONS_DIR / filename).resolve()
+    if target.parent != cal_root or not target.is_file():
+        raise HTTPException(status_code=404, detail="音频不存在")
+    return FileResponse(target, media_type="audio/wav")
+
 _STATIC_ENTRY_ROUTES = [
     ("/", "index.html", None),
     ("/index.html", "index.html", None),
@@ -781,6 +823,7 @@ _STATIC_ENTRY_ROUTES = [
     ("/app.js", "app.js", "application/javascript"),
     ("/graph.js", "graph.js", "application/javascript"),
     ("/mobile.js", "mobile.js", "application/javascript"),
+    ("/vc.js", "vc.js", "application/javascript"),
     ("/cgovoice.png", "cgovoice.png", "image/png"),
     ("/cgovoice2.png", "cgovoice2.png", "image/png"),
     ("/readme.html", "readme.html", None),
@@ -842,6 +885,7 @@ async def get_status(request: Request):
     )
     bind_host = SERVER_RUNTIME.get("host", "127.0.0.1")
     bind_port = int(SERVER_RUNTIME.get("port", 7860))
+    vc_cfg = get_vc_config()
     return {
         "device": hw["device"],
         "device_name": hw["device_name"],
@@ -852,6 +896,8 @@ async def get_status(request: Request):
         "engine": "F5-TTS (Flow Matching 连续流匹配扩散大模型)",
         "realtime_api": True,
         "models_ready": model_st["all_ready"],
+        "vc_ready": bool(model_st.get("vc_ready", False)),
+        "calibration_enabled": bool(vc_cfg.get("global_enabled", False) and vc_cfg.get("global_audio_filename")),
         "model_details": model_st,
         "network": {
             "bind_host": bind_host,
@@ -1148,6 +1194,7 @@ class SynthesizeRequest(BaseModel):
     route_pattern_revision: Optional[str] = Field(None, alias="routePatternRevision")
     script_hash: Optional[str] = Field(None, alias="scriptHash")
     ttl_seconds: Optional[float] = Field(None, alias="ttlSeconds")
+    use_calibration: Optional[bool] = None
 
 def split_text_to_sentences(text: str) -> List[str]:
     # 按照中文常见断句标点切分
@@ -1183,12 +1230,27 @@ def preprocess_chinese_text_for_tts(text: str) -> str:
         t = re.sub(r'([\u4e00-\u9fff0-9A-Za-z])站{2,}(?![台厅口点停名牌长内外间务])', r'\1站', t)
     return t
 
-def optimize_phrase_segment_audio(audio_path: Path, text: str) -> Optional[AudioSegment]:
+def _load_wav_segment(path: Path) -> AudioSegment:
+    with open(path, "rb") as f:
+        return AudioSegment.from_file(f, format="wav")
+
+
+def _export_wav_segment(audio: AudioSegment, path: Path) -> None:
+    with open(path, "wb") as f:
+        audio.export(f, format="wav")
+
+
+def optimize_phrase_segment_audio(
+    audio_path: Path,
+    text: str,
+    trim_internal_pauses: bool = True,
+) -> Optional[AudioSegment]:
     """
     短语卡片音频边缘剪裁与标点停顿重构：
     1. 彻底修剪开头无效死寂空白 (leading silence -> 0ms，保留 5ms ramp 消除爆音)
     2. 彻底修剪结尾多余死寂空白 (trailing silence -> 0ms)
     3. 针对音频内部可能过长的停顿 (如逗号停顿超过 240ms) 紧凑化压缩至自然的 180~200ms
+       （若为节点级人工实录矫正音频，trim_internal_pauses=False，保留用户实录的精确停顿节奏）
     4. 严格按照卡片结尾标点定制结尾物理停顿：
        - 句号 / 问号 / 感叹号 ('。', '！', '？', '.', '!', '?') -> 留存标准句末呼吸停顿 360ms
        - 逗号 / 顿号 ('，', '、', ',') -> 留存短语分句微顿 190ms
@@ -1196,7 +1258,7 @@ def optimize_phrase_segment_audio(audio_path: Path, text: str) -> Optional[Audio
        - 无标点结尾 (如 '去往', '下车', '下一站') -> 完全保持 0ms，两张卡片直接贴合无缝连接！
     """
     try:
-        audio = AudioSegment.from_file(str(audio_path))
+        audio = _load_wav_segment(audio_path)
         
         # 1. 彻底修剪开头静音
         lead = silence.detect_leading_silence(audio, silence_threshold=-40)
@@ -1210,13 +1272,14 @@ def optimize_phrase_segment_audio(audio_path: Path, text: str) -> Optional[Audio
             audio = audio[:len(audio) - trail_trim]
             
         # 3. 针对卡片内部可能过长的逗号/冒号停顿 (如超过 240ms) 紧凑化压缩至约 190ms
-        chunks = silence.detect_silence(audio, min_silence_len=240, silence_thresh=-38)
-        if chunks:
-            for start, end in reversed(chunks):
-                dur = end - start
-                if dur > 240:
-                    target_dur = 190
-                    audio = audio[:start + target_dur] + audio[end:]
+        if trim_internal_pauses:
+            chunks = silence.detect_silence(audio, min_silence_len=240, silence_thresh=-38)
+            if chunks:
+                for start, end in reversed(chunks):
+                    dur = end - start
+                    if dur > 240:
+                        target_dur = 190
+                        audio = audio[:start + target_dur] + audio[end:]
                     
         # 4. 根据卡片结尾标点定制结尾物理停顿
         clean_text = text.strip()
@@ -1230,7 +1293,7 @@ def optimize_phrase_segment_audio(audio_path: Path, text: str) -> Optional[Audio
             # 无标点：完全不留停顿 (0ms)，两张卡片直接无缝贴合连接
             pass
             
-        audio.export(str(audio_path), format="wav")
+        _export_wav_segment(audio, audio_path)
         return audio
     except Exception as e:
         print(f"[optimize_phrase_segment_audio 异常] {e}")
@@ -1250,7 +1313,135 @@ def _build_atempo_filter(speed: float) -> str:
     return ",".join(factors)
 
 
-def synthesize_sentence_f5(ref_audio: Path, prompt_text: str, text: str, output_path: Path, speed: float = 1.0) -> bool:
+_PINYIN_TOKEN_RE = re.compile(r"^[a-z]{1,6}[1-5]?$")
+_CJK_PHRASE_RE = re.compile(r"^[\u3400-\u9fff]+$")
+
+
+class PronunciationOverride(BaseModel):
+    phrase: str
+    pinyins: List[str]
+
+
+def _sanitize_pronunciation_overrides(raw: Optional[List[Any]]) -> List[Dict[str, Any]]:
+    """清洗请求级多音字覆写列表（纯汉字 phrase + 合法 tone3/无调 pinyin，上限 32 条）。"""
+    if not raw:
+        return []
+    cleaned: List[Dict[str, Any]] = []
+    seen = set()
+    for item in raw:
+        if len(cleaned) >= 32:
+            break
+        if isinstance(item, PronunciationOverride):
+            phrase = item.phrase
+            pinyins = item.pinyins
+        elif isinstance(item, dict):
+            phrase = item.get("phrase")
+            pinyins = item.get("pinyins")
+        else:
+            continue
+        if not isinstance(phrase, str) or not isinstance(pinyins, list):
+            continue
+        ph = phrase.strip()
+        if not ph or not _CJK_PHRASE_RE.match(ph) or ph in seen:
+            continue
+        if len(pinyins) != len(ph):
+            continue
+        norm_pys: List[str] = []
+        valid = True
+        for py in pinyins:
+            if not isinstance(py, str):
+                valid = False
+                break
+            p = py.strip().lower().replace("ü", "v")
+            if not _PINYIN_TOKEN_RE.match(p):
+                valid = False
+                break
+            norm_pys.append(p)
+        if not valid:
+            continue
+        seen.add(ph)
+        cleaned.append({"phrase": ph, "pinyins": norm_pys})
+    cleaned.sort(key=lambda x: len(x["phrase"]), reverse=True)
+    return cleaned
+
+
+def _apply_pronunciation_overrides_to_pinyin_list(
+    text_list: List[str],
+    overrides: List[Dict[str, Any]],
+    base_fn,
+    polyphone: bool = True,
+) -> List[List[str]]:
+    """按最长词优先的无重叠切分覆写指定汉字词组拼音，抗 rjieba 断词与 pypinyin 误读。"""
+    if not overrides:
+        return base_fn(text_list, polyphone=polyphone)
+    phrase_map = {ov["phrase"]: ov["pinyins"] for ov in overrides}
+    pattern = re.compile("|".join(re.escape(ov["phrase"]) for ov in overrides))
+
+    out_lists: List[List[str]] = []
+    for text in text_list:
+        if not text or not pattern.search(text):
+            out_lists.extend(base_fn([text], polyphone=polyphone))
+            continue
+        char_list: List[str] = []
+        pos = 0
+        for m in pattern.finditer(text):
+            start, end = m.span()
+            if start > pos:
+                seg = text[pos:start]
+                seg_chars = base_fn([seg], polyphone=polyphone)[0]
+                char_list.extend(seg_chars)
+            pys = phrase_map[m.group(0)]
+            for py in pys:
+                char_list.append(" ")
+                char_list.append(py)
+            if end < len(text) and text[end].isascii() and text[end].isalnum():
+                char_list.append(" ")
+            pos = end
+        if pos < len(text):
+            tail = text[pos:]
+            tail_chars = base_fn([tail], polyphone=polyphone)[0]
+            char_list.extend(tail_chars)
+        out_lists.append(char_list)
+    return out_lists
+
+
+@contextmanager
+def _scoped_pronunciation_overrides(overrides: Optional[List[Any]]):
+    """在 tts_engine_lock 持有期间临时包装 F5-TTS 的 convert_char_to_pinyin，退出必还原。"""
+    clean_ov = _sanitize_pronunciation_overrides(overrides)
+    if not clean_ov:
+        yield
+        return
+    try:
+        from f5_tts.infer import utils_infer
+    except Exception:
+        yield
+        return
+    orig_fn = getattr(utils_infer, "convert_char_to_pinyin", None)
+    if not callable(orig_fn):
+        yield
+        return
+
+    def _wrapped(text_list, polyphone=True):
+        return _apply_pronunciation_overrides_to_pinyin_list(
+            text_list, clean_ov, orig_fn, polyphone=polyphone
+        )
+
+    utils_infer.convert_char_to_pinyin = _wrapped
+    try:
+        yield
+    finally:
+        utils_infer.convert_char_to_pinyin = orig_fn
+
+
+def synthesize_sentence_f5(
+    ref_audio: Path,
+    prompt_text: str,
+    text: str,
+    output_path: Path,
+    speed: float = 1.0,
+    pronunciation_overrides: Optional[List[Any]] = None,
+) -> bool:
     """
     使用 F5-TTS (Flow Matching 连续流匹配扩散大模型) 执行广播级零样本声音克隆推理
     自适应硬件算力：GPU/MPS 采用 32 步广播级采样，纯 CPU 模式自适应切换 16 步高效推理
@@ -1274,16 +1465,17 @@ def synthesize_sentence_f5(ref_audio: Path, prompt_text: str, text: str, output_
     try:
         with tts_engine_lock:
             f5 = get_f5_model()
-            f5.infer(
-                ref_file=str(ref_audio.resolve()),
-                ref_text=clean_prompt,
-                gen_text=clean_text,
-                speed=speed,
-                seed=1234,
-                nfe_step=nfe_step,
-                file_wave=str(output_path.resolve()),
-                remove_silence=False  # 由 optimize_phrase_segment_audio 精细控制边缘静音与标点停顿
-            )
+            with _scoped_pronunciation_overrides(pronunciation_overrides):
+                f5.infer(
+                    ref_file=str(ref_audio.resolve()),
+                    ref_text=clean_prompt,
+                    gen_text=clean_text,
+                    speed=speed,
+                    seed=1234,
+                    nfe_step=nfe_step,
+                    file_wave=str(output_path.resolve()),
+                    remove_silence=False  # 由 optimize_phrase_segment_audio 精细控制边缘静音与标点停顿
+                )
         if output_path.exists() and output_path.stat().st_size > 1024:
             return True
     except Exception as e:
@@ -1318,6 +1510,216 @@ def _concat_wav_files_sync(seg_paths: List[Path], out_path: Path) -> None:
     for p in seg_paths:
         combined += AudioSegment.from_file(str(p))
     combined.export(str(out_path), format="wav")
+
+
+def _get_audio_duration_sec(wav_path: Path) -> float:
+    try:
+        with wave.open(str(wav_path), "rb") as wf:
+            sr = wf.getframerate()
+            return round(wf.getnframes() / float(sr), 2) if sr else 0.0
+    except Exception:
+        try:
+            audio = AudioSegment.from_file(str(wav_path))
+            return round(len(audio) / 1000.0, 2)
+        except Exception:
+            return 0.0
+
+
+async def _save_upload_streamed(
+    upload: UploadFile,
+    dst_path: Path,
+    max_bytes: int = MAX_VC_AUDIO_UPLOAD_BYTES,
+) -> int:
+    """分块流式写入上传文件（支持任意长度音频，避免爆内存）。"""
+    total = 0
+    dst_path.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        with dst_path.open("wb") as f:
+            while True:
+                chunk = await upload.read(1024 * 1024)
+                if not chunk:
+                    break
+                total += len(chunk)
+                if total > max_bytes:
+                    raise HTTPException(
+                        status_code=413,
+                        detail=f"上传音频文件过大（最大支持 {max_bytes // (1024 * 1024)}MB）",
+                    )
+                f.write(chunk)
+    except HTTPException:
+        dst_path.unlink(missing_ok=True)
+        raise
+    except Exception:
+        dst_path.unlink(missing_ok=True)
+        raise
+    return total
+
+
+def _find_mobile_draft_wav(draft_id: str) -> Optional[Path]:
+    if not draft_id or not re.fullmatch(r"draft_[A-Za-z0-9]+", draft_id.strip()):
+        return None
+    target_id = draft_id.strip()
+    for d in _load_mobile_drafts():
+        if d.get("id") == target_id and d.get("type") == "take":
+            fn = d.get("audio_filename")
+            if isinstance(fn, str) and re.fullmatch(r"take_draft_[A-Za-z0-9]+\.wav", fn):
+                outputs_root = OUTPUTS_DIR.resolve()
+                p = (OUTPUTS_DIR / fn).resolve()
+                if p.parent == outputs_root and p.is_file():
+                    return p
+    return None
+
+
+def _run_vc_locked(
+    source_wav: Path,
+    target_wav: Path,
+    output_wav: Path,
+    engine: Optional[str] = None,
+    config_override: Optional[Dict[str, Any]] = None,
+    progress_cb=None,
+) -> Dict[str, Any]:
+    cfg = get_vc_config()
+    if config_override:
+        cfg = {**cfg, **config_override}
+    chosen_engine = (engine or cfg.get("vc_engine") or "chatterbox").strip().lower()
+    hw = detect_hardware()
+    ffmpeg_dir = str(VENV_BIN) if ffmpeg_bin.exists() else None
+    with tts_engine_lock:
+        return convert_voice_audio(
+            source_wav=source_wav,
+            target_wav=target_wav,
+            output_wav=output_wav,
+            engine=chosen_engine,
+            config=cfg,
+            hw=hw,
+            ffmpeg_dir=ffmpeg_dir,
+            progress_cb=progress_cb,
+        )
+
+
+def synthesize_sentence_with_calibration(
+    ref_audio: Path,
+    prompt_text: str,
+    text: str,
+    output_path: Path,
+    speed: float = 1.0,
+    calibration_audio_id: Optional[str] = None,
+    use_global_calibration: Optional[bool] = None,
+    vc_engine_override: Optional[str] = None,
+    prosody_guide_id: Optional[str] = None,
+    prosody_guide_text: Optional[str] = None,
+    pronunciation_overrides: Optional[List[Any]] = None,
+) -> tuple:
+    """
+    双级语气与停顿矫正统一合成入口。
+    返回 (ok: bool, mode_used: str, error_msg: str)，mode_used ∈ {"node_cal", "slot_guide_cal", "global_cal", "standard"}。
+    - node_cal:       节点/样板站级 1v1 实录精确矫正（跳过 F5-TTS，直接 VC 换声；失败不静默退回 standard）
+    - slot_guide_cal: 按格位样板学习（Stage 1: F5-TTS 按同格位样板生成韵律 -> Stage 2: VC 换声；失败不静默退回 standard）
+    - global_cal:     全局范本矫正（Stage 1: F5-TTS 按示范音频生成韵律 -> Stage 2: VC 换声；失败不静默退回 standard）
+    - standard:       常规 F5-TTS 合成
+    """
+    # 分支 1: 节点级实录精确矫正（绝不静默退回 standard）
+    if calibration_audio_id:
+        node_wav = resolve_calibration_wav(calibration_audio_id)
+        if node_wav is None or not node_wav.is_file():
+            return False, "node_cal", f"GUIDE_NOT_FOUND: 未找到绑定的节点实录矫正音频 ({calibration_audio_id})，请重新上传或清除绑定"
+        try:
+            _run_vc_locked(
+                source_wav=node_wav,
+                target_wav=ref_audio,
+                output_wav=output_path,
+                engine=vc_engine_override,
+            )
+            if output_path.exists() and output_path.stat().st_size > 1024:
+                return True, "node_cal", ""
+            return False, "node_cal", "节点级声线重配未生成有效音频，请检查 VC 底模/外挂状态"
+        except Exception as e:
+            print(f"[CGo Voice · 节点级实录矫正失败] {e}")
+            return False, "node_cal", f"节点级实录矫正失败: {e}"
+
+    # 分支 1.5: 按格位样板学习矫正（绝不静默退回 standard）
+    if prosody_guide_id:
+        slot_guide_wav = resolve_calibration_wav(prosody_guide_id)
+        if slot_guide_wav is None or not slot_guide_wav.is_file():
+            return False, "slot_guide_cal", f"GUIDE_NOT_FOUND: 未找到格位学习样板音频 ({prosody_guide_id})"
+        guide_prompt = (prosody_guide_text or "").strip() or " "
+        tmp_stage1 = OUTPUTS_DIR / f".cal_slot_s1_{uuid.uuid4().hex[:8]}.wav"
+        try:
+            f5_kwargs = {"pronunciation_overrides": pronunciation_overrides} if pronunciation_overrides else {}
+            ok_s1 = synthesize_sentence_f5(
+                ref_audio=slot_guide_wav,
+                prompt_text=guide_prompt,
+                text=text,
+                output_path=tmp_stage1,
+                speed=speed,
+                **f5_kwargs,
+            )
+            if not ok_s1 or not tmp_stage1.exists():
+                return False, "slot_guide_cal", "格位样板学习 Stage 1（F5-TTS 韵律生成）失败"
+            _run_vc_locked(
+                source_wav=tmp_stage1,
+                target_wav=ref_audio,
+                output_wav=output_path,
+                engine=vc_engine_override,
+            )
+            if output_path.exists() and output_path.stat().st_size > 1024:
+                return True, "slot_guide_cal", ""
+            return False, "slot_guide_cal", "格位样板学习 Stage 2（VC 换声）未生成有效音频，请检查 VC 底模/外挂状态"
+        except Exception as e:
+            print(f"[CGo Voice · 格位样板学习二阶段失败] {e}")
+            return False, "slot_guide_cal", f"格位样板学习失败: {e}"
+        finally:
+            tmp_stage1.unlink(missing_ok=True)
+
+    # 分支 2: 全局语气停顿范本矫正（绝不静默退回 standard）
+    cfg = get_vc_config()
+    should_global = (
+        bool(cfg.get("global_enabled", False))
+        if use_global_calibration is None
+        else bool(use_global_calibration)
+    )
+    guide_wav = resolve_calibration_wav(GLOBAL_GUIDE_ID) if should_global else None
+    if should_global and guide_wav is not None and guide_wav.is_file():
+        guide_prompt = cfg.get("global_prompt_text") or " "
+        tmp_stage1 = OUTPUTS_DIR / f".cal_s1_{uuid.uuid4().hex[:8]}.wav"
+        try:
+            f5_kwargs = {"pronunciation_overrides": pronunciation_overrides} if pronunciation_overrides else {}
+            ok_s1 = synthesize_sentence_f5(
+                ref_audio=guide_wav,
+                prompt_text=guide_prompt,
+                text=text,
+                output_path=tmp_stage1,
+                speed=speed,
+                **f5_kwargs,
+            )
+            if not ok_s1 or not tmp_stage1.exists():
+                return False, "global_cal", "全局语气矫正 Stage 1（F5-TTS 韵律生成）失败"
+            _run_vc_locked(
+                source_wav=tmp_stage1,
+                target_wav=ref_audio,
+                output_wav=output_path,
+                engine=vc_engine_override,
+            )
+            if output_path.exists() and output_path.stat().st_size > 1024:
+                return True, "global_cal", ""
+            return False, "global_cal", "全局语气矫正 Stage 2（VC 换声）未生成有效音频，请检查 VC 底模/外挂状态"
+        except Exception as e:
+            print(f"[CGo Voice · 全局语气矫正二阶段失败] {e}")
+            return False, "global_cal", f"全局语气矫正失败: {e}"
+        finally:
+            tmp_stage1.unlink(missing_ok=True)
+
+    # 分支 3: 标准 F5-TTS
+    f5_kwargs = {"pronunciation_overrides": pronunciation_overrides} if pronunciation_overrides else {}
+    ok = synthesize_sentence_f5(
+        ref_audio=ref_audio,
+        prompt_text=prompt_text,
+        text=text,
+        output_path=output_path,
+        speed=speed,
+        **f5_kwargs,
+    )
+    return ok, "standard", ("" if ok else "F5-TTS 语音合成失败")
 
 @app.post("/api/synthesize")
 async def synthesize_text(req: SynthesizeRequest, request: Request, background_tasks: BackgroundTasks):
@@ -1364,6 +1766,7 @@ async def synthesize_text(req: SynthesizeRequest, request: Request, background_t
             "speed": speed_val,
             "temperature": req.temperature,
             "split_method": req.split_method,
+            "use_calibration": req.use_calibration,
             "route_pattern_revision": req.route_pattern_revision,
             "script_hash": script_hash,
         },
@@ -1452,6 +1855,7 @@ async def synthesize_text(req: SynthesizeRequest, request: Request, background_t
         voice=voice,
         sentences=sentences,
         speed=speed_val,
+        use_calibration=req.use_calibration,
     )
 
     return {
@@ -1463,7 +1867,6 @@ async def synthesize_text(req: SynthesizeRequest, request: Request, background_t
         "expiresAt": expires_at_iso,
         "requestId": request_id,
     }
-
 
 def _is_task_cancelled(task_id: str, task: Optional[Dict[str, Any]] = None) -> bool:
     with tasks_lock:
@@ -1477,7 +1880,13 @@ def _is_task_cancelled(task_id: str, task: Optional[Dict[str, Any]] = None) -> b
     return False
 
 
-async def process_task_background(task_id: str, voice: dict, sentences: List[str], speed: float):
+async def process_task_background(
+    task_id: str,
+    voice: dict,
+    sentences: List[str],
+    speed: float,
+    use_calibration: Optional[bool] = None,
+):
     with tasks_lock:
         task = TASKS_DB.get(task_id)
         if task is None or task.get("cancelled") or task.get("status") == "cancelled":
@@ -1507,14 +1916,15 @@ async def process_task_background(task_id: str, voice: dict, sentences: List[str
             if remaining <= 0:
                 raise TimeoutError("语音合成任务超时")
 
-            ok = await asyncio.wait_for(
+            ok, mode_used, err_msg = await asyncio.wait_for(
                 asyncio.to_thread(
-                    synthesize_sentence_f5,
+                    synthesize_sentence_with_calibration,
                     ref_audio=ref_audio,
                     prompt_text=prompt_text,
                     text=seg["text"],
                     output_path=seg_out_path,
                     speed=speed,
+                    use_global_calibration=use_calibration,
                 ),
                 timeout=remaining,
             )
@@ -1525,9 +1935,12 @@ async def process_task_background(task_id: str, voice: dict, sentences: List[str
             if not ok or not seg_out_path.exists():
                 with tasks_lock:
                     seg["status"] = "error"
-                raise RuntimeError(f"第 {idx + 1} 句语音合成失败")
+                raise RuntimeError(err_msg or f"第 {idx + 1} 句语音合成失败")
 
-            await asyncio.to_thread(optimize_phrase_segment_audio, seg_out_path, seg["text"])
+            if mode_used == "standard":
+                await asyncio.to_thread(optimize_phrase_segment_audio, seg_out_path, seg["text"])
+            else:
+                await asyncio.to_thread(optimize_phrase_segment_audio, seg_out_path, seg["text"], False)
 
             if _is_task_cancelled(task_id, task):
                 _cleanup_task_artifacts(task_id, task)
@@ -1535,10 +1948,10 @@ async def process_task_background(task_id: str, voice: dict, sentences: List[str
 
             with tasks_lock:
                 seg["status"] = "done"
+                seg["mode"] = mode_used
                 seg["audio_url"] = f"/outputs/{out_filename}"
                 seg_audio_files.append(seg_out_path)
                 task["progress"] = (idx + 1) / max(1, len(sentences))
-
             await asyncio.sleep(0.05)
 
         if _is_task_cancelled(task_id, task):
@@ -1675,6 +2088,7 @@ def synthesize_realtime_wav_bytes(
     text: str,
     speed: float = 1.0,
     quality: str = "fast",
+    pronunciation_overrides: Optional[List[Any]] = None,
 ) -> tuple:
     """
     低延迟实时语音合成：FP16 + 缓存参考音频张量 + 自适应采样步数 + 内存 WAV 编码（零落盘）
@@ -1695,22 +2109,23 @@ def synthesize_realtime_wav_bytes(
         with tts_engine_lock:
             f5 = get_f5_model()
             audio_tensor, sr, proc_ref_text = _get_cached_ref_audio(ref_audio, prompt_text)
-            wav, out_sr, _ = next(
-                infer_batch_process(
-                    ref_audio=(audio_tensor, sr),
-                    ref_text=proc_ref_text,
-                    gen_text_batches=[clean_text],
-                    model_obj=f5.ema_model,
-                    vocoder=f5.vocoder,
-                    mel_spec_type=f5.mel_spec_type,
-                    nfe_step=nfe_step,
-                    cfg_strength=cfg_strength,
-                    sway_sampling_coef=-1,
-                    speed=speed,
-                    device=f5.device,
-                    progress=None,
+            with _scoped_pronunciation_overrides(pronunciation_overrides):
+                wav, out_sr, _ = next(
+                    infer_batch_process(
+                        ref_audio=(audio_tensor, sr),
+                        ref_text=proc_ref_text,
+                        gen_text_batches=[clean_text],
+                        model_obj=f5.ema_model,
+                        vocoder=f5.vocoder,
+                        mel_spec_type=f5.mel_spec_type,
+                        nfe_step=nfe_step,
+                        cfg_strength=cfg_strength,
+                        sway_sampling_coef=-1,
+                        speed=speed,
+                        device=f5.device,
+                        progress=None,
+                    )
                 )
-            )
         if wav is None:
             raise RuntimeError("F5-TTS 实时推理未返回有效波形")
         trimmed = _trim_and_pad_numpy(wav, out_sr, clean_text)
@@ -1722,7 +2137,14 @@ def synthesize_realtime_wav_bytes(
         # 回退至标准文件管线
         tmp_path = OUTPUTS_DIR / f"rt_fb_{uuid.uuid4().hex[:8]}.wav"
         try:
-            ok = synthesize_sentence_f5(ref_audio, prompt_text, clean_text, tmp_path, speed=speed)
+            ok = synthesize_sentence_f5(
+                ref_audio,
+                prompt_text,
+                clean_text,
+                tmp_path,
+                speed=speed,
+                pronunciation_overrides=pronunciation_overrides,
+            )
             if ok and tmp_path.exists():
                 wav_bytes = tmp_path.read_bytes()
                 elapsed_ms = int(round((time.perf_counter() - t0) * 1000))
@@ -1744,6 +2166,7 @@ class RealtimePhraseRequest(BaseModel):
     route_pattern_revision: Optional[str] = Field(None, alias="routePatternRevision")
     script_hash: Optional[str] = Field(None, alias="scriptHash")
     ttl_seconds: Optional[float] = Field(None, alias="ttlSeconds")
+    pronunciation_overrides: Optional[List[PronunciationOverride]] = None
 
 
 @app.post("/api/phrase/realtime")
@@ -1797,6 +2220,7 @@ async def realtime_phrase(req: RealtimePhraseRequest, request: Request):
             "voice_id": voice["id"],
             "speed": speed_val,
             "quality": req.quality,
+            "pronunciation_overrides": _sanitize_pronunciation_overrides(req.pronunciation_overrides),
             "route_pattern_revision": req.route_pattern_revision,
             "script_hash": script_hash,
         },
@@ -1859,6 +2283,11 @@ async def realtime_phrase(req: RealtimePhraseRequest, request: Request):
 
     try:
         try:
+            rt_kwargs = (
+                {"pronunciation_overrides": req.pronunciation_overrides}
+                if req.pronunciation_overrides
+                else {}
+            )
             wav_bytes, elapsed_ms, safe_quality = await asyncio.wait_for(
                 asyncio.to_thread(
                     synthesize_realtime_wav_bytes,
@@ -1867,6 +2296,7 @@ async def realtime_phrase(req: RealtimePhraseRequest, request: Request):
                     text=clean_input,
                     speed=speed_val,
                     quality=req.quality,
+                    **rt_kwargs,
                 ),
                 timeout=timeout_sec,
             )
@@ -1919,7 +2349,12 @@ class PhrasePreviewRequest(BaseModel):
     route_pattern_revision: Optional[str] = Field(None, alias="routePatternRevision")
     script_hash: Optional[str] = Field(None, alias="scriptHash")
     ttl_seconds: Optional[float] = Field(None, alias="ttlSeconds")
-
+    calibration_audio_id: Optional[str] = None
+    use_calibration: Optional[bool] = None
+    prosody_guide_id: Optional[str] = None
+    prosody_guide_text: Optional[str] = None
+    vc_engine: Optional[str] = None
+    pronunciation_overrides: Optional[List[PronunciationOverride]] = None
 
 @app.post("/api/phrase/preview")
 async def preview_phrase(req: PhrasePreviewRequest, request: Request):
@@ -1963,6 +2398,21 @@ async def preview_phrase(req: PhrasePreviewRequest, request: Request):
     if speed_err is not None:
         return speed_err
 
+    vc_eng = (req.vc_engine or "").strip() or None
+    if vc_eng is not None and vc_eng not in ("chatterbox", "seed_vc"):
+        return _error_response(400, "INVALID_REQUEST", f"不支持的 VC 引擎: {vc_eng}", request_id=request_id)
+
+    cal_id = (req.calibration_audio_id or "").strip() or None
+    guide_id = (req.prosody_guide_id or "").strip() or None
+    if cal_id:
+        cal_wav = resolve_calibration_wav(cal_id)
+        if cal_wav is None or not cal_wav.is_file():
+            return _error_response(404, "GUIDE_NOT_FOUND", "GUIDE_NOT_FOUND: 样板音频已不存在，请重新同步", request_id=request_id)
+    elif guide_id:
+        guide_wav = resolve_calibration_wav(guide_id)
+        if guide_wav is None or not guide_wav.is_file():
+            return _error_response(404, "GUIDE_NOT_FOUND", "GUIDE_NOT_FOUND: 样板音频已不存在，请重新同步", request_id=request_id)
+
     script_hash = _compute_script_hash(req.script_hash, clean_input)
     fingerprint = _compute_payload_fingerprint(
         "/api/phrase/preview",
@@ -1970,6 +2420,12 @@ async def preview_phrase(req: PhrasePreviewRequest, request: Request):
             "text": clean_input,
             "voice_id": voice["id"],
             "speed": speed_val,
+            "calibration_audio_id": cal_id,
+            "use_calibration": req.use_calibration,
+            "prosody_guide_id": guide_id,
+            "prosody_guide_text": req.prosody_guide_text,
+            "vc_engine": vc_eng,
+            "pronunciation_overrides": _sanitize_pronunciation_overrides(req.pronunciation_overrides),
             "route_pattern_revision": req.route_pattern_revision,
             "script_hash": script_hash,
         },
@@ -2004,6 +2460,7 @@ async def preview_phrase(req: PhrasePreviewRequest, request: Request):
                                 return {
                                     "status": "success",
                                     "audio_url": audio_url,
+                                    "mode": cached_resp.get("mode", "standard"),
                                     "idempotencyKey": idem_key,
                                     "routePatternRevision": req.route_pattern_revision,
                                     "scriptHash": script_hash,
@@ -2038,21 +2495,30 @@ async def preview_phrase(req: PhrasePreviewRequest, request: Request):
 
     try:
         try:
-            ok = await asyncio.wait_for(
+            ok, mode_used, err_msg = await asyncio.wait_for(
                 asyncio.to_thread(
-                    synthesize_sentence_f5,
+                    synthesize_sentence_with_calibration,
                     ref_audio=ref_audio,
                     prompt_text=prompt_text,
                     text=clean_input,
                     output_path=out_path,
                     speed=speed_val,
+                    calibration_audio_id=cal_id,
+                    use_global_calibration=req.use_calibration,
+                    vc_engine_override=vc_eng,
+                    prosody_guide_id=guide_id,
+                    prosody_guide_text=req.prosody_guide_text,
+                    pronunciation_overrides=req.pronunciation_overrides,
                 ),
                 timeout=timeout_sec,
             )
             if not ok or not out_path.exists():
                 _safe_unlink_output_file(out_path)
-                return _error_response(500, "SYNTHESIS_FAILED", "语音试听生成失败", request_id=request_id)
-            await asyncio.to_thread(optimize_phrase_segment_audio, out_path, clean_input)
+                return _error_response(500, "SYNTHESIS_FAILED", err_msg or "语音试听生成失败", request_id=request_id)
+            if mode_used == "standard":
+                await asyncio.to_thread(optimize_phrase_segment_audio, out_path, clean_input)
+            else:
+                await asyncio.to_thread(optimize_phrase_segment_audio, out_path, clean_input, False)
         except (TimeoutError, asyncio.TimeoutError):
             _safe_unlink_output_file(out_path)
             return _error_response(504, "TASK_TIMEOUT", "短语试听合成超时", request_id=request_id)
@@ -2067,7 +2533,7 @@ async def preview_phrase(req: PhrasePreviewRequest, request: Request):
                 IDEMPOTENCY_DB[idem_key] = {
                     "fingerprint": fingerprint,
                     "endpoint": "/api/phrase/preview",
-                    "response": {"status": "success", "audio_url": f"/outputs/{out_filename}"},
+                    "response": {"status": "success", "audio_url": f"/outputs/{out_filename}", "mode": mode_used},
                     "expires_at_ts": expires_at_ts,
                     "expiresAt": expires_at_iso,
                 }
@@ -2085,11 +2551,230 @@ async def preview_phrase(req: PhrasePreviewRequest, request: Request):
     return {
         "status": "success",
         "audio_url": f"/outputs/{out_filename}",
+        "mode": mode_used,
         "idempotencyKey": idem_key,
         "routePatternRevision": req.route_pattern_revision,
         "scriptHash": script_hash,
         "expiresAt": expires_at_iso,
         "requestId": request_id,
+    }
+
+
+class BilingualVcSegment(BaseModel):
+    lang: str
+    text: str
+
+
+class BilingualVcRequest(BaseModel):
+    segments: List[BilingualVcSegment]
+    voice_id_en: Optional[str] = None
+    voice_id_zh: Optional[str] = None
+    speed: float = Field(default=1.0, ge=0.3, le=2.5)
+    vc_engine: Optional[str] = None
+    pronunciation_overrides: Optional[List[PronunciationOverride]] = None
+
+
+def _trim_segment_silence_ms(audio: AudioSegment) -> AudioSegment:
+    lead = silence.detect_leading_silence(audio, silence_threshold=-40)
+    audio = audio[max(0, lead - 5):]
+    trail = silence.detect_leading_silence(audio.reverse(), silence_threshold=-40)
+    trail_trim = max(0, trail - 5)
+    if trail_trim > 0 and trail_trim < len(audio):
+        audio = audio[: len(audio) - trail_trim]
+    return audio
+
+
+def synthesize_bilingual_vc_wav(
+    segments: List[Dict[str, str]],
+    en_ref_audio: Path,
+    en_prompt_text: str,
+    zh_ref_audio: Path,
+    zh_prompt_text: str,
+    output_path: Path,
+    speed: float = 1.0,
+    vc_engine_override: Optional[str] = None,
+    pronunciation_overrides: Optional[List[Any]] = None,
+) -> tuple:
+    """
+    思路 2 · 中文发声 + VC 转英文声线融合：
+    - 纯英文快路径：直接单次合成 en_voice，0 VC 开销
+    - 混合路径：en 段用 en_voice；zh 段先用 zh_voice + 多音字覆写合成标准普通话，
+      若 zh_ref != en_ref 则经 VC 转为 en_voice 声线，再做响度对齐与 45ms 微气口交叉淡化拼接。
+    返回 (ok: bool, vc_segments: int, error_msg: str)。
+    """
+    if not en_ref_audio.is_file():
+        return False, 0, f"英文参考音色文件不存在: {en_ref_audio.name}"
+    has_zh = any(seg["lang"] == "zh" for seg in segments)
+    if has_zh and not zh_ref_audio.is_file():
+        return False, 0, f"中文参考音色文件不存在: {zh_ref_audio.name}"
+    if not has_zh:
+        full_en = " ".join(seg["text"] for seg in segments).strip()
+        ok = synthesize_sentence_f5(
+            ref_audio=en_ref_audio,
+            prompt_text=en_prompt_text,
+            text=full_en,
+            output_path=output_path,
+            speed=speed,
+            pronunciation_overrides=pronunciation_overrides,
+        )
+        return ok, 0, ("" if ok else "英文语音合成失败")
+
+    temp_files: List[Path] = []
+    rendered: List[Dict[str, Any]] = []
+    vc_count = 0
+    same_voice = en_ref_audio.resolve() == zh_ref_audio.resolve()
+    try:
+        for idx, seg in enumerate(segments):
+            lang = seg["lang"]
+            seg_text = seg["text"].strip()
+            if not seg_text:
+                continue
+            tmp_raw = OUTPUTS_DIR / f".bivc_{uuid.uuid4().hex[:8]}_{idx}.wav"
+            temp_files.append(tmp_raw)
+
+            if lang == "zh":
+                ok_zh = synthesize_sentence_f5(
+                    ref_audio=zh_ref_audio,
+                    prompt_text=zh_prompt_text,
+                    text=seg_text,
+                    output_path=tmp_raw,
+                    speed=speed,
+                    pronunciation_overrides=pronunciation_overrides,
+                )
+                if not ok_zh or not tmp_raw.exists():
+                    return False, vc_count, f"双语融合中文段合成失败：{seg_text}"
+                if not same_voice:
+                    tmp_vc = OUTPUTS_DIR / f".bivc_vc_{uuid.uuid4().hex[:8]}_{idx}.wav"
+                    temp_files.append(tmp_vc)
+                    try:
+                        _run_vc_locked(
+                            source_wav=tmp_raw,
+                            target_wav=en_ref_audio,
+                            output_wav=tmp_vc,
+                            engine=vc_engine_override,
+                        )
+                    except Exception as e:
+                        return False, vc_count, f"双语融合声线转换失败：{e}"
+                    if not tmp_vc.exists() or tmp_vc.stat().st_size <= 1024:
+                        return False, vc_count, "双语融合 VC 未生成有效音频，请检查 VC 底模/外挂状态"
+                    vc_count += 1
+                    seg_audio = _load_wav_segment(tmp_vc)
+                else:
+                    seg_audio = _load_wav_segment(tmp_raw)
+            else:
+                ok_en = synthesize_sentence_f5(
+                    ref_audio=en_ref_audio,
+                    prompt_text=en_prompt_text,
+                    text=seg_text,
+                    output_path=tmp_raw,
+                    speed=speed,
+                    pronunciation_overrides=pronunciation_overrides,
+                )
+                if not ok_en or not tmp_raw.exists():
+                    return False, vc_count, f"双语融合英文段合成失败：{seg_text}"
+                seg_audio = _load_wav_segment(tmp_raw)
+
+            seg_audio = seg_audio.set_frame_rate(24000).set_channels(1)
+            seg_audio = _trim_segment_silence_ms(seg_audio)
+            if len(seg_audio) <= 0:
+                continue
+            rendered.append({"lang": lang, "text": seg_text, "audio": seg_audio})
+
+        if not rendered:
+            return False, vc_count, "未生成任何有效音频片段"
+
+        # 以英文段平均响度为基准，对齐 VC 转换后的中文段响度（限制 ±8 dB）
+        en_dbfs = [
+            it["audio"].dBFS
+            for it in rendered
+            if it["lang"] == "en" and it["audio"].dBFS != float("-inf")
+        ]
+        target_dbfs = (sum(en_dbfs) / len(en_dbfs)) if en_dbfs else None
+        if target_dbfs is not None:
+            for it in rendered:
+                if it["lang"] == "zh" and it["audio"].dBFS != float("-inf"):
+                    gain = max(-8.0, min(8.0, target_dbfs - it["audio"].dBFS))
+                    it["audio"] = it["audio"].apply_gain(gain)
+
+        combined = rendered[0]["audio"]
+        for i in range(1, len(rendered)):
+            prev_it = rendered[i - 1]
+            cur_it = rendered[i]
+            prev_txt = prev_it["text"].strip()
+            if prev_txt.endswith((".", "!", "?", "。", "！", "？")):
+                gap_ms = 220
+            elif prev_txt.endswith((",", "，", "、", ";", "；")):
+                gap_ms = 120
+            elif prev_it["lang"] != cur_it["lang"]:
+                gap_ms = 45
+            else:
+                gap_ms = 35
+            spacer = AudioSegment.silent(duration=gap_ms, frame_rate=24000).set_channels(1)
+            fade_ms = min(12, len(combined) // 4, len(spacer) // 2)
+            combined = combined.append(spacer, crossfade=max(0, fade_ms))
+            fade_in_ms = min(12, len(spacer) // 2, len(cur_it["audio"]) // 4)
+            combined = combined.append(cur_it["audio"], crossfade=max(0, fade_in_ms))
+
+        last_txt = rendered[-1]["text"].strip()
+        if last_txt.endswith((".", "!", "?", "。", "！", "？")):
+            combined = combined + AudioSegment.silent(duration=320, frame_rate=24000).set_channels(1)
+        _export_wav_segment(combined, output_path)
+        return output_path.exists() and output_path.stat().st_size > 1024, vc_count, ""
+    finally:
+        for tf in temp_files:
+            tf.unlink(missing_ok=True)
+
+
+@app.post("/api/phrase/bilingual-vc")
+async def bilingual_vc_phrase(req: BilingualVcRequest):
+    if not req.segments or len(req.segments) > 16:
+        raise HTTPException(status_code=400, detail="segments 数量必须在 1..16 之间")
+    clean_segs: List[Dict[str, str]] = []
+    for seg in req.segments:
+        lang = (seg.lang or "").strip().lower()
+        txt = (seg.text or "").strip()
+        if lang not in ("en", "zh") or not txt:
+            raise HTTPException(status_code=400, detail="segment 必须包含合法 lang ('en'|'zh') 与非空 text")
+        clean_segs.append({"lang": lang, "text": txt})
+
+    vc_eng = (req.vc_engine or "").strip() or None
+    if vc_eng is not None and vc_eng not in ("chatterbox", "seed_vc"):
+        raise HTTPException(status_code=400, detail=f"不支持的 VC 引擎: {vc_eng}")
+
+    all_voices = voice_mgr.get_all()
+    fallback_voice = all_voices[0] if all_voices else None
+    en_voice = voice_mgr.get_by_id(req.voice_id_en) if req.voice_id_en else fallback_voice
+    if not en_voice:
+        en_voice = fallback_voice
+    if not en_voice:
+        raise HTTPException(status_code=400, detail="未找到可用英文音色")
+    zh_voice = (voice_mgr.get_by_id(req.voice_id_zh) if req.voice_id_zh else None) or en_voice
+
+    en_ref = VOICES_DIR / en_voice["audio_filename"]
+    zh_ref = VOICES_DIR / zh_voice["audio_filename"]
+    out_filename = f"bivc_{uuid.uuid4().hex[:8]}.wav"
+    out_path = OUTPUTS_DIR / out_filename
+
+    ok, vc_count, err_msg = await asyncio.to_thread(
+        synthesize_bilingual_vc_wav,
+        segments=clean_segs,
+        en_ref_audio=en_ref,
+        en_prompt_text=en_voice.get("prompt_text", ""),
+        zh_ref_audio=zh_ref,
+        zh_prompt_text=zh_voice.get("prompt_text", ""),
+        output_path=out_path,
+        speed=req.speed,
+        vc_engine_override=vc_eng,
+        pronunciation_overrides=req.pronunciation_overrides,
+    )
+    if not ok or not out_path.exists():
+        raise HTTPException(status_code=500, detail=err_msg or "双语 VC 融合合成失败")
+    await asyncio.to_thread(_maybe_prune_old_outputs)
+    return {
+        "status": "success",
+        "audio_url": f"/outputs/{out_filename}",
+        "mode": "bilingual_vc",
+        "vc_segments": vc_count,
     }
 
 class GraphNode(BaseModel):
@@ -2100,6 +2785,8 @@ class GraphNode(BaseModel):
     text: str
     voice_id: Optional[str] = None
     voiceId: Optional[str] = None
+    calibration_audio_id: Optional[str] = None
+    calibrationAudioId: Optional[str] = None
     speed: Optional[float] = None
     x: Optional[float] = 0.0
     y: Optional[float] = 0.0
@@ -2108,6 +2795,11 @@ class GraphNode(BaseModel):
     def actual_voice_id(self) -> Optional[str]:
         extra = getattr(self, "__pydantic_extra__", {}) or {}
         return self.voice_id or self.voiceId or extra.get("voiceId")
+
+    @property
+    def actual_calibration_audio_id(self) -> Optional[str]:
+        extra = getattr(self, "__pydantic_extra__", {}) or {}
+        return self.calibration_audio_id or self.calibrationAudioId or extra.get("calibrationAudioId")
 
 class GraphEdge(BaseModel):
     model_config = ConfigDict(populate_by_name=True, extra="allow")
@@ -2141,6 +2833,7 @@ class GraphSynthesizeRequest(BaseModel):
     route_pattern_revision: Optional[str] = Field(None, alias="routePatternRevision")
     script_hash: Optional[str] = Field(None, alias="scriptHash")
     ttl_seconds: Optional[float] = Field(None, alias="ttlSeconds")
+    use_calibration: Optional[bool] = None
 
 def find_all_dag_paths(nodes: List[GraphNode], edges: List[GraphEdge], pass_through_mode: bool = True) -> List[List[str]]:
     node_map = {n.id: n for n in nodes if n.text.strip()}
@@ -2315,6 +3008,7 @@ async def synthesize_graph(req: GraphSynthesizeRequest, request: Request, backgr
         {
             "global_voice_id": global_voice["id"],
             "global_speed": global_speed_val,
+            "use_calibration": req.use_calibration,
             "pass_through_mode": req.pass_through_mode,
             "nodes": [n.model_dump() if hasattr(n, "model_dump") else n.dict() for n in req.nodes],
             "edges": [e.model_dump() if hasattr(e, "model_dump") else e.dict() for e in req.edges],
@@ -2403,6 +3097,7 @@ async def synthesize_graph(req: GraphSynthesizeRequest, request: Request, backgr
         paths=paths,
         global_voice=global_voice,
         global_speed=global_speed_val,
+        use_calibration=req.use_calibration,
     )
 
     return {
@@ -2424,6 +3119,7 @@ async def process_graph_task_background(
     paths: List[List[str]],
     global_voice: dict,
     global_speed: float,
+    use_calibration: Optional[bool] = None,
 ):
     with tasks_lock:
         task = TASKS_DB.get(task_id)
@@ -2436,6 +3132,12 @@ async def process_graph_task_background(
     deadline = time.monotonic() + timeout_sec
     try:
         node_map = {n.id: n for n in nodes}
+        vc_cfg = get_vc_config()
+        effective_global_cal = (
+            bool(vc_cfg.get("global_enabled", False))
+            if use_calibration is None
+            else bool(use_calibration)
+        )
 
         # 1. 提取所有在有效支路中出现的短语节点，进行去重缓存生成
         active_node_ids = set()
@@ -2443,7 +3145,7 @@ async def process_graph_task_background(
             for nid in p:
                 active_node_ids.add(nid)
 
-        # 计算需要生成的唯一短语 (text, voice_id, speed)
+        # 计算需要生成的唯一短语 (text, voice_id, speed, cal_id, global_cal)
         phrase_cache: Dict[tuple, Optional[Path]] = {}
         unique_items = []
 
@@ -2461,15 +3163,18 @@ async def process_graph_task_background(
                     raise RuntimeError(f"未找到节点音色: {explicit_vid}")
             else:
                 v_obj = global_voice
-            spd = float(node.speed) if (node.speed and node.speed > 0) else float(global_speed)
+            raw_spd = node.speed if (node.speed and node.speed > 0) else global_speed
+            spd = max(0.3, min(2.5, float(raw_spd)))
+            cal_id = (node.actual_calibration_audio_id or "").strip() or None
 
-            cache_key = (text_clean, v_obj["id"], round(spd, 2))
+            cache_key = (text_clean, v_obj["id"], round(spd, 2), cal_id or "", effective_global_cal)
             if cache_key not in phrase_cache:
                 unique_items.append({
                     "key": cache_key,
                     "text": text_clean,
                     "voice": v_obj,
                     "speed": spd,
+                    "cal_id": cal_id,
                     "node_id": nid,
                     "node_label": node.label or nid,
                 })
@@ -2479,6 +3184,7 @@ async def process_graph_task_background(
         print(f"[{task_id}] 共有 {len(paths)} 条支路，需生成 {total_unique} 个去重短语片段")
 
         # 2. 依次生成唯一短语音频
+        phrase_errors = {}
         for idx, item in enumerate(unique_items, 1):
             if _is_task_cancelled(task_id, task):
                 _cleanup_task_artifacts(task_id, task)
@@ -2499,14 +3205,16 @@ async def process_graph_task_background(
             if remaining <= 0:
                 raise TimeoutError("语音合成任务超时")
 
-            ok = await asyncio.wait_for(
+            ok, mode_used, err_msg = await asyncio.wait_for(
                 asyncio.to_thread(
-                    synthesize_sentence_f5,
+                    synthesize_sentence_with_calibration,
                     ref_audio=ref_audio,
                     prompt_text=prompt_text,
                     text=item["text"],
                     output_path=seg_out_path,
                     speed=item["speed"],
+                    calibration_audio_id=item["cal_id"],
+                    use_global_calibration=effective_global_cal,
                 ),
                 timeout=remaining,
             )
@@ -2515,11 +3223,16 @@ async def process_graph_task_background(
                 return
 
             if ok and seg_out_path.exists():
-                await asyncio.to_thread(optimize_phrase_segment_audio, seg_out_path, item["text"])
+                if mode_used == "standard":
+                    await asyncio.to_thread(optimize_phrase_segment_audio, seg_out_path, item["text"])
+                else:
+                    await asyncio.to_thread(optimize_phrase_segment_audio, seg_out_path, item["text"], False)
                 if _is_task_cancelled(task_id, task):
                     _cleanup_task_artifacts(task_id, task)
                     return
                 phrase_cache[item["key"]] = seg_out_path
+            elif err_msg:
+                phrase_errors[item["key"]] = err_msg
             await asyncio.sleep(0.05)
 
         if _is_task_cancelled(task_id, task):
@@ -2553,16 +3266,19 @@ async def process_graph_task_background(
                         raise RuntimeError(f"未找到节点音色: {explicit_vid}")
                 else:
                     v_obj = global_voice
-                spd = float(node.speed) if (node.speed and node.speed > 0) else float(global_speed)
-                key = (node.text.strip(), v_obj["id"], round(spd, 2))
+                raw_spd = node.speed if (node.speed and node.speed > 0) else global_speed
+                spd = max(0.3, min(2.5, float(raw_spd)))
+                cal_id = (node.actual_calibration_audio_id or "").strip() or None
+                key = (node.text.strip(), v_obj["id"], round(spd, 2), cal_id or "", effective_global_cal)
                 seg_path = phrase_cache.get(key)
                 if seg_path and seg_path.exists():
                     seg_files.append(seg_path)
 
             if expected_count == 0 or len(seg_files) < expected_count:
+                first_err = next((phrase_errors[k] for k in phrase_errors if phrase_cache.get(k) is None), "")
                 with tasks_lock:
                     branch_info["status"] = "error"
-                    branch_info["error"] = f"缺少 {max(0, expected_count - len(seg_files))} 个短语音频片段"
+                    branch_info["error"] = first_err or f"缺少 {max(0, expected_count - len(seg_files))} 个短语音频片段"
                 continue
 
             branch_filename = f"{task_id}_branch_{b_idx + 1}.wav"
@@ -2578,7 +3294,6 @@ async def process_graph_task_background(
                 with tasks_lock:
                     branch_info["status"] = "error"
             await asyncio.sleep(0.02)
-
         with tasks_lock:
             if task.get("cancelled") or task.get("status") == "cancelled" or task_id not in TASKS_DB:
                 _cleanup_task_artifacts(task_id, task)
@@ -2594,10 +3309,11 @@ async def process_graph_task_background(
                 fail_count = len(task["branches"]) - done_count
                 task["step_desc"] = f"已合成 {done_count} 条支路，{fail_count} 条支路因短语失败已跳过"
             else:
+                first_err = next(iter(phrase_errors.values()), "")
                 task["status"] = "error"
                 task["error_code"] = "SYNTHESIS_FAILED"
-                task["step_desc"] = "音频合成失败，未生成有效支路音频"
-                task["error"] = "未能生成支路音频文件"
+                task["step_desc"] = first_err or "音频合成失败，未生成有效支路音频"
+                task["error"] = first_err or "未能生成支路音频文件"
             task["elapsed"] = f"{time.time() - start_time:.2f}"
     except (TimeoutError, asyncio.TimeoutError):
         with tasks_lock:
@@ -2811,6 +3527,624 @@ async def delete_mobile_draft(draft_id: str):
             raise HTTPException(status_code=404, detail="草稿不存在")
         _unlink_take_wav_if_valid(removed.get("audio_filename"))
         _save_mobile_drafts_unlocked(remaining)
+    return {"status": "success"}
+
+
+# ==============================================================================
+# 双引擎声线重配 (Zero-Shot VC) 与全站 TTS 语气停顿矫正 API
+# ==============================================================================
+
+def _build_vc_status_payload() -> Dict[str, Any]:
+    cfg = get_vc_config()
+    model_st = check_models_status()
+    cb_info = model_st.get("chatterbox_vc", {})
+    cb_runtime_ok, cb_missing = is_chatterbox_runtime_installed()
+    seed_st = get_seed_vc_status(cfg)
+    hw = detect_hardware()
+    return {
+        "hardware": hw,
+        "config": cfg,
+        "chatterbox": {
+            "name": "Chatterbox-VC (S3Gen)",
+            "license": "MIT / Apache-2.0 (内置)",
+            "runtime_ready": cb_runtime_ok,
+            "missing_packages": cb_missing,
+            "model_ready": bool(cb_info.get("ready", False)),
+            "ready": bool(cb_runtime_ok and cb_info.get("ready", False)),
+            "approx_size": cb_info.get("approx_size", "1.0 GB"),
+            "path": cb_info.get("path"),
+        },
+        "seed_vc": seed_st,
+        "allowed_seed_vc_repos": sorted(ALLOWED_SEED_VC_REPOS),
+    }
+
+
+def _build_calibration_payload() -> Dict[str, Any]:
+    cfg = get_vc_config()
+    fn = cfg.get("global_audio_filename") or ""
+    guide_url = f"/calibrations/{fn}" if fn else None
+    mtime_ns = 0
+    if fn:
+        gp = CALIBRATIONS_DIR / fn
+        try:
+            if gp.is_file():
+                mtime_ns = gp.stat().st_mtime_ns
+        except OSError:
+            mtime_ns = 0
+    return {
+        "global_enabled": bool(cfg.get("global_enabled", False) and fn),
+        "global_audio_filename": fn,
+        "global_audio_url": guide_url,
+        "global_audio_mtime": mtime_ns,
+        "global_prompt_text": cfg.get("global_prompt_text", ""),
+        "global_audio_duration": cfg.get("global_audio_duration", 0.0),
+        "vc_engine": cfg.get("vc_engine", "chatterbox"),
+    }
+
+
+@app.get("/api/vc/status")
+async def get_vc_status():
+    return await asyncio.to_thread(_build_vc_status_payload)
+
+
+@app.post("/api/vc/config")
+async def update_vc_config_api(payload: Dict[str, Any]):
+    # 严禁通过普通配置接口篡改外挂目录与可执行路径（仅允许 /api/vc/plugins/seed-vc/configure 修改）
+    cfg = update_vc_config(payload, allow_plugin_paths=False)
+    return {"status": "success", "config": cfg, "vc_status": await asyncio.to_thread(_build_vc_status_payload)}
+
+
+@app.post("/api/vc/chatterbox/setup")
+async def start_chatterbox_setup(
+    background_tasks: BackgroundTasks,
+    mirror: Optional[str] = Form("https://hf-mirror.com"),
+):
+    global CHATTERBOX_SETUP_STATE
+    clean_mirror = (mirror or "").strip().rstrip("/")
+    if clean_mirror not in ALLOWED_MODEL_MIRRORS:
+        raise HTTPException(status_code=400, detail="不支持的模型镜像地址")
+
+    with chatterbox_setup_lock:
+        if CHATTERBOX_SETUP_STATE["status"] == "running":
+            return {"status": "already_running", "message": "内置 Chatterbox-VC 部署任务正在运行中"}
+        CHATTERBOX_SETUP_STATE = {"status": "running", "message": "正在准备部署内置 Chatterbox-VC...", "progress": 5}
+
+    def run_setup():
+        global CHATTERBOX_SETUP_STATE
+
+        def cb(msg, pct):
+            with chatterbox_setup_lock:
+                CHATTERBOX_SETUP_STATE["message"] = msg
+                if pct >= 0:
+                    CHATTERBOX_SETUP_STATE["progress"] = pct
+
+        try:
+            ok = download_chatterbox_vc_model(mirror=clean_mirror or None, progress_callback=cb, install_runtime=True)
+            with chatterbox_setup_lock:
+                if ok:
+                    CHATTERBOX_SETUP_STATE = {"status": "success", "message": "内置 Chatterbox-VC 底模与运行时已就绪！", "progress": 100}
+                else:
+                    CHATTERBOX_SETUP_STATE["status"] = "failed"
+        except Exception as e:
+            with chatterbox_setup_lock:
+                CHATTERBOX_SETUP_STATE = {"status": "failed", "message": f"部署失败: {e}", "progress": 0}
+
+    background_tasks.add_task(run_setup)
+    return {"status": "started", "message": "内置 Chatterbox-VC 部署任务已启动"}
+
+
+@app.get("/api/vc/chatterbox/setup-progress")
+async def get_chatterbox_setup_progress():
+    with chatterbox_setup_lock:
+        return dict(CHATTERBOX_SETUP_STATE)
+
+
+@app.post("/api/vc/plugins/seed-vc/install")
+async def start_seed_vc_install(
+    background_tasks: BackgroundTasks,
+    mirror: Optional[str] = Form("https://hf-mirror.com"),
+    repo_url: Optional[str] = Form("https://github.com/Plachtaa/seed-vc.git"),
+):
+    global SEED_VC_INSTALL_STATE
+    clean_mirror = (mirror or "").strip().rstrip("/")
+    if clean_mirror not in ALLOWED_MODEL_MIRRORS:
+        raise HTTPException(status_code=400, detail="不支持的镜像地址")
+    clean_repo = (repo_url or "").strip()
+    if clean_repo not in ALLOWED_SEED_VC_REPOS:
+        raise HTTPException(status_code=400, detail="不支持的 Seed-VC 仓库地址（仅允许官方或受信任镜像）")
+
+    with seed_vc_install_lock:
+        if SEED_VC_INSTALL_STATE["status"] == "running":
+            return {"status": "already_running", "message": "Seed-VC 外挂安装任务正在运行中"}
+        SEED_VC_INSTALL_STATE = {"status": "running", "message": "正在准备隔离安装 Seed-VC 外挂...", "progress": 5}
+
+    def run_install():
+        global SEED_VC_INSTALL_STATE
+
+        def cb(msg, pct):
+            with seed_vc_install_lock:
+                SEED_VC_INSTALL_STATE["message"] = msg
+                if pct >= 0:
+                    SEED_VC_INSTALL_STATE["progress"] = pct
+
+        try:
+            st = install_seed_vc_plugin(mirror=clean_mirror, repo_url=clean_repo, progress_cb=cb)
+            update_vc_config({
+                "seed_vc_plugin_dir": st["plugin_dir"],
+                "seed_vc_python": st["python_path"],
+            }, allow_plugin_paths=True)
+            with seed_vc_install_lock:
+                SEED_VC_INSTALL_STATE = {
+                    "status": "success",
+                    "message": "Seed-VC 外挂安装成功！",
+                    "progress": 100,
+                }
+        except Exception as e:
+            with seed_vc_install_lock:
+                SEED_VC_INSTALL_STATE = {
+                    "status": "failed",
+                    "message": f"安装失败: {e}",
+                    "progress": 0,
+                }
+
+    background_tasks.add_task(run_install)
+    return {"status": "started", "message": "Seed-VC 外挂隔离安装任务已启动"}
+
+
+@app.get("/api/vc/plugins/seed-vc/install-progress")
+async def get_seed_vc_install_progress():
+    with seed_vc_install_lock:
+        return dict(SEED_VC_INSTALL_STATE)
+
+
+class SeedVCConfigureRequest(BaseModel):
+    plugin_dir: str = ""
+    python_path: str = ""
+
+
+@app.post("/api/vc/plugins/seed-vc/configure")
+async def configure_seed_vc_plugin(req: SeedVCConfigureRequest):
+    clean_dir = req.plugin_dir.strip()
+    clean_py = req.python_path.strip()
+    probe = get_seed_vc_status({"seed_vc_plugin_dir": clean_dir, "seed_vc_python": clean_py})
+    if clean_dir and not probe["installed"]:
+        raise HTTPException(
+            status_code=400,
+            detail="指定目录中未检测到 inference_v2.py 或 inference.py，请确认是否为有效的 Seed-VC 仓库目录",
+        )
+    if clean_py:
+        py_path = Path(clean_py).expanduser()
+        if not is_valid_python_executable(py_path, verify_version=True):
+            raise HTTPException(
+                status_code=400,
+                detail="指定的 Python 解释器路径无效、不可执行，或不是有效的 Python 3 解释器",
+            )
+    cfg = update_vc_config({
+        "seed_vc_plugin_dir": clean_dir,
+        "seed_vc_python": clean_py,
+    }, allow_plugin_paths=True)
+    return {"status": "success", "config": cfg, "seed_vc": probe}
+
+
+@app.post("/api/vc/convert")
+async def convert_voice_endpoint(
+    background_tasks: BackgroundTasks,
+    source_audio: Optional[UploadFile] = File(None),
+    mobile_draft_id: Optional[str] = Form(None),
+    target_voice_id: Optional[str] = Form(None),
+    target_audio: Optional[UploadFile] = File(None),
+    save_target_as_voice: bool = Form(False),
+    target_voice_name: Optional[str] = Form(""),
+    engine: Optional[str] = Form(None),
+    chatterbox_steps: Optional[int] = Form(None),
+    chatterbox_chunk_sec: Optional[float] = Form(None),
+    seed_vc_mode: Optional[str] = Form(None),
+    seed_vc_steps: Optional[int] = Form(None),
+    seed_vc_length_adjust: Optional[float] = Form(None),
+    seed_vc_intelligibility_cfg: Optional[float] = Form(None),
+    seed_vc_similarity_cfg: Optional[float] = Form(None),
+    seed_vc_convert_style: Optional[bool] = Form(None),
+    seed_vc_f0_condition: Optional[bool] = Form(None),
+    seed_vc_auto_f0_adjust: Optional[bool] = Form(None),
+    seed_vc_semi_tone_shift: Optional[int] = Form(None),
+):
+    if source_audio is None and not (mobile_draft_id and mobile_draft_id.strip()):
+        raise HTTPException(status_code=400, detail="请上传或录制待转换的源音频（或选择移动端补录干声）")
+
+    if target_audio is None and not (target_voice_id and target_voice_id.strip()):
+        raise HTTPException(status_code=400, detail="请选择音色库中的目标音色，或临时上传目标音色参考音频")
+
+    task_id = f"vc_{uuid.uuid4().hex[:8]}"
+    src_raw_path: Optional[Path] = None
+    src_wav_path = OUTPUTS_DIR / f"{task_id}_src.wav"
+    tgt_raw_path: Optional[Path] = None
+    tgt_wav_path: Optional[Path] = None
+    cleanup_tgt_after = False
+    target_label = "目标音色"
+
+    try:
+        # 1. 处理源音频（流式写盘，支持任意长度音频）
+        if source_audio is not None:
+            ext = _sanitize_audio_ext(source_audio.filename, ".wav")
+            src_raw_path = OUTPUTS_DIR / f".{task_id}_src_raw{ext}"
+            size = await _save_upload_streamed(source_audio, src_raw_path, MAX_VC_AUDIO_UPLOAD_BYTES)
+            if size == 0:
+                raise HTTPException(status_code=400, detail="源音频文件为空")
+            await asyncio.to_thread(_transcode_to_wav_sync, src_raw_path, src_wav_path)
+        else:
+            draft_wav = _find_mobile_draft_wav(mobile_draft_id or "")
+            if draft_wav is None:
+                raise HTTPException(status_code=404, detail="未找到对应的移动端补录干声文件")
+            shutil.copy2(draft_wav, src_wav_path)
+
+        # 2. 处理目标音色
+        saved_voice_meta = None
+        if target_audio is not None:
+            ext = _sanitize_audio_ext(target_audio.filename, ".wav")
+            tgt_raw_path = OUTPUTS_DIR / f".{task_id}_tgt_raw{ext}"
+            size = await _save_upload_streamed(target_audio, tgt_raw_path, MAX_AUDIO_UPLOAD_BYTES)
+            if size == 0:
+                raise HTTPException(status_code=400, detail="目标参考音频为空")
+            tgt_wav_path = OUTPUTS_DIR / f".{task_id}_tgt.wav"
+            await asyncio.to_thread(_transcode_to_wav_sync, tgt_raw_path, tgt_wav_path)
+            cleanup_tgt_after = True
+            target_label = (target_voice_name or "").strip() or (target_audio.filename or "临时参考音色")
+
+            if save_target_as_voice:
+                v_name = (target_voice_name or "").strip() or f"重配参考_{uuid.uuid4().hex[:4]}"
+                try:
+                    prompt_guess = await asyncio.to_thread(_transcribe_file_sync, tgt_wav_path)
+                except Exception:
+                    prompt_guess = ""
+                saved_voice_meta = voice_mgr.add_custom_voice(
+                    name=v_name,
+                    prompt_text=prompt_guess or " ",
+                    audio_file_path=tgt_wav_path,
+                )
+        else:
+            voice = voice_mgr.get_by_id((target_voice_id or "").strip())
+            if not voice:
+                raise HTTPException(status_code=400, detail="未找到所选的目标音色")
+            tgt_wav_path = VOICES_DIR / voice["audio_filename"]
+            if not tgt_wav_path.is_file():
+                raise HTTPException(status_code=400, detail="目标音色参考音频文件缺失")
+            target_label = voice["name"]
+    except HTTPException:
+        src_wav_path.unlink(missing_ok=True)
+        if tgt_wav_path and cleanup_tgt_after:
+            tgt_wav_path.unlink(missing_ok=True)
+        raise
+    except RuntimeError as e:
+        src_wav_path.unlink(missing_ok=True)
+        if tgt_wav_path and cleanup_tgt_after:
+            tgt_wav_path.unlink(missing_ok=True)
+        raise HTTPException(status_code=422, detail=str(e))
+    finally:
+        if src_raw_path and src_raw_path.exists():
+            src_raw_path.unlink(missing_ok=True)
+        if tgt_raw_path and tgt_raw_path.exists():
+            tgt_raw_path.unlink(missing_ok=True)
+
+    # 3. 汇总引擎覆盖参数
+    cfg_override: Dict[str, Any] = {}
+    if engine in ("chatterbox", "seed-vc"):
+        cfg_override["vc_engine"] = engine
+    if chatterbox_steps is not None:
+        cfg_override["chatterbox_steps"] = max(4, min(30, int(chatterbox_steps)))
+    if chatterbox_chunk_sec is not None:
+        cfg_override["chatterbox_chunk_sec"] = max(10.0, min(28.0, float(chatterbox_chunk_sec)))
+    if seed_vc_mode in ("v2", "v1_f0"):
+        cfg_override["seed_vc_mode"] = seed_vc_mode
+    if seed_vc_steps is not None:
+        cfg_override["seed_vc_steps"] = max(4, min(60, int(seed_vc_steps)))
+    if seed_vc_length_adjust is not None:
+        cfg_override["seed_vc_length_adjust"] = max(0.5, min(2.0, float(seed_vc_length_adjust)))
+    if seed_vc_intelligibility_cfg is not None:
+        cfg_override["seed_vc_intelligibility_cfg"] = max(0.0, min(2.0, float(seed_vc_intelligibility_cfg)))
+    if seed_vc_similarity_cfg is not None:
+        cfg_override["seed_vc_similarity_cfg"] = max(0.0, min(2.0, float(seed_vc_similarity_cfg)))
+    if seed_vc_convert_style is not None:
+        cfg_override["seed_vc_convert_style"] = bool(seed_vc_convert_style)
+    if seed_vc_f0_condition is not None:
+        cfg_override["seed_vc_f0_condition"] = bool(seed_vc_f0_condition)
+    if seed_vc_auto_f0_adjust is not None:
+        cfg_override["seed_vc_auto_f0_adjust"] = bool(seed_vc_auto_f0_adjust)
+    if seed_vc_semi_tone_shift is not None:
+        cfg_override["seed_vc_semi_tone_shift"] = max(-24, min(24, int(seed_vc_semi_tone_shift)))
+
+    chosen_engine = cfg_override.get("vc_engine") or get_vc_config().get("vc_engine", "chatterbox")
+    src_duration = await asyncio.to_thread(_get_audio_duration_sec, src_wav_path)
+
+    _prune_tasks_db()
+    background_tasks.add_task(_maybe_prune_old_outputs)
+    TASKS_DB[task_id] = {
+        "task_id": task_id,
+        "type": "vc",
+        "engine": chosen_engine,
+        "target_name": target_label,
+        "status": "processing",
+        "progress": 0.05,
+        "step_desc": "正在初始化声线重配引擎...",
+        "source_audio_url": f"/outputs/{src_wav_path.name}",
+        "audio_url": None,
+        "duration": src_duration,
+        "chunks": 1,
+        "elapsed": 0.0,
+        "start_time": time.time(),
+        "saved_voice": saved_voice_meta,
+    }
+
+    background_tasks.add_task(
+        _process_vc_task_background,
+        task_id=task_id,
+        src_wav=src_wav_path,
+        tgt_wav=tgt_wav_path,
+        chosen_engine=chosen_engine,
+        cfg_override=cfg_override,
+        cleanup_tgt=cleanup_tgt_after,
+    )
+    return {
+        "task_id": task_id,
+        "engine": chosen_engine,
+        "source_audio_url": f"/outputs/{src_wav_path.name}",
+        "source_duration": src_duration,
+        "saved_voice": saved_voice_meta,
+    }
+
+
+async def _process_vc_task_background(
+    task_id: str,
+    src_wav: Path,
+    tgt_wav: Path,
+    chosen_engine: str,
+    cfg_override: Dict[str, Any],
+    cleanup_tgt: bool = False,
+):
+    task = TASKS_DB[task_id]
+    out_filename = f"{task_id}_converted.wav"
+    out_path = OUTPUTS_DIR / out_filename
+
+    def progress_cb(msg: str, pct: int):
+        task["step_desc"] = msg
+        if pct >= 0:
+            task["progress"] = max(0.0, min(1.0, pct / 100.0))
+
+    try:
+        result = await asyncio.to_thread(
+            _run_vc_locked,
+            source_wav=src_wav,
+            target_wav=tgt_wav,
+            output_wav=out_path,
+            engine=chosen_engine,
+            config_override=cfg_override,
+            progress_cb=progress_cb,
+        )
+        task["status"] = "completed"
+        task["progress"] = 1.0
+        task["audio_url"] = f"/outputs/{out_filename}"
+        task["duration"] = result.get("duration", task["duration"])
+        task["chunks"] = result.get("chunks", 1)
+        task["device"] = result.get("device", "")
+        task["step_desc"] = f"转换完成（{result.get('chunks', 1)} 段，{result.get('duration', 0)} 秒）"
+        task["elapsed"] = f"{time.time() - task['start_time']:.2f}"
+    except Exception as e:
+        import traceback
+        traceback.print_exc()
+        task["status"] = "error"
+        task["error"] = str(e)
+        task["step_desc"] = f"转换失败: {e}"
+        task["elapsed"] = f"{time.time() - task['start_time']:.2f}"
+    finally:
+        if cleanup_tgt and tgt_wav.exists():
+            tgt_wav.unlink(missing_ok=True)
+
+
+@app.get("/api/calibration/config")
+async def get_calibration_config_api():
+    return _build_calibration_payload()
+
+
+@app.post("/api/calibration/global")
+async def upload_global_calibration(
+    audio_file: Optional[UploadFile] = File(None),
+    mobile_draft_id: Optional[str] = Form(None),
+    output_task_id: Optional[str] = Form(None),
+    prompt_text: str = Form(""),
+    enabled: bool = Form(True),
+):
+    tmp_raw: Optional[Path] = None
+    tmp_wav = CALIBRATIONS_DIR / f".global_tmp_{uuid.uuid4().hex[:8]}.wav"
+    CALIBRATIONS_DIR.mkdir(parents=True, exist_ok=True)
+    try:
+        if audio_file is not None:
+            ext = _sanitize_audio_ext(audio_file.filename, ".wav")
+            tmp_raw = CALIBRATIONS_DIR / f".global_raw_{uuid.uuid4().hex[:8]}{ext}"
+            size = await _save_upload_streamed(audio_file, tmp_raw, MAX_AUDIO_UPLOAD_BYTES)
+            if size == 0:
+                raise HTTPException(status_code=400, detail="范本音频不能为空")
+            await asyncio.to_thread(_transcode_to_wav_sync, tmp_raw, tmp_wav)
+        elif mobile_draft_id and mobile_draft_id.strip():
+            draft_wav = _find_mobile_draft_wav(mobile_draft_id)
+            if draft_wav is None:
+                raise HTTPException(status_code=404, detail="未找到对应的移动端补录干声")
+            shutil.copy2(draft_wav, tmp_wav)
+        elif output_task_id and output_task_id.strip():
+            tid = output_task_id.strip()
+            t = TASKS_DB.get(tid)
+            src_url = (t or {}).get("source_audio_url") or ""
+            if not src_url.startswith("/outputs/"):
+                raise HTTPException(status_code=404, detail="未找到对应任务源音频")
+            fn = src_url.replace("/outputs/", "", 1)
+            if ".." in fn or "/" in fn:
+                raise HTTPException(status_code=400, detail="无效的源音频文件名")
+            src_file = (OUTPUTS_DIR / fn).resolve()
+            if src_file.parent != OUTPUTS_DIR.resolve() or not src_file.is_file():
+                raise HTTPException(status_code=404, detail="源音频文件不存在")
+            shutil.copy2(src_file, tmp_wav)
+        else:
+            raise HTTPException(status_code=400, detail="请录制或上传全局语气示范音频")
+
+        clean_prompt = prompt_text.strip()
+        if not clean_prompt:
+            try:
+                clean_prompt = await asyncio.to_thread(_transcribe_file_sync, tmp_wav)
+            except Exception:
+                clean_prompt = ""
+
+        duration = await asyncio.to_thread(_get_audio_duration_sec, tmp_wav)
+        save_global_calibration_audio(
+            wav_path=tmp_wav,
+            prompt_text=clean_prompt,
+            duration=duration,
+            enabled=enabled,
+        )
+        return {"status": "success", "calibration": _build_calibration_payload()}
+    except HTTPException:
+        raise
+    except RuntimeError as e:
+        raise HTTPException(status_code=422, detail=str(e))
+    finally:
+        if tmp_raw and tmp_raw.exists():
+            tmp_raw.unlink(missing_ok=True)
+        if tmp_wav.exists():
+            tmp_wav.unlink(missing_ok=True)
+
+
+class CalibrationToggleRequest(BaseModel):
+    enabled: bool
+
+
+@app.post("/api/calibration/global/toggle")
+async def toggle_global_calibration(req: CalibrationToggleRequest):
+    cfg = get_vc_config()
+    if req.enabled and not cfg.get("global_audio_filename"):
+        raise HTTPException(status_code=400, detail="尚未上传全局语气示范音频，请先录制或上传示范录音")
+    update_vc_config({"global_enabled": bool(req.enabled)})
+    return {"status": "success", "calibration": _build_calibration_payload()}
+
+
+@app.delete("/api/calibration/global")
+async def remove_global_calibration():
+    clear_global_calibration()
+    return {"status": "success", "calibration": _build_calibration_payload()}
+
+
+class CalibrationCompareRequest(BaseModel):
+    text: str
+    voice_id: Optional[str] = None
+    speed: float = Field(default=1.0, ge=0.3, le=2.5)
+
+
+@app.post("/api/calibration/compare")
+async def compare_calibration_effect(req: CalibrationCompareRequest):
+    clean_text = req.text.strip()
+    if not clean_text:
+        raise HTTPException(status_code=400, detail="对比测试句不能为空")
+    guide_wav = resolve_calibration_wav(GLOBAL_GUIDE_ID)
+    if guide_wav is None or not guide_wav.is_file():
+        raise HTTPException(status_code=400, detail="请先录制或上传全局语气示范音频后再进行效果对比")
+
+    voice = voice_mgr.get_by_id(req.voice_id) if req.voice_id else None
+    if not voice:
+        all_v = voice_mgr.get_all()
+        voice = all_v[0] if all_v else None
+    if not voice:
+        raise HTTPException(status_code=400, detail="未找到可用音色")
+
+    ref_audio = VOICES_DIR / voice["audio_filename"]
+    prompt_text = voice["prompt_text"]
+
+    cmp_id = uuid.uuid4().hex[:8]
+    raw_name = f"cmp_raw_{cmp_id}.wav"
+    cal_name = f"cmp_cal_{cmp_id}.wav"
+    raw_path = OUTPUTS_DIR / raw_name
+    cal_path = OUTPUTS_DIR / cal_name
+
+    ok_raw, _, err_raw = await asyncio.to_thread(
+        synthesize_sentence_with_calibration,
+        ref_audio=ref_audio,
+        prompt_text=prompt_text,
+        text=clean_text,
+        output_path=raw_path,
+        speed=req.speed,
+        use_global_calibration=False,
+    )
+    ok_cal, _, err_cal = await asyncio.to_thread(
+        synthesize_sentence_with_calibration,
+        ref_audio=ref_audio,
+        prompt_text=prompt_text,
+        text=clean_text,
+        output_path=cal_path,
+        speed=req.speed,
+        use_global_calibration=True,
+    )
+    if not ok_raw or not ok_cal:
+        detail = err_cal or err_raw or "对比试听生成失败，请检查模型与底模状态"
+        raise HTTPException(status_code=500, detail=detail)
+
+    await asyncio.to_thread(optimize_phrase_segment_audio, raw_path, clean_text, True)
+    await asyncio.to_thread(optimize_phrase_segment_audio, cal_path, clean_text, False)
+    return {
+        "status": "success",
+        "raw_audio_url": f"/outputs/{raw_name}",
+        "calibrated_audio_url": f"/outputs/{cal_name}",
+    }
+
+
+@app.post("/api/calibration/node")
+async def upload_node_calibration(
+    audio_file: Optional[UploadFile] = File(None),
+    mobile_draft_id: Optional[str] = Form(None),
+    label: str = Form(""),
+    prompt_text: str = Form(""),
+    auto_transcribe: bool = Form(False),
+):
+    tmp_raw: Optional[Path] = None
+    tmp_wav = CALIBRATIONS_DIR / f".node_tmp_{uuid.uuid4().hex[:8]}.wav"
+    CALIBRATIONS_DIR.mkdir(parents=True, exist_ok=True)
+    try:
+        if audio_file is not None:
+            ext = _sanitize_audio_ext(audio_file.filename, ".wav")
+            tmp_raw = CALIBRATIONS_DIR / f".node_raw_{uuid.uuid4().hex[:8]}{ext}"
+            size = await _save_upload_streamed(audio_file, tmp_raw, MAX_AUDIO_UPLOAD_BYTES)
+            if size == 0:
+                raise HTTPException(status_code=400, detail="实录矫正音频不能为空")
+            await asyncio.to_thread(_transcode_to_wav_sync, tmp_raw, tmp_wav)
+        elif mobile_draft_id and mobile_draft_id.strip():
+            draft_wav = _find_mobile_draft_wav(mobile_draft_id)
+            if draft_wav is None:
+                raise HTTPException(status_code=404, detail="未找到对应的移动端补录干声")
+            shutil.copy2(draft_wav, tmp_wav)
+        else:
+            raise HTTPException(status_code=400, detail="请录制或上传节点实录矫正音频")
+
+        final_prompt_text = (prompt_text or "").strip()
+        if not final_prompt_text and auto_transcribe:
+            try:
+                final_prompt_text = (await asyncio.to_thread(_transcribe_file_sync, tmp_wav) or "").strip()
+            except Exception as e:
+                print(f"[CGo Voice · 节点实录自动转写失败] {e}")
+                final_prompt_text = ""
+
+        duration = await asyncio.to_thread(_get_audio_duration_sec, tmp_wav)
+        meta = save_node_calibration_audio(tmp_wav, label=label, duration=duration)
+        return {"status": "success", **meta, "prompt_text": final_prompt_text}
+    except HTTPException:
+        raise
+    except RuntimeError as e:
+        raise HTTPException(status_code=422, detail=str(e))
+    finally:
+        if tmp_raw and tmp_raw.exists():
+            tmp_raw.unlink(missing_ok=True)
+        if tmp_wav.exists():
+            tmp_wav.unlink(missing_ok=True)
+
+
+@app.delete("/api/calibration/node/{cal_id}")
+async def remove_node_calibration(cal_id: str):
+    if not re.fullmatch(r"node_cal_[A-Za-z0-9]+", cal_id):
+        raise HTTPException(status_code=400, detail="无效的节点矫正音频 ID")
+    delete_node_calibration_audio(cal_id)
     return {"status": "success"}
 
 

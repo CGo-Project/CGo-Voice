@@ -42,6 +42,25 @@ if ! ".venv/bin/python" -c "import fastapi, f5_tts, funasr" >/dev/null 2>&1; the
     fi
 fi
 
+# 1.1 按需补齐内置 Chatterbox-VC (S3Gen) 轻量依赖与运行时 (兼容老用户升级)
+if ! ".venv/bin/python" -c "import conformer, diffusers, s3tokenizer, librosa" >/dev/null 2>&1; then
+    echo "[*] 正在补齐内置声线重配引擎轻量依赖 (conformer/diffusers/s3tokenizer/librosa)..."
+    if [ -x "$UV_CMD" ]; then
+        "$UV_CMD" pip install --python .venv/bin/python "librosa>=0.10.2" "conformer==0.3.2" "diffusers==0.29.0" "s3tokenizer>=0.2.0" || echo "[!] 内置 VC 轻量依赖暂未完成安装，可稍后在 Web 底模管理中心一键补装"
+    else
+        .venv/bin/pip install "librosa>=0.10.2" "conformer==0.3.2" "diffusers==0.29.0" "s3tokenizer>=0.2.0" || echo "[!] 内置 VC 轻量依赖暂未完成安装，可稍后在 Web 底模管理中心一键补装"
+    fi
+fi
+
+if ! ".venv/bin/python" -c "import importlib.util, sys; sys.exit(0 if importlib.util.find_spec('chatterbox') else 1)" >/dev/null 2>&1; then
+    echo "[*] 正在安装内置声线重配引擎轻量运行时 (chatterbox-tts --no-deps)..."
+    if [ -x "$UV_CMD" ]; then
+        "$UV_CMD" pip install --no-deps chatterbox-tts --python .venv/bin/python || echo "[!] 内置 VC 运行时暂未完成安装，可稍后在 Web 底模管理中心一键补装"
+    else
+        .venv/bin/pip install --no-deps chatterbox-tts || echo "[!] 内置 VC 运行时暂未完成安装，可稍后在 Web 底模管理中心一键补装"
+    fi
+fi
+
 # 2. 确保虚拟环境中存在可直接调用的 ffmpeg
 if [ ! -e "$PROJECT_DIR/.venv/bin/ffmpeg" ]; then
     FFMPEG_EXE=$("$PROJECT_DIR/.venv/bin/python" -c "import imageio_ffmpeg; print(imageio_ffmpeg.get_ffmpeg_exe())" 2>/dev/null)

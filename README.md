@@ -69,6 +69,12 @@
   - 支持浏览器端麦克风 5 秒实时录音（配备动态频谱波形指示器）或本地音频文件上传，无缝集成 **FunASR 工业级离线转录组件**，实现参考台词的一键精准文字对齐。
 - **经典长文本朗读 (Text Reader)**：
   - 面向小说讲座、文稿与长篇通报的智能分句器，提供标点符号自适应切分与流式生成流水线，大段文字轻松朗读。
+- **双引擎声线重配 (Zero-Shot Voice Conversion)**：
+  - **内置 Chatterbox-VC (`S3Gen`, MIT / Apache-2.0)**：智能静音谷底分块 + 等功率交叉淡化拼接，支持**任意长度音频**保留语气停顿、完整替换为音色库或新上传的目标音色；
+  - **外挂 Seed-VC (`GPL-3.0` 进程隔离)**：仓库零 GPL 源码，支持一键隔离安装至 `plugins/seed-vc/.venv` 或绑定本地已有目录，支持 v2 旗舰与 v1 F0 音高/唱歌转换。
+- **全站 TTS 语气与停顿矫正 (Dual-Level Prosody Calibration)**：
+  - **全局范本矫正**：录制/上传 1 段自己的播音示范音频，所有 TTS 先按该韵律停顿生成，再用 VC 替换为目标音色（支持效果对比试听）；
+  - **节点/短语级实录精确矫正**：为单个短语绑定实录音频，跳过 F5-TTS 直接换声并保留毫秒级停顿与重音。
 - **一键式声学底模管理中心 (Model Hub)**：
   - 内置模型健康探测器，支持 **HF-Mirror 国内极速镜像 + ModelScope** 与 HuggingFace 官方源实时切换，支持可视化带进度条下载与离线内网手动导入。
 - **微软 Office Ribbon 现代化视觉交互**：
@@ -258,6 +264,17 @@ CGo-Voice/
 | `/api/mobile/drafts/path`| `POST`| 上传移动端简易路径草稿到桌面收件箱 | JSON: `title`, `nodes`, `edges`, `summary` |
 | `/api/mobile/drafts/take`| `POST`| 上传移动端补录干声并转码为 48kHz WAV | `multipart/form-data`: `title`, `transcript`, `phrase_label`, `audio_file` |
 | `/api/mobile/drafts/{draft_id}`| `DELETE`| 删除指定移动端草稿及关联干声文件 | 路径参数 `draft_id` |
+| `/api/vc/status` | `GET` | 查询双引擎 VC 与底模/外挂就绪状态 | 返回 `chatterbox`, `seed_vc`, `config`, `hardware` |
+| `/api/vc/config` | `POST` | 保存默认 VC 引擎与参数配置 | JSON 配置补丁 |
+| `/api/vc/chatterbox/setup` | `POST` | 按需部署内置 Chatterbox-VC 轻量运行时与底模 | Form 字段 `mirror` |
+| `/api/vc/plugins/seed-vc/install` | `POST` | 一键隔离安装外挂 Seed-VC 至 `plugins/seed-vc/` | Form 字段 `repo_url`, `mirror` |
+| `/api/vc/plugins/seed-vc/configure` | `POST` | 绑定用户已有本地 Seed-VC 目录与 Python 解释器 | JSON: `plugin_dir`, `python_path` |
+| `/api/vc/convert` | `POST` | 提交任意长度音频声线重配异步任务 | `multipart/form-data`: `source_audio`/`mobile_draft_id` + `target_voice_id`/`target_audio` + `engine` |
+| `/api/calibration/config` | `GET` | 获取全局 TTS 语气停顿矫正配置 | 返回 `global_enabled`, `global_audio_url`, `global_prompt_text` |
+| `/api/calibration/global` | `POST` | 上传/录制全局语气示范音频并自动识词 | `multipart/form-data`: `audio_file`/`mobile_draft_id`/`output_task_id` |
+| `/api/calibration/global/toggle` | `POST` | 启停全局 TTS 语气停顿矫正开关 | JSON: `enabled` |
+| `/api/calibration/compare` | `POST` | 生成矫正前/矫正后对比试听音频 | JSON: `text`, `voice_id`, `speed` |
+| `/api/calibration/node` | `POST` | 上传/绑定单个短语节点的实录精确矫正音频 | `multipart/form-data`: `audio_file`/`mobile_draft_id`, `label` |
 
 > **局域网与口令保护**：启动时可附加 `--lan` 开启局域网监听（供手机伴侣访问），并可通过 `--token <口令>`（或环境变量 `CGOVOICE_TOKEN`）启用 `X-CGo-Token` / `Authorization: Bearer` 鉴权。详情见 [API 文档](./docs/API_DOCUMENTATION.md)。
 
