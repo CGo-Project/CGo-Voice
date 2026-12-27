@@ -16,6 +16,8 @@ CGo Voice Multi-Tier Open Source License & Ethical AI Declaration (多轨开源�
    - F5-TTS (Flow Matching 连续流匹配扩散大模型): 遵循 MIT License (由 SWivid 等开发团队开源).
    - Vocos (高性能 Mel 声码器): 遵循 Apache License 2.0 / MIT License (由 Charactr Inc. 开源).
    - FunASR / Paraformer (工业级离线台词转录与强制对齐组件): 遵循 Apache License 2.0 (由阿里巴巴达摩院语音实验室开源).
+   - Chatterbox-VC / S3Gen (内置零样本声线重配引擎): 遵循 MIT License / Apache License 2.0 (由 Resemble AI 及上游 CosyVoice 组件开源，通过轻量运行时按需加载，不包含 spacy-pkuseg / perth 依赖).
+   - Seed-VC (可选外挂零样本声线重配插件): 遵循 GNU GPL-3.0 协议 (由 Plachtaa 开源)。本仓库及 MIT 源码分发包中**不包含**任何 Seed-VC 源码；用户如需使用，需通过插件管理器按需安装至独立的 gitignored 目录 `plugins/seed-vc/` 并通过独立子进程调用。
    - PyTorch (深度学习张量加速底座): 遵循 Modified BSD License.
    - FastAPI & Uvicorn (高性能异步 Web 服务底座): 遵循 MIT License.
    - Pydub & FFmpeg (多媒体与音频切分工程): 遵循 MIT License / LGPLv2.1+ / GPL.

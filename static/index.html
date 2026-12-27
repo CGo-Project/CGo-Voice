@@ -68,7 +68,7 @@
   <link rel="stylesheet" href="./cgoui/cgo_element.css?v=261022.215836">
   <link rel="stylesheet" href="./cgoui/cgo_ui.css?v=261022.215836">
   <link rel="stylesheet" href="./cgoui/cgo_components.css?v=261022.215836">
-  <link rel="stylesheet" href="./style.css?v=261217.191600">
+  <link rel="stylesheet" href="./style.css?v=261227.121000">
 
   <!-- CGoUI 标准 Web Components -->
   <script type="module" src="./cgoui/cgo-ui.js?v=261022.215836"></script>
@@ -114,6 +114,11 @@
           <cgo-icon name="play" size="14"></cgo-icon>
         </button>
       </div>
+      <button type="button" class="title-cal-btn" id="titleCalibrationBtn" onclick="openCalibrationModal()"
+        title="配置全局 TTS 语气与停顿矫正范本录音">
+        <cgo-icon name="preset" size="13"></cgo-icon>
+        <span id="titleCalibrationText">语气矫正: 关闭</span>
+      </button>
     </div>
 
     <!-- 顶部右侧：本地算力教程（仅在线版可见）、移动端协同、帮助与关于、主题切换 -->
@@ -681,6 +686,11 @@
           <cgo-icon name="vi-text" size="14"></cgo-icon>
           <span class="tab-label-text">经典长文本朗读</span>
         </button>
+        <button class="ribbon-tab-btn" id="ribTabVc" onclick="switchRibbonTab('vc')"
+          title="切换到双引擎声线重配与语气停顿矫正工坊 (双击可折叠/展开功能区)">
+          <cgo-icon name="transfer" size="14"></cgo-icon>
+          <span class="tab-label-text">声线重配</span>
+        </button>
       </div>
 
       <!-- 右侧控制区：折叠功能区按钮 -->
@@ -1061,6 +1071,71 @@
         </div>
       </div>
 
+      <!-- ==================== TAB 5: 声线重配与语气矫正 (VC Studio) ==================== -->
+      <div class="ribbon-tab-content-group" id="ribbonGroupSet_vc">
+        <div class="ribbon-group">
+          <div class="ribbon-group-controls">
+            <button class="ribbon-action-btn-lg btn-wide" onclick="switchVcSourceMode('upload'); document.getElementById('vcSourceFileInput')?.click();"
+              title="上传任意长度的待转换音频文件">
+              <div class="ribbon-icon"><cgo-icon name="upload" size="20"></cgo-icon></div>
+              <span class="btn-text">上传源音频</span>
+            </button>
+            <button class="ribbon-action-btn-lg" onclick="switchVcSourceMode('record')"
+              title="现场用麦克风录制源音频">
+              <div class="ribbon-icon"><cgo-icon name="speaker" size="20"></cgo-icon></div>
+              <span class="btn-text">现场录音</span>
+            </button>
+            <button class="ribbon-action-btn-lg btn-wide" onclick="switchVcSourceMode('mobile')"
+              title="从移动端协同收件箱导入补录干声">
+              <div class="ribbon-icon"><cgo-icon name="folder" size="20"></cgo-icon></div>
+              <span class="btn-text">移动端干声</span>
+            </button>
+          </div>
+          <div class="ribbon-group-label">源音频输入</div>
+        </div>
+
+        <div class="ribbon-divider"></div>
+
+        <div class="ribbon-group">
+          <div class="ribbon-group-controls">
+            <button class="ribbon-action-btn-lg btn-wide highlight-action" onclick="selectVcEngine('chatterbox')"
+              title="切换至内置 Chatterbox-VC (MIT 协议，任意长度智能分块)">
+              <div class="ribbon-icon"><cgo-icon name="sparkle" size="20"></cgo-icon></div>
+              <span class="btn-text">内置 Chatterbox</span>
+            </button>
+            <button class="ribbon-action-btn-lg btn-wide" onclick="openSeedVcPluginModal()"
+              title="安装或绑定外挂 Seed-VC 插件 (GPL-3.0 独立子进程)">
+              <div class="ribbon-icon"><cgo-icon name="plugin" size="20"></cgo-icon></div>
+              <span class="btn-text">外挂 Seed-VC</span>
+            </button>
+          </div>
+          <div class="ribbon-group-label">转换引擎</div>
+        </div>
+
+        <div class="ribbon-divider"></div>
+
+        <div class="ribbon-group">
+          <div class="ribbon-group-controls">
+            <button class="ribbon-action-btn-lg btn-wide primary-action" onclick="startVcConversion()"
+              title="启动声线重配，保留语气停顿并替换音色">
+              <div class="ribbon-icon"><cgo-icon name="transfer" size="20"></cgo-icon></div>
+              <span class="btn-text">开始声线重配</span>
+            </button>
+            <button class="ribbon-action-btn-lg btn-wide" onclick="openCalibrationModal()"
+              title="打开全局 TTS 语气与停顿矫正配置面板">
+              <div class="ribbon-icon"><cgo-icon name="preset" size="20"></cgo-icon></div>
+              <span class="btn-text">全局语气矫正</span>
+            </button>
+            <button class="ribbon-action-btn-lg" onclick="refreshVcStatus(true)"
+              title="刷新双引擎与底模状态">
+              <div class="ribbon-icon"><cgo-icon name="refresh" size="20"></cgo-icon></div>
+              <span class="btn-text">刷新状态</span>
+            </button>
+          </div>
+          <div class="ribbon-group-label">执行与矫正</div>
+        </div>
+      </div>
+
       <!-- 全局共享：声学语速参数（全选项卡常驻） -->
       <div class="ribbon-divider"></div>
       <div class="ribbon-group">
@@ -1222,9 +1297,10 @@
               <tr>
                 <th style="width: 70px;">代号</th>
                 <th>短语文本内容</th>
-                <th style="width: 220px;">指定音色</th>
-                <th style="width: 140px;">单句试听</th>
-                <th style="width: 120px;">操作</th>
+                <th style="width: 210px;">指定音色</th>
+                <th style="width: 110px;">语气矫正</th>
+                <th style="width: 100px;">单句试听</th>
+                <th style="width: 100px;">操作</th>
               </tr>
             </thead>
             <tbody id="phrasesTableBody">
@@ -1366,6 +1442,252 @@
       </div>
     </section>
 
+    <!-- 视图 5：双引擎声线重配工坊 (Zero-Shot Voice Conversion Studio) -->
+    <section class="office-sub-panel hidden" id="vcStudioPanel">
+      <div class="panel-inner-container">
+        <div class="panel-header-row">
+          <div>
+            <h2>声线重配工坊 (Zero-Shot VC)</h2>
+            <p>上传任意长度的源音频（或现场录音/移动端干声），完整保留语气、情绪与停顿，将音色替换为音色库或新上传的目标音色</p>
+          </div>
+          <div class="panel-header-actions">
+            <cgo-button variant="secondary" icon="preset" onclick="openCalibrationModal()">全局 TTS 语气矫正</cgo-button>
+            <cgo-button variant="secondary" icon="plugin" onclick="openSeedVcPluginModal()">外挂 Seed-VC 配置</cgo-button>
+          </div>
+        </div>
+
+        <div class="vc-ethics-banner">
+          <cgo-icon name="info" size="14"></cgo-icon>
+          <span>本地优先闭环运算：所有声线重配均在本机完成，绝不上传至云端。请仅对本人或已获明确授权的音色进行转换，严禁用于欺诈或冒用。</span>
+        </div>
+
+        <div class="vc-studio-grid">
+          <!-- 左栏：源音频输入（不限时长） -->
+          <div class="vc-card">
+            <div class="vc-card-head">
+              <h3><cgo-icon name="speaker" size="16"></cgo-icon> 1. 源音频（保留语气与停顿）</h3>
+              <span class="vc-meta-chip">支持任意长度</span>
+            </div>
+
+            <div class="tab-pill-group">
+              <button type="button" class="tab-btn active" id="vcSrcTab_upload" onclick="switchVcSourceMode('upload')">
+                <cgo-icon name="upload" size="13"></cgo-icon> 上传音频
+              </button>
+              <button type="button" class="tab-btn" id="vcSrcTab_record" onclick="switchVcSourceMode('record')">
+                <cgo-icon name="speaker" size="13"></cgo-icon> 现场录音
+              </button>
+              <button type="button" class="tab-btn" id="vcSrcTab_mobile" onclick="switchVcSourceMode('mobile')">
+                <cgo-icon name="folder" size="13"></cgo-icon> 移动端干声
+              </button>
+            </div>
+
+            <div id="vcSrcArea_upload">
+              <label class="vc-dropzone" for="vcSourceFileInput"
+                ondragover="event.preventDefault(); this.classList.add('is-dragover');"
+                ondragleave="this.classList.remove('is-dragover');"
+                ondrop="handleVcSourceDrop(event)">
+                <cgo-icon name="upload" size="24"></cgo-icon>
+                <strong>点击选择或拖拽音频文件到此处</strong>
+                <span>支持 WAV / MP3 / M4A / FLAC / OGG / WEBM，长音频自动按静音气口分块处理（上限 500MB）</span>
+                <input type="file" id="vcSourceFileInput" accept="audio/*" hidden onchange="handleVcSourceFile(event)">
+              </label>
+            </div>
+
+            <div id="vcSrcArea_record" class="hidden">
+              <canvas id="vcSourceVisualizer" width="400" height="54" class="vc-visualizer"></canvas>
+              <div class="vc-record-row">
+                <span id="vcSourceTimer" class="vc-timer">00:00</span>
+                <cgo-button type="button" variant="danger" id="vcSourceRecordBtn" onclick="toggleVcSourceRecording()">开始录音</cgo-button>
+              </div>
+            </div>
+
+            <div id="vcSrcArea_mobile" class="hidden">
+              <div class="vc-inline-row">
+                <select id="vcMobileDraftSelect" class="cgo-native-input" style="flex: 1;"
+                  onchange="onVcMobileDraftSelected(this.value)">
+                  <option value="">正在读取收件箱...</option>
+                </select>
+                <cgo-button variant="secondary" size="sm" icon="refresh" onclick="refreshVcMobileDraftOptions()">刷新</cgo-button>
+              </div>
+            </div>
+
+            <div class="vc-source-meta" id="vcSourceMetaText">尚未选择源音频</div>
+            <div class="hidden vc-preview-box" id="vcSourcePreviewWrap">
+              <audio id="vcSourcePreviewPlayer" controls style="width: 100%;"></audio>
+              <button type="button" class="vc-link-btn" onclick="clearVcSourceAudio()">
+                <cgo-icon name="delete" size="12"></cgo-icon> 清除源音频
+              </button>
+            </div>
+          </div>
+
+          <!-- 右栏：目标音色与双引擎选择 -->
+          <div class="vc-card">
+            <div class="vc-card-head">
+              <h3><cgo-icon name="transfer" size="16"></cgo-icon> 2. 目标音色与转换引擎</h3>
+            </div>
+
+            <div class="tab-pill-group">
+              <button type="button" class="tab-btn active" id="vcTgtTab_library" onclick="switchVcTargetMode('library')">
+                <cgo-icon name="view-list" size="13"></cgo-icon> 音色库已有音色
+              </button>
+              <button type="button" class="tab-btn" id="vcTgtTab_upload" onclick="switchVcTargetMode('upload')">
+                <cgo-icon name="upload" size="13"></cgo-icon> 临时上传目标音频
+              </button>
+            </div>
+
+            <div id="vcTgtArea_library" class="vc-target-area">
+              <div class="vc-inline-row">
+                <select id="vcTargetVoiceSelect" class="cgo-native-input" style="flex: 1;"></select>
+                <cgo-button variant="ghost" size="sm" icon="play" onclick="previewVcSelectedTargetVoice()">试听</cgo-button>
+              </div>
+            </div>
+
+            <div id="vcTgtArea_upload" class="vc-target-area hidden">
+              <input type="file" id="vcTargetFileInput" accept="audio/*" onchange="handleVcTargetFile(event)">
+              <div class="hidden" id="vcTargetPreviewWrap" style="margin-top: 8px;">
+                <audio id="vcTargetPreviewPlayer" controls style="width: 100%;"></audio>
+              </div>
+              <label class="vc-checkbox-row" style="margin-top: 8px;">
+                <input type="checkbox" id="vcSaveTargetAsVoice">
+                <span>同时保存到音色库</span>
+                <input type="text" id="vcTargetVoiceName" class="cgo-native-input" placeholder="可选：音色名称" style="flex: 1; height: 28px; font-size: 12px;">
+              </label>
+            </div>
+
+            <!-- 双引擎选择卡片 -->
+            <div class="vc-engine-label">选择声线重配引擎：</div>
+            <div class="vc-engine-grid">
+              <div class="vc-engine-card active" id="vcEngineCard_chatterbox" onclick="selectVcEngine('chatterbox')">
+                <div class="vc-engine-card-top">
+                  <strong>Chatterbox-VC</strong>
+                  <cgo-badge variant="warning" id="vcCbStatusBadge">检测中</cgo-badge>
+                </div>
+                <div class="vc-engine-card-sub">内置 · MIT / Apache-2.0 · 语气呼吸极自然，支持任意长度智能分块</div>
+                <button type="button" class="vc-mini-action hidden" id="vcCbSetupBtn"
+                  onclick="event.stopPropagation(); triggerChatterboxSetup();">
+                  <cgo-icon name="download" size="12"></cgo-icon> 一键下载底模 (1.0GB)
+                </button>
+                <div class="vc-inline-progress hidden" id="vcCbInlineProgressWrap" onclick="event.stopPropagation()">
+                  <div class="vc-inline-progress-text" id="vcCbInlineProgressText">正在准备下载...</div>
+                  <div class="progress-bar-track">
+                    <div class="progress-bar-fill" id="vcCbInlineProgressBar"></div>
+                  </div>
+                </div>
+              </div>
+
+              <div class="vc-engine-card" id="vcEngineCard_seedvc" onclick="selectVcEngine('seed-vc')">
+                <div class="vc-engine-card-top">
+                  <strong>Seed-VC</strong>
+                  <cgo-badge variant="info" id="vcSeedStatusBadge">未安装</cgo-badge>
+                </div>
+                <div class="vc-engine-card-sub">外挂 · GPL-3.0 独立子进程 · 音色还原度极高，支持 v2 与 F0 唱歌模式</div>
+                <button type="button" class="vc-mini-action"
+                  onclick="event.stopPropagation(); openSeedVcPluginModal();">
+                  <cgo-icon name="plugin" size="12"></cgo-icon> 安装 / 绑定路径
+                </button>
+              </div>
+            </div>
+
+            <!-- Chatterbox-VC 参数 -->
+            <div id="vcParams_chatterbox" class="vc-params-box">
+              <div class="vc-param-row">
+                <label for="vcCbSteps">流匹配采样步数</label>
+                <input type="range" id="vcCbSteps" min="4" max="30" step="1" value="10" oninput="updateVcParamReadouts()" onchange="schedulePersistVcConfig()">
+                <strong id="vcCbStepsVal">10 步</strong>
+              </div>
+              <div class="vc-param-row">
+                <label for="vcCbChunkSec">长音频分块窗口</label>
+                <input type="range" id="vcCbChunkSec" min="10" max="28" step="1" value="20" oninput="updateVcParamReadouts()" onchange="schedulePersistVcConfig()">
+                <strong id="vcCbChunkSecVal">20 秒</strong>
+              </div>
+            </div>
+
+            <!-- Seed-VC 外挂参数 -->
+            <div id="vcParams_seedvc" class="vc-params-box hidden">
+              <div class="vc-param-row">
+                <label for="vcSeedMode">推理模式</label>
+                <select id="vcSeedMode" class="cgo-native-input" style="flex: 1; height: 28px; font-size: 12px;" onchange="onVcSeedModeChange(); schedulePersistVcConfig();">
+                  <option value="v2">v2 旗舰语音转换（推荐）</option>
+                  <option value="v1_f0">v1 F0 音高 / 唱歌转换（兼容 CPU）</option>
+                </select>
+              </div>
+              <div class="vc-param-row">
+                <label for="vcSeedSteps">扩散步数</label>
+                <input type="range" id="vcSeedSteps" min="4" max="60" step="1" value="25" oninput="updateVcParamReadouts()" onchange="schedulePersistVcConfig()">
+                <strong id="vcSeedStepsVal">25 步</strong>
+              </div>
+              <div class="vc-param-row">
+                <label for="vcSeedLengthAdjust">语速/时长倍率</label>
+                <input type="range" id="vcSeedLengthAdjust" min="0.5" max="2.0" step="0.05" value="1.0" oninput="updateVcParamReadouts()" onchange="schedulePersistVcConfig()">
+                <strong id="vcSeedLengthAdjustVal">1.0x</strong>
+              </div>
+              <div class="vc-param-row">
+                <label for="vcSeedSimCfg">音色相似度 CFG</label>
+                <input type="range" id="vcSeedSimCfg" min="0" max="2.0" step="0.05" value="0.7" oninput="updateVcParamReadouts()" onchange="schedulePersistVcConfig()">
+                <strong id="vcSeedSimCfgVal">0.7</strong>
+              </div>
+              <div id="vcSeedV2Options">
+                <div class="vc-param-row">
+                  <label for="vcSeedIntelCfg">清晰度 CFG</label>
+                  <input type="range" id="vcSeedIntelCfg" min="0" max="2.0" step="0.05" value="0.7" oninput="updateVcParamReadouts()" onchange="schedulePersistVcConfig()">
+                  <strong id="vcSeedIntelCfgVal">0.7</strong>
+                </div>
+                <label class="vc-checkbox-row">
+                  <input type="checkbox" id="vcSeedConvertStyle" onchange="schedulePersistVcConfig()">
+                  <span>同时迁移目标参考音频的风格情绪（convert-style）</span>
+                </label>
+              </div>
+              <div id="vcSeedV1Options" class="hidden">
+                <div class="vc-param-row">
+                  <label for="vcSeedSemiToneShift">半音升降调</label>
+                  <input type="range" id="vcSeedSemiToneShift" min="-12" max="12" step="1" value="0" oninput="updateVcParamReadouts()" onchange="schedulePersistVcConfig()">
+                  <strong id="vcSeedSemiToneShiftVal">0 半音</strong>
+                </div>
+                <div class="vc-inline-row" style="gap: 14px;">
+                  <label class="vc-checkbox-row"><input type="checkbox" id="vcSeedF0Condition" onchange="schedulePersistVcConfig()"> <span>启用 F0 音高跟踪 (唱歌)</span></label>
+                  <label class="vc-checkbox-row"><input type="checkbox" id="vcSeedAutoF0Adjust" onchange="schedulePersistVcConfig()"> <span>自动音高对齐</span></label>
+                </div>
+              </div>
+            </div>
+
+            <div style="margin-top: 14px;">
+              <cgo-button variant="primary" icon="transfer" id="vcStartConvertBtn" style="width: 100%;" onclick="startVcConversion()">
+                开始声线重配
+              </cgo-button>
+            </div>
+          </div>
+        </div>
+
+        <!-- 转换进度与 A/B 对比输出卡 -->
+        <div class="vc-card hidden" id="vcProgressWrap" style="margin-top: 14px;">
+          <div class="graph-progress-info">
+            <span id="vcProgressStep">正在准备转换...</span>
+            <strong id="vcProgressPct">0%</strong>
+          </div>
+          <div class="progress-bar-track" style="margin-top: 6px;">
+            <div class="progress-bar-fill" id="vcProgressFill"></div>
+          </div>
+        </div>
+
+        <div class="vc-card hidden" id="vcResultCard" style="margin-top: 14px;">
+          <div class="vc-card-head">
+            <h3><cgo-icon name="compare" size="16"></cgo-icon> 3. A/B 对比试听与导出</h3>
+            <div class="tab-pill-group" style="margin: 0;">
+              <button type="button" class="tab-btn" id="vcAbBtnBefore" onclick="switchVcAbTrack('before')">A · 原声</button>
+              <button type="button" class="tab-btn active" id="vcAbBtnAfter" onclick="switchVcAbTrack('after')">B · 重配后</button>
+            </div>
+          </div>
+          <div class="vc-source-meta" id="vcResultMeta"></div>
+          <audio id="vcAbAudioPlayer" controls style="width: 100%; margin: 10px 0;"></audio>
+          <div class="vc-inline-row" style="flex-wrap: wrap; gap: 8px;">
+            <cgo-button variant="primary" size="sm" icon="play" onclick="loadVcResultIntoMasterPlayer()">载入底部播放器</cgo-button>
+            <a class="cgo-native-dl-btn" id="vcDownloadResultLink" download="cgovoice_vc.wav" href="#">下载 WAV</a>
+            <cgo-button variant="secondary" size="sm" icon="preset" onclick="promoteVcSourceToGlobalCalibration()">将本次源录音设为全局 TTS 语气范本</cgo-button>
+          </div>
+        </div>
+      </div>
+    </section>
+
   </main>
 
   <!-- =====================================================================
@@ -1469,6 +1791,16 @@
         <span class="status-item"><span class="status-stat-label">预估时长:</span> <cgo-badge variant="info"
             id="ribbonEstDurationBadge">0 秒</cgo-badge></span>
       </div>
+
+      <!-- 选项卡 5 双引擎声线重配统计 -->
+      <div class="status-tab-stats hidden" id="statusStats_vc">
+        <span class="status-item"><span class="status-stat-label">当前 VC 引擎:</span> <cgo-badge variant="info"
+            id="vcStatusEngineBadge">Chatterbox-VC (内置)</cgo-badge></span>
+        <span class="status-item"><span class="status-stat-label">内置底模:</span> <cgo-badge variant="warning"
+            id="vcStatusCbBadge">检测中</cgo-badge></span>
+        <span class="status-item"><span class="status-stat-label">Seed-VC 外挂:</span> <cgo-badge variant="info"
+            id="vcStatusSeedBadge">未安装</cgo-badge></span>
+      </div>
     </div>
 
     <!-- 右侧：无边记面板缩放控件 (参考 vitool.html 状态栏缩放控件规范) -->
@@ -1542,6 +1874,11 @@
               title="重新检查并刷新各底模就绪状态">
               <cgo-icon name="refresh" size="13" id="recheckStatusIcon"></cgo-icon>
               <span>重新检查状态</span>
+            </button>
+            <button class="hub-btn hub-btn-secondary" id="startVcDownloadBtn" onclick="triggerChatterboxSetup()"
+              title="按需下载可选的内置 Chatterbox-VC (S3Gen) 声线重配底模">
+              <cgo-icon name="transfer" size="13"></cgo-icon>
+              <span>下载内置 VC 底模 (可选)</span>
             </button>
             <button class="hub-btn hub-btn-primary" id="startDownloadBtn" onclick="triggerModelDownload()"
               title="从选中的高速镜像节点自动下载所需全部模型">
@@ -1902,9 +2239,227 @@
     </div>
   </dialog>
 
-  <script src="./app.js?v=261124.224500"></script>
-  <script src="./graph.js?v=261124.224500"></script>
-  <script src="./mobile.js?v=261124.224500"></script>
+  <!-- =====================================================================
+       11. 全局 TTS 语气与停顿矫正弹窗
+       ===================================================================== -->
+  <div class="modal-overlay" id="calibrationOverlay" style="display: none;" onclick="closeCalibrationModal(event)">
+    <div class="modal-dialog" style="width: min(640px, 94vw); max-height: 90vh; overflow-y: auto;" onclick="event.stopPropagation()">
+      <button class="dialog-close-btn" onclick="closeCalibrationModal()" title="关闭">×</button>
+      <div class="help-container" style="padding-bottom: 22px;">
+        <div class="help-header">
+          <cgo-icon name="preset" size="24"></cgo-icon>
+          <div style="flex: 1;">
+            <h3 style="margin: 0; font-size: 16px; font-weight: 600;">全局 TTS 语气与停顿矫正</h3>
+            <p style="margin: 3px 0 0 0; font-size: 12px; color: var(--text-light);">录制或上传 1 段自己的播音示范音频，所有 TTS 先按该韵律停顿生成，再用 VC 替换为目标音色</p>
+          </div>
+          <cgo-badge variant="info" id="calGlobalStatusBadge">未配置范本</cgo-badge>
+        </div>
+
+        <label class="vc-checkbox-row vc-cal-switch-box">
+          <input type="checkbox" id="calGlobalEnabledToggle" onchange="onToggleGlobalCalibration(this.checked)">
+          <strong>启用全局语气与停顿矫正（作用于连线画布、短语试听与长文本朗读）</strong>
+        </label>
+
+        <div class="vc-cal-section">
+          <div class="vc-cal-sec-title">1. 当前已保存范本音频</div>
+          <div class="hidden" id="calSavedAudioWrap">
+            <audio id="calSavedAudioPlayer" controls style="width: 100%;"></audio>
+          </div>
+          <div style="display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; align-items: center;">
+            <label class="nav-btn" style="cursor: pointer;">
+              <cgo-icon name="upload" size="13"></cgo-icon> 上传示范音频
+              <input type="file" accept="audio/*" hidden onchange="handleCalGlobalFile(event)">
+            </label>
+            <cgo-button type="button" variant="danger" size="sm" id="calGlobalRecordBtn" onclick="toggleCalGlobalRecording()">录制示范</cgo-button>
+            <span id="calGlobalTimer" style="font-size: 12px; font-weight: 700;">00:00</span>
+            <cgo-button type="button" variant="ghost" size="sm" icon="delete" id="calClearGlobalBtn" class="hidden" onclick="clearGlobalCalibration()">清除范本</cgo-button>
+          </div>
+          <canvas id="calGlobalVisualizer" width="380" height="38" class="vc-visualizer" style="margin-top: 8px; height: 38px;"></canvas>
+          <div class="hidden" id="calNewPreviewWrap" style="margin-top: 8px;">
+            <div style="font-size: 11px; color: var(--text-light); margin-bottom: 4px;">待保存新录音预览：</div>
+            <audio id="calNewPreviewPlayer" controls style="width: 100%;"></audio>
+          </div>
+        </div>
+
+        <div class="vc-cal-section">
+          <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px;">
+            <label class="vc-cal-sec-title" style="margin: 0;">2. 示范音频对应台词</label>
+            <button type="button" class="btn-mini-asr" onclick="autoTranscribeGlobalCal()">
+              <cgo-icon name="chat-bubble" size="13"></cgo-icon> FunASR 识词
+            </button>
+          </div>
+          <textarea id="calPromptTextInput" rows="2" class="cgo-native-textarea" placeholder="例如：下一站，草桥。请从左侧车门下车..."></textarea>
+        </div>
+
+        <div class="vc-cal-section">
+          <div class="vc-inline-row" style="justify-content: space-between; gap: 10px; flex-wrap: wrap;">
+            <div class="vc-inline-row" style="gap: 8px; flex: 1;">
+              <label for="calEngineSelect" style="font-size: 12px; white-space: nowrap;">底层换声引擎：</label>
+              <select id="calEngineSelect" class="cgo-native-input" style="max-width: 240px; height: 30px; font-size: 12px;">
+                <option value="chatterbox">内置 Chatterbox-VC (MIT)</option>
+                <option value="seed-vc">外挂 Seed-VC (GPL-3.0 隔离)</option>
+              </select>
+            </div>
+            <cgo-button variant="primary" size="sm" icon="save" onclick="saveGlobalCalibration()">保存配置</cgo-button>
+          </div>
+        </div>
+
+        <div class="vc-cal-section">
+          <div class="vc-cal-sec-title">3. 效果对比试听（矫正前 vs 矫正后）</div>
+          <div class="vc-inline-row" style="gap: 8px;">
+            <input type="text" id="calCompareTextInput" class="cgo-native-input" style="flex: 1; font-size: 12px;"
+              value="下一站，草桥。请从左侧车门下车。" placeholder="输入一句用于对比的播报文本...">
+            <cgo-button variant="secondary" size="sm" icon="compare" id="calCompareRunBtn" onclick="runCalibrationCompare()">生成对比</cgo-button>
+          </div>
+          <div class="hidden vc-compare-grid" id="calComparePlayersWrap">
+            <div>
+              <div class="vc-compare-label">未矫正（纯 F5-TTS）</div>
+              <audio id="calCompareRawPlayer" controls style="width: 100%;"></audio>
+            </div>
+            <div>
+              <div class="vc-compare-label">矫正后（你的语气停顿 + 目标音色）</div>
+              <audio id="calCompareCalPlayer" controls style="width: 100%;"></audio>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- =====================================================================
+       12. 单短语节点实录精确矫正弹窗
+       ===================================================================== -->
+  <div class="modal-overlay" id="nodeCalibrationOverlay" style="display: none;" onclick="closeNodeCalibrationModal(event)">
+    <div class="modal-dialog" style="width: min(560px, 94vw);" onclick="event.stopPropagation()">
+      <button class="dialog-close-btn" onclick="closeNodeCalibrationModal()" title="关闭">×</button>
+      <div class="help-container" style="padding-bottom: 22px;">
+        <div class="help-header">
+          <cgo-icon name="speaker" size="22"></cgo-icon>
+          <div style="flex: 1;">
+            <h3 style="margin: 0; font-size: 16px; font-weight: 600;" id="nodeCalModalTitle">单短语精确矫正</h3>
+            <p style="margin: 3px 0 0 0; font-size: 12px; color: var(--text-light);" id="nodeCalModalText"></p>
+          </div>
+          <cgo-badge variant="info" id="nodeCalCurrentBadge">未绑定</cgo-badge>
+        </div>
+
+        <p style="font-size: 12px; color: var(--text-secondary); margin: 0 0 10px 0; line-height: 1.5;">
+          绑定本人实录后，该短语在试听和批量合成时会跳过 F5-TTS，直接通过 VC 引擎将实录替换为目标音色，毫秒级保留你的停顿与重音。
+        </p>
+
+        <div class="hidden vc-cal-section" id="nodeCalSavedPreviewWrap">
+          <div class="vc-cal-sec-title">当前已绑定实录</div>
+          <audio id="nodeCalSavedPreviewPlayer" controls style="width: 100%;"></audio>
+        </div>
+
+        <div class="vc-cal-section">
+          <div style="display: flex; gap: 8px; flex-wrap: wrap; align-items: center;">
+            <label class="nav-btn" style="cursor: pointer;">
+              <cgo-icon name="upload" size="13"></cgo-icon> 上传实录
+              <input type="file" accept="audio/*" hidden onchange="handleNodeCalFile(event)">
+            </label>
+            <cgo-button type="button" variant="danger" size="sm" id="nodeCalRecordBtn" onclick="toggleNodeCalRecording()">录制实录</cgo-button>
+            <span id="nodeCalTimer" style="font-size: 12px; font-weight: 700;">00:00</span>
+          </div>
+          <canvas id="nodeCalVisualizer" width="380" height="38" class="vc-visualizer" style="margin-top: 8px; height: 38px;"></canvas>
+          <div style="margin-top: 8px;">
+            <select id="nodeCalMobileDraftSelect" class="cgo-native-input" style="width: 100%; font-size: 12px;"
+              onchange="onNodeCalMobileDraftSelect(this.value)">
+              <option value="">-- 可选：从移动端补录干声选取 --</option>
+            </select>
+          </div>
+          <div class="hidden" id="nodeCalNewPreviewWrap" style="margin-top: 8px;">
+            <div style="font-size: 11px; color: var(--text-light); margin-bottom: 4px;">待绑定新录音预览：</div>
+            <audio id="nodeCalNewPreviewPlayer" controls style="width: 100%;"></audio>
+          </div>
+        </div>
+
+        <div style="display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; margin-top: 12px;">
+          <cgo-button type="button" variant="ghost" size="sm" icon="delete" id="nodeCalClearBtn" class="hidden" onclick="clearNodeCalibration()">清除实录</cgo-button>
+          <cgo-button type="button" variant="secondary" size="sm" icon="play" onclick="previewNodeCalibrationConverted()">试听当前节点</cgo-button>
+          <cgo-button type="button" variant="primary" size="sm" icon="save" id="nodeCalSaveBtn" onclick="saveNodeCalibration()">保存并绑定</cgo-button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- =====================================================================
+       13. 外挂 Seed-VC 插件安装与本地路径绑定弹窗 (GPL-3.0 隔离)
+       ===================================================================== -->
+  <div class="modal-overlay" id="seedVcPluginOverlay" style="display: none;" onclick="closeSeedVcPluginModal(event)">
+    <div class="modal-dialog" style="width: min(620px, 94vw);" onclick="event.stopPropagation()">
+      <button class="dialog-close-btn" onclick="closeSeedVcPluginModal()" title="关闭">×</button>
+      <div class="help-container" style="padding-bottom: 22px;">
+        <div class="help-header">
+          <cgo-icon name="plugin" size="24"></cgo-icon>
+          <div>
+            <h3 style="margin: 0; font-size: 16px; font-weight: 600;">Seed-VC 外挂插件管理（GPL-3.0 进程隔离）</h3>
+            <p style="margin: 3px 0 0 0; font-size: 12px; color: var(--text-light);">仓库内不包含 GPL 源码，所有 Seed-VC 文件均安装于独立 <code>plugins/seed-vc/</code> 并通过子进程调用</p>
+          </div>
+        </div>
+
+        <div class="tab-pill-group">
+          <button type="button" class="tab-btn active" id="seedTabInstall" onclick="switchSeedVcModalTab('install')">
+            <cgo-icon name="download" size="13"></cgo-icon> 一键隔离安装
+          </button>
+          <button type="button" class="tab-btn" id="seedTabBind" onclick="switchSeedVcModalTab('bind')">
+            <cgo-icon name="link" size="13"></cgo-icon> 绑定已有本地目录
+          </button>
+        </div>
+
+        <div id="seedPanelInstall" class="vc-cal-section">
+          <div class="vc-param-row">
+            <label for="seedVcRepoSelect">源码仓库镜像</label>
+            <select id="seedVcRepoSelect" class="cgo-native-input" style="flex: 1; font-size: 12px;">
+              <option value="https://github.com/Plachtaa/seed-vc.git">GitHub 官方仓库 (Plachtaa/seed-vc)</option>
+              <option value="https://ghfast.top/https://github.com/Plachtaa/seed-vc.git">ghfast 国内加速镜像</option>
+              <option value="https://gh-proxy.com/https://github.com/Plachtaa/seed-vc.git">gh-proxy 国内加速镜像</option>
+            </select>
+          </div>
+          <div class="vc-param-row">
+            <label for="seedVcMirrorSelect">模型权重镜像</label>
+            <select id="seedVcMirrorSelect" class="cgo-native-input" style="flex: 1; font-size: 12px;">
+              <option value="https://hf-mirror.com">HF 国内镜像 (hf-mirror.com)</option>
+              <option value="">Hugging Face 官方源</option>
+            </select>
+          </div>
+          <p style="font-size: 11.5px; color: var(--text-light); margin: 8px 0; line-height: 1.5;">
+            安装流程将自动执行 <code>git clone --depth 1</code> 至 <code>plugins/seed-vc</code>，创建独立 <code>.venv</code> 并安装推理依赖。首次运行转换时，Seed-VC 会自动下载约 1.5~2.5 GB 模型权重。
+          </p>
+          <div id="seedVcInstallProgressRow" class="hub-progress-section hidden">
+            <div class="hub-progress-header">
+              <span id="seedVcProgressText" class="hub-progress-status">正在准备安装...</span>
+              <strong id="seedVcProgressPct" class="hub-progress-pct">0%</strong>
+            </div>
+            <div class="hub-progress-track">
+              <div id="seedVcProgressBar" class="hub-progress-bar"></div>
+            </div>
+          </div>
+          <div style="margin-top: 10px; display: flex; justify-content: flex-end;">
+            <cgo-button variant="primary" size="sm" icon="download" id="seedVcInstallBtn" onclick="triggerSeedVcInstall()">一键安装 Seed-VC 外挂</cgo-button>
+          </div>
+        </div>
+
+        <div id="seedPanelBind" class="vc-cal-section hidden">
+          <div class="form-row">
+            <label>本地 Seed-VC 仓库目录</label>
+            <input type="text" id="seedVcPluginDirInput" class="cgo-native-input" placeholder="留空默认使用 plugins/seed-vc">
+          </div>
+          <div class="form-row">
+            <label>Python 解释器路径（可选）</label>
+            <input type="text" id="seedVcPythonInput" class="cgo-native-input" placeholder="留空默认使用目录内 .venv 解释器">
+          </div>
+          <div style="display: flex; justify-content: flex-end; gap: 8px; margin-top: 10px;">
+            <cgo-button variant="primary" size="sm" icon="check-circle" onclick="saveSeedVcLocalPaths()">校验并保存路径</cgo-button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="./app.js?v=261227.120000"></script>
+  <script src="./graph.js?v=261227.120000"></script>
+  <script src="./vc.js?v=261227.121000"></script>
+  <script src="./mobile.js?v=261227.120000"></script>
 </body>
 
 </html>

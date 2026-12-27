@@ -163,27 +163,72 @@
     "text": "下一站，草桥。",
     "voice_id": "preset_gentle_female",
     "speed": 1.0,
-    "quality": "fast"
+    "quality": "fast",
+    "pronunciation_overrides": [
+      { "phrase": "朝阳", "pinyins": ["chao2", "yang2"] }
+    ]
   }
   ```
+  其中 `pronunciation_overrides` 为可选字段（上限 32 条），用于在 F5-TTS 请求级强制覆写多音字读音，避免 `rjieba` 分词或 `pypinyin` 默认读音偏差，退出请求即自动还原。
 - **响应**：`200 OK`，`Content-Type: audio/wav` 二进制音频流，响应头包含 `X-Infer-Ms` 与 `X-Voice-Quality`。
 
 #### `POST /api/phrase/preview`
-单句短语快速试听，生成临时预览音频。
+单句短语快速试听，生成临时预览音频；支持单站 1v1 实录重配、按格位样板学习及多音字覆写。
 
 - **请求体 (JSON)**：
   ```json
   {
     "text": "列车运行前方是王府井站。",
     "voice_id": "preset_gentle_female",
-    "speed": 1.0
+    "speed": 1.0,
+    "calibration_audio_id": null,
+    "prosody_guide_id": null,
+    "prosody_guide_text": null,
+    "vc_engine": "chatterbox",
+    "use_calibration": null,
+    "pronunciation_overrides": []
+  }
+  ```
+  - 传入 `calibration_audio_id` 时走 `node_cal`（跳过 F5-TTS 直接 VC 换声）；
+  - 传入 `prosody_guide_id` + `prosody_guide_text` 时走 `slot_guide_cal`（Stage 1 按样板生成韵律 -> Stage 2 VC 换目标音色）；
+  - 若指定 `calibration_audio_id` 或 `prosody_guide_id` 在服务端已不存在，返回 `404` 且 `detail` 以 `GUIDE_NOT_FOUND:` 开头，供前端用原声母带自动补传重试；
+  - `vc_engine` 仅允许 `chatterbox` 或 `seed_vc`（非法返回 `400`）。
+- **响应体示例**：
+  ```json
+  {
+    "status": "success",
+    "audio_url": "/outputs/prev_a1b2c3d4.wav",
+    "mode": "slot_guide_cal"
+  }
+  ```
+
+#### `POST /api/phrase/bilingual-vc`
+双语同声线 VC 融合接口：英文片段使用 `voice_id_en` 合成，中文片段先由 `voice_id_zh`（携带 `pronunciation_overrides`）生成标准普通话发音，再经 VC 转换为 `voice_id_en` 声线并执行 ±8dB 响度对齐与 45ms 微气口交叉淡化拼接。若不含中文片段则走纯英文快路径（0 次 VC）。
+
+- **请求体 (JSON)**：
+  ```json
+  {
+    "segments": [
+      { "lang": "en", "text": "The next station is" },
+      { "lang": "zh", "text": "上地" },
+      { "lang": "en", "text": "Software Park." }
+    ],
+    "voice_id_en": "preset_gentle_female",
+    "voice_id_zh": "preset_steady_male",
+    "speed": 1.0,
+    "vc_engine": "chatterbox",
+    "pronunciation_overrides": [
+      { "phrase": "上地", "pinyins": ["shang4", "di4"] }
+    ]
   }
   ```
 - **响应体示例**：
   ```json
   {
     "status": "success",
-    "audio_url": "/outputs/prev_a1b2c3d4.wav"
+    "audio_url": "/outputs/bivc_1234abcd.wav",
+    "mode": "bilingual_vc",
+    "vc_segments": 1
   }
   ```
 
@@ -287,9 +332,55 @@
 
 ---
 
+### 2.8 双引擎声线重配 (Zero-Shot VC) 接口
+
+#### `GET /api/vc/status`
+查询内置 `Chatterbox-VC (S3Gen)` 与外挂 `Seed-VC` 的就绪状态及当前配置。
+
+#### `POST /api/vc/config`
+保存默认 VC 引擎与参数配置（`vc_engine`、`chatterbox_steps`、`chatterbox_chunk_sec`、`seed_vc_mode`、`seed_vc_steps` 等）。
+
+#### `POST /api/vc/chatterbox/setup` / `GET /api/vc/chatterbox/setup-progress`
+后台按需安装内置 `chatterbox-tts` 轻量运行时（`--no-deps`）并拉取 `s3gen.safetensors`。
+
+#### `POST /api/vc/plugins/seed-vc/install` / `GET /api/vc/plugins/seed-vc/install-progress`
+后台将 GPL-3.0 的 Seed-VC 克隆到 `plugins/seed-vc/` 并创建独立 `.venv` 隔离环境（仅允许官方及受信任镜像仓库地址）。
+
+#### `POST /api/vc/plugins/seed-vc/configure`
+校验并绑定用户已有本地 Seed-VC 目录与 Python 解释器路径。
+
+#### `POST /api/vc/convert`
+提交任意长度音频的声线重配异步任务（`multipart/form-data`，流式写盘上限 **500 MB**）。
+
+- **源音频来源（二选一）**：`source_audio`（上传文件）或 `mobile_draft_id`（移动端补录干声 ID）；
+- **目标音色来源（二选一）**：`target_voice_id`（音色库 ID）或 `target_audio`（临时参考音频，可选 `save_target_as_voice` + `target_voice_name` 入库）；
+- **引擎参数**：`engine` (`chatterbox` | `seed-vc`) 及对应步数/分块/CFG/F0 参数；
+- **返回**：`task_id`，复用 `GET /api/tasks/{task_id}` 轮询进度，完成后返回 `audio_url`、`source_audio_url`、`duration`、`chunks`。
+
+---
+
+### 2.9 全站 TTS 语气与停顿矫正接口
+
+#### `GET /api/calibration/config`
+查询全局语气停顿矫正配置与示范音频地址。
+
+#### `POST /api/calibration/global`
+上传/录制全局语气示范音频（自动转码并可选 FunASR 识词），开启后所有 TTS 均走「F5-TTS 生成示范韵律 → VC 换声为目标音色」两阶段管线。
+
+#### `POST /api/calibration/global/toggle` / `DELETE /api/calibration/global`
+启停全局矫正开关，或清除示范音频。
+
+#### `POST /api/calibration/compare`
+输入测试句，一键生成未矫正（纯 F5-TTS）与矫正后两段音频供 A/B 试听。
+
+#### `POST /api/calibration/node` / `DELETE /api/calibration/node/{cal_id}`
+为单个短语节点或站点格位样板绑定或移除 1 对 1 实录精确矫正音频；上传表单支持可选 `prompt_text`（精准台词）与 `auto_transcribe`（空台词时自动 FunASR 识词），返回 `{ calibration_audio_id, audio_filename, duration, prompt_text }`。在 `/api/phrase/preview` 或 `/api/graph/synthesize` 中传入 `calibration_audio_id` 时将跳过 F5-TTS，直接换声并保留用户精确停顿。
+
+---
+
 ## 3. 安全与口令鉴权约定（`--token` / `CGOVOICE_TOKEN`）
 
-- 服务端启动时传入 `--token <口令>` 或设置环境变量 `CGOVOICE_TOKEN` 后，除静态资源与 `GET /api/status` 外，所有 `/api/*`、`/voices/*` 与 `/outputs/*` 请求均需携带：
+- 服务端启动时传入 `--token <口令>` 或设置环境变量 `CGOVOICE_TOKEN` 后，除静态资源与 `GET /api/status` 外，所有 `/api/*`、`/voices/*`、`/outputs/*` 与 `/calibrations/*` 请求均需携带：
   - 请求头 `X-CGo-Token: <口令>` 或 `Authorization: Bearer <口令>`；
   - 或用于媒体播放/下载的查询参数 `?token=<口令>`。
-- 音频上传接口（`/api/transcribe`、`/api/voices`、`/api/mobile/drafts/take`）统一限制单次上传体积不超过 **25 MB**（超限返回 `413`）。
+- 常规音频上传接口（`/api/transcribe`、`/api/voices`、`/api/mobile/drafts/take`）限制单次上传体积不超过 **25 MB**；声线重配长音频接口（`/api/vc/convert`）流式写盘上限为 **500 MB**（超限返回 `413`）。
