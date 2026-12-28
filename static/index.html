@@ -7,7 +7,7 @@
     content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
   <meta name="color-scheme" content="light dark">
 
-  <title>CGo Voice 播音工厂 - 广播级零样本声音克隆与现代化连线拓扑播音工作台</title>
+  <title>CGo Voice 播音工厂 - 声音克隆与播报制作工作台</title>
 
   <!-- Anti-Flicker 防闪烁主题与移动平台检测脚本 -->
   <script>
@@ -30,23 +30,23 @@
 
   <!-- SEO 基础元数据 -->
   <meta name="description"
-    content="CGo Voice (CGo 播音工厂) 是一款基于 F5-TTS 连续流匹配扩散大模型与 FunASR 工业级台词转录组件的广播级零样本声音克隆与现代化连线拓扑播音工作台，支持全平台硬件加速、连线搭线网络、短语表格清单与长文本流式生成。">
+    content="CGo Voice 播音工厂是一款本地运行的声音克隆与播报制作工具，支持 5 秒录音克隆音色、可视化连线批量生成播报、短语清单管理、长文本朗读与声线重配。">
   <meta name="keywords"
-    content="CGo Voice, CGo 播音工厂, 声音克隆, 语音合成, TTS, F5-TTS, FunASR, 零样本声音克隆, 广播播音, 连线画布, 硬件加速, Central Go">
+    content="CGo Voice, CGo 播音工厂, 声音克隆, 语音合成, TTS, F5-TTS, FunASR, 广播播音, 连线画布, 硬件加速, Central Go">
   <meta name="author" content="Central Go">
   <meta name="application-name" content="CGo Voice">
 
   <!-- Open Graph 社交分享卡片 -->
   <meta property="og:type" content="website">
-  <meta property="og:title" content="CGo Voice 播音工厂 - 广播级零样本声音克隆工作台">
-  <meta property="og:description" content="基于 F5-TTS 连续流匹配大模型与 FunASR 工业级台词转录组件的广播级零样本声音克隆工作台，秒级提取声学特征，全平台硬件加速。">
+  <meta property="og:title" content="CGo Voice 播音工厂 - 声音克隆与播报制作工作台">
+  <meta property="og:description" content="本地运行的声音克隆与播报制作工具，录制或上传 3~10 秒清晰人声即可快速克隆音色，支持可视化连线批量生成播报。">
   <meta property="og:image" content="./cgovoice.png">
   <meta property="og:site_name" content="CGo Voice">
 
   <!-- Twitter 卡片 -->
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="CGo Voice 播音工厂">
-  <meta name="twitter:description" content="广播级零样本声音克隆 · 现代化连线拓扑播音工作台">
+  <meta name="twitter:description" content="本地声音克隆 · 可视化播报制作工作台">
   <meta name="twitter:image" content="./cgovoice.png">
 
   <!-- 移动端与 PWA 体验优化 -->
@@ -103,39 +103,39 @@
       </div>
     </div>
 
-    <!-- 顶部中央：当前全局音色快捷切换器 -->
+    <!-- 顶部中央：当前音色快捷切换器 -->
     <div class="title-bar-center">
       <div class="global-voice-pill">
-        <span class="voice-pill-label">当前全局音色:</span>
+        <span class="voice-pill-label">当前音色：</span>
         <select id="titleGlobalVoiceSelect" class="title-voice-dropdown" onchange="selectVoice(this.value)">
           <!-- 动态填充音色 -->
         </select>
-        <button class="voice-listen-quick-btn" id="previewActiveAudioBtn" title="试听参考音色">
+        <button class="voice-listen-quick-btn" id="previewActiveAudioBtn" title="试听当前音色">
           <cgo-icon name="play" size="14"></cgo-icon>
         </button>
       </div>
       <button type="button" class="title-cal-btn" id="titleCalibrationBtn" onclick="openCalibrationModal()"
-        title="配置全局 TTS 语气与停顿矫正范本录音">
+        title="设置全局语气与停顿矫正">
         <cgo-icon name="preset" size="13"></cgo-icon>
-        <span id="titleCalibrationText">语气矫正: 关闭</span>
+        <span id="titleCalibrationText">语气矫正：未开启</span>
       </button>
     </div>
 
-    <!-- 顶部右侧：本地算力教程（仅在线版可见）、移动端协同、帮助与关于、主题切换 -->
+    <!-- 顶部右侧：本地安装教程（仅在线版可见）、手机协同、帮助与关于、主题切换 -->
     <div class="title-bar-right">
       <button class="title-bar-btn hidden" id="openOnlineGuideBtn" onclick="openOnlineGuideModal()"
-        title="查看本地算力下载、安装与连接向导（仅在线版显示）">
+        title="查看本地服务安装与连接教程">
         <cgo-icon name="download" size="14"></cgo-icon>
-        <span class="btn-text">本地算力教程</span>
+        <span class="btn-text">本地安装教程</span>
       </button>
       <button class="title-bar-btn" id="openMobileSyncBtn" onclick="openDesktopMobileSyncDialog()"
-        title="查看手机伴侣连接地址与移动端推送的草稿/补录录音">
+        title="查看手机连接地址与手机发来的草稿和录音">
         <cgo-icon name="touch" size="14"></cgo-icon>
-        <span class="btn-text">移动端协同</span>
+        <span class="btn-text">手机协同</span>
         <span class="desktop-inbox-count hidden" id="desktopMobileInboxBadge">0</span>
       </button>
       <button class="title-bar-btn" id="openAboutHelpBtn" onclick="openAboutHelpModal()"
-        title="查看关于与帮助、快捷键、开源协议、GitHub 社区与安全伦理声明">
+        title="查看使用帮助、开源协议与说明">
         <cgo-icon name="help" size="14"></cgo-icon>
         <span class="btn-text">关于与帮助</span>
       </button>
@@ -152,14 +152,14 @@
       <img src="./cgovoice.png" alt="CGo Voice" class="mobile-brand-logo" width="24" height="24">
       <div class="mobile-brand-titles">
         <span class="mobile-brand-name">CGo Voice</span>
-        <span class="mobile-brand-sub">伴侣版</span>
+        <span class="mobile-brand-sub">手机端</span>
       </div>
     </div>
     <div class="mobile-header-right">
       <button type="button" class="mobile-conn-pill" id="mobileConnPillBtn" onclick="switchMobileTab('compute')"
-        aria-label="查看或配置算力计算机连接">
+        aria-label="查看或配置电脑连接">
         <span class="mobile-conn-dot" id="mobileConnDot"></span>
-        <span class="mobile-conn-label" id="mobileConnPillLabel">检测算力中</span>
+        <span class="mobile-conn-label" id="mobileConnPillLabel">检测连接中</span>
       </button>
       <cgo-theme-toggle></cgo-theme-toggle>
     </div>
@@ -168,16 +168,16 @@
   <button type="button" class="mobile-offline-banner hidden" id="mobileOfflineBanner"
     onclick="switchMobileTab('compute')">
     <cgo-icon name="warning" size="16" aria-hidden="true"></cgo-icon>
-    <span class="mobile-offline-text">尚未连接算力计算机，点击引导连接局域网或远程主机（仍可离线录音暂存）</span>
+    <span class="mobile-offline-text">未连接电脑，点击配置连接（仍可离线录音暂存）</span>
     <cgo-icon name="chevron-right" size="16" aria-hidden="true"></cgo-icon>
   </button>
 
   <main class="mobile-workspace" id="mobileWorkspace">
-    <!-- ==================== 视图 1：采音 / 补录 ==================== -->
-    <section class="mobile-tab-panel active" id="mobileTab_capture" aria-label="随身采音与补录">
+    <!-- ==================== 视图 1：录音 / 补录 ==================== -->
+    <section class="mobile-tab-panel active" id="mobileTab_capture" aria-label="录音采集与补录">
       <div class="mobile-section-head">
-        <h2 class="mobile-page-title">随身采音台</h2>
-        <div class="mobile-segmented" role="tablist" aria-label="采音模式切换">
+        <h2 class="mobile-page-title">录音采集</h2>
+        <div class="mobile-segmented" role="tablist" aria-label="录音模式切换">
           <button type="button" class="mobile-seg-btn active" id="mobileCapModeClone" role="tab" aria-selected="true"
             onclick="switchMobileCaptureMode('clone')">克隆新音色</button>
           <button type="button" class="mobile-seg-btn" id="mobileCapModeRedub" role="tab" aria-selected="false"
@@ -204,7 +204,7 @@
 
         <div class="mobile-mic-fallback-tip hidden" id="mobileMicFallbackTip">
           <cgo-icon name="info" size="15" aria-hidden="true"></cgo-icon>
-          <span>当前为非 HTTPS 局域网地址，手机浏览器限制网页实时麦克风；请使用下方「系统录音」或从语音备忘录导入。</span>
+          <span>当前连接不支持网页直接录音，请使用下方「系统录音」或从本地导入音频。</span>
         </div>
 
         <div class="mobile-audio-import-row">
@@ -234,28 +234,28 @@
       <div class="mobile-card" id="mobileCloneFields">
         <div class="mobile-field">
           <label for="mobileCloneName">音色名称</label>
-          <input type="text" id="mobileCloneName" class="mobile-input" placeholder="例如：现场采音男声、地铁播音员">
+          <input type="text" id="mobileCloneName" class="mobile-input" placeholder="例如：现场男声、地铁播音员">
         </div>
         <div class="mobile-field">
           <div class="mobile-field-label-row">
-            <label for="mobileClonePrompt">参考台词（与录音一字不差）</label>
+            <label for="mobileClonePrompt">录音台词（请与录音内容一致）</label>
             <button type="button" class="mobile-inline-action" onclick="mobileAutoTranscribe('clone')">
               <cgo-icon name="chat-bubble" size="14" aria-hidden="true"></cgo-icon>
-              <span>AI 识词</span>
+              <span>自动识别</span>
             </button>
           </div>
           <textarea id="mobileClonePrompt" rows="2" class="mobile-textarea"
-            placeholder="连上算力机后可点右上角 AI 自动识别，或手动输入台词..."></textarea>
+            placeholder="连接电脑后可点右上角自动识别，或手动输入台词"></textarea>
         </div>
         <div class="mobile-btn-stack">
           <button type="button" class="mobile-btn mobile-btn-primary" id="mobileCloneSubmitBtn"
             onclick="submitMobileCapture(false)">
             <cgo-icon name="send" size="16" aria-hidden="true"></cgo-icon>
-            <span>上传并克隆到算力电脑</span>
+            <span>上传并克隆音色</span>
           </button>
           <button type="button" class="mobile-btn mobile-btn-secondary" onclick="submitMobileCapture(true)">
             <cgo-icon name="save" size="16" aria-hidden="true"></cgo-icon>
-            <span>离线暂存到本机队列</span>
+            <span>先离线暂存</span>
           </button>
         </div>
       </div>
@@ -277,31 +277,31 @@
             <label for="mobileRedubTranscript">补录台词 / 备注</label>
             <button type="button" class="mobile-inline-action" onclick="mobileAutoTranscribe('redub')">
               <cgo-icon name="chat-bubble" size="14" aria-hidden="true"></cgo-icon>
-              <span>AI 识词</span>
+              <span>自动识别</span>
             </button>
           </div>
           <textarea id="mobileRedubTranscript" rows="2" class="mobile-textarea"
-            placeholder="记录该条补录干声的台词或重配说明..."></textarea>
+            placeholder="输入这段录音的台词或备注"></textarea>
         </div>
         <div class="mobile-btn-stack">
           <button type="button" class="mobile-btn mobile-btn-primary" id="mobileRedubSubmitBtn"
             onclick="submitMobileCapture(false)">
             <cgo-icon name="send" size="16" aria-hidden="true"></cgo-icon>
-            <span>推送补录干声到电脑收件箱</span>
+            <span>发送录音到电脑</span>
           </button>
           <button type="button" class="mobile-btn mobile-btn-secondary" onclick="submitMobileCapture(true)">
             <cgo-icon name="save" size="16" aria-hidden="true"></cgo-icon>
-            <span>离线暂存到本机队列</span>
+            <span>先离线暂存</span>
           </button>
         </div>
       </div>
 
-      <!-- 离线暂存队列 -->
+      <!-- 待同步录音 -->
       <div class="mobile-card hidden" id="mobileQueueCard">
         <div class="mobile-card-header-row">
           <div class="mobile-card-title">
             <cgo-icon name="folder" size="16" aria-hidden="true"></cgo-icon>
-            <span>本机离线待同步队列</span>
+            <span>待同步录音</span>
             <cgo-badge variant="warning" id="mobileQueueCountBadge">0</cgo-badge>
           </div>
           <button type="button" class="mobile-inline-action" onclick="syncMobileQueueToCompute()">
@@ -312,12 +312,12 @@
         <div class="mobile-queue-list" id="mobileQueueList"></div>
       </div>
 
-      <!-- 已就绪音色速切 -->
+      <!-- 已有音色速切 -->
       <div class="mobile-card">
         <div class="mobile-card-header-row">
           <div class="mobile-card-title">
             <cgo-icon name="speaker" size="16" aria-hidden="true"></cgo-icon>
-            <span>已就绪音色库</span>
+            <span>已有音色</span>
           </div>
           <button type="button" class="mobile-inline-action" onclick="loadVoices()">
             <cgo-icon name="refresh" size="14" aria-hidden="true"></cgo-icon>
@@ -325,15 +325,15 @@
           </button>
         </div>
         <div class="mobile-voice-list" id="mobileQuickVoiceList">
-          <div class="mobile-empty-note">连接算力计算机后自动加载音色库</div>
+          <div class="mobile-empty-note">连接电脑后自动加载音色库</div>
         </div>
       </div>
     </section>
 
-    <!-- ==================== 视图 2：拖拽积木简易路径 ==================== -->
-    <section class="mobile-tab-panel" id="mobileTab_path" aria-label="简易路径拖拽拼装">
+    <!-- ==================== 视图 2：播报拼装 ==================== -->
+    <section class="mobile-tab-panel" id="mobileTab_path" aria-label="播报拼装">
       <div class="mobile-section-head">
-        <h2 class="mobile-page-title">简易路径拼装</h2>
+        <h2 class="mobile-page-title">播报拼装</h2>
         <div class="mobile-head-actions">
           <button type="button" class="mobile-chip-btn" onclick="loadMobileDemoPath()">
             <cgo-icon name="train" size="14" aria-hidden="true"></cgo-icon>
@@ -349,7 +349,7 @@
       <button type="button" class="mobile-voice-bar" onclick="openMobileVoiceSheet()">
         <div class="mobile-voice-bar-left">
           <cgo-icon name="speaker" size="16" aria-hidden="true"></cgo-icon>
-          <span>音色: <strong class="mobileCurrentVoiceName">未选择</strong></span>
+          <span>音色：<strong class="mobileCurrentVoiceName">未选择</strong></span>
         </div>
         <div class="mobile-voice-bar-right">
           <span class="mobileCurrentSpeedText">1.0x</span>
@@ -357,7 +357,7 @@
         </div>
       </button>
 
-      <!-- 快速添加与常用积木 -->
+      <!-- 快速添加与常用短语 -->
       <div class="mobile-card">
         <div class="mobile-quick-add-row">
           <input type="text" id="mobileNewPhraseInput" class="mobile-input" placeholder="输入短语内容，例如：下一站，草桥。">
@@ -367,7 +367,7 @@
             <span>添加</span>
           </button>
         </div>
-        <div class="mobile-preset-chips" aria-label="常用短语积木">
+        <div class="mobile-preset-chips" aria-label="常用短语">
           <button type="button" class="mobile-preset-chip" onclick="addMobileQuickPhrase('欢迎乘坐北京地铁。')">+ 欢迎乘坐</button>
           <button type="button" class="mobile-preset-chip" onclick="addMobileQuickPhrase('本次列车开往大兴机场方向。')">+
             开往方向</button>
@@ -378,19 +378,19 @@
         </div>
       </div>
 
-      <!-- 可拖动排序的积木轨道 -->
-      <div class="mobile-path-track" id="mobilePathTrack" aria-label="可拖拽排序的短语路径"></div>
+      <!-- 可拖动排序的短语轨道 -->
+      <div class="mobile-path-track" id="mobilePathTrack" aria-label="可拖拽排序的短语"></div>
 
-      <!-- 串联预览与双操作 -->
+      <!-- 预览与操作 -->
       <div class="mobile-card">
         <div class="mobile-card-header-row">
           <div class="mobile-card-title">
             <cgo-icon name="route" size="16" aria-hidden="true"></cgo-icon>
-            <span>串联播报全文预览</span>
+            <span>播报全文预览</span>
           </div>
           <cgo-badge variant="info" id="mobilePathCountBadge">0 段</cgo-badge>
         </div>
-        <p class="mobile-path-preview-text" id="mobilePathPreviewText">请从上方添加或拖动短语积木组成简易播报路径</p>
+        <p class="mobile-path-preview-text" id="mobilePathPreviewText">从上方添加或拖动短语，拼出完整播报</p>
         <div class="mobile-btn-stack">
           <button type="button" class="mobile-btn mobile-btn-primary" id="mobilePathSynthBtn"
             onclick="synthesizeMobilePath()">
@@ -400,7 +400,7 @@
           <button type="button" class="mobile-btn mobile-btn-secondary" id="mobilePathPushBtn"
             onclick="pushMobilePathToDesktop()">
             <cgo-icon name="send" size="16" aria-hidden="true"></cgo-icon>
-            <span>推送路径草稿到电脑画布</span>
+            <span>发送到电脑画布</span>
           </button>
         </div>
       </div>
@@ -408,22 +408,22 @@
       <details class="mobile-desktop-hint-card">
         <summary>
           <cgo-icon name="info" size="15" aria-hidden="true"></cgo-icon>
-          <span>需要多分支电线拓扑、30 站干线或 ZIP 打包？</span>
+          <span>需要多分支连线、大型线路或批量打包？</span>
         </summary>
-        <p>移动端专注单线速拼与快速试听；多分支并发、中继透传模式、节点级独立配音及批量 WAV 打包导出等专业功能请推送草稿后在桌面端完成。</p>
+        <p>手机端适合快速拼装与试听；复杂多分支连线、单句独立换音色、批量打包导出等功能，可发送到电脑端继续编辑。</p>
       </details>
     </section>
 
-    <!-- ==================== 视图 3：经典快读 ==================== -->
-    <section class="mobile-tab-panel" id="mobileTab_reader" aria-label="长文本快读">
+    <!-- ==================== 视图 3：长文本朗读 ==================== -->
+    <section class="mobile-tab-panel" id="mobileTab_reader" aria-label="长文本朗读">
       <div class="mobile-section-head">
-        <h2 class="mobile-page-title">快读工坊</h2>
+        <h2 class="mobile-page-title">长文本朗读</h2>
       </div>
 
       <button type="button" class="mobile-voice-bar" onclick="openMobileVoiceSheet()">
         <div class="mobile-voice-bar-left">
           <cgo-icon name="speaker" size="16" aria-hidden="true"></cgo-icon>
-          <span>音色: <strong class="mobileCurrentVoiceName">未选择</strong></span>
+          <span>音色：<strong class="mobileCurrentVoiceName">未选择</strong></span>
         </div>
         <div class="mobile-voice-bar-right">
           <span class="mobileCurrentSpeedText">1.0x</span>
@@ -433,13 +433,13 @@
 
       <div class="mobile-card">
         <div class="mobile-preset-chips">
-          <button type="button" class="mobile-preset-chip" onclick="loadSampleText('prose')">散文样例</button>
-          <button type="button" class="mobile-preset-chip" onclick="loadSampleText('tech')">科技样例</button>
-          <button type="button" class="mobile-preset-chip" onclick="loadSampleText('story')">小说样例</button>
+          <button type="button" class="mobile-preset-chip" onclick="loadSampleText('prose')">散文示例</button>
+          <button type="button" class="mobile-preset-chip" onclick="loadSampleText('tech')">科技示例</button>
+          <button type="button" class="mobile-preset-chip" onclick="loadSampleText('story')">小说示例</button>
           <button type="button" class="mobile-preset-chip danger" onclick="clearText()">清空</button>
         </div>
         <textarea id="mobileReaderInput" class="mobile-textarea mobile-reader-textarea" rows="6"
-          placeholder="粘贴或输入想要克隆朗读的文本，自动分句合成..." oninput="onMobileReaderInput(this.value)"></textarea>
+          placeholder="输入或粘贴要朗读的文本，系统会自动分段合成" oninput="onMobileReaderInput(this.value)"></textarea>
         <div class="mobile-reader-stats">
           <span><strong id="mobileCharCount">0</strong> 字</span>
           <span>约 <strong id="mobileEstDuration">0</strong> 秒</span>
@@ -448,17 +448,17 @@
         <button type="button" class="mobile-btn mobile-btn-primary" id="mobileReaderSynthBtn"
           onclick="startSynthesis()">
           <cgo-icon name="sparkle" size="16" aria-hidden="true"></cgo-icon>
-          <span>启动朗读合成</span>
+          <span>开始合成朗读</span>
         </button>
       </div>
 
       <div class="mobile-reader-segments" id="mobileReaderSegments"></div>
     </section>
 
-    <!-- ==================== 视图 4：算力连接中心 ==================== -->
-    <section class="mobile-tab-panel" id="mobileTab_compute" aria-label="连接算力计算机">
+    <!-- ==================== 视图 4：连接电脑 ==================== -->
+    <section class="mobile-tab-panel" id="mobileTab_compute" aria-label="连接电脑">
       <div class="mobile-section-head">
-        <h2 class="mobile-page-title">算力连接中心</h2>
+        <h2 class="mobile-page-title">连接电脑</h2>
       </div>
 
       <!-- 当前连接状态 -->
@@ -466,12 +466,12 @@
         <div class="mobile-card-header-row">
           <div class="mobile-card-title">
             <cgo-icon name="view-grid" size="16" aria-hidden="true"></cgo-icon>
-            <span>算力计算机状态</span>
+            <span>电脑连接状态</span>
           </div>
           <cgo-badge variant="warning" id="mobileComputeStatusBadge">检测中</cgo-badge>
         </div>
         <div class="mobile-compute-meta" id="mobileComputeMetaBody">
-          <p>正在探测算力服务...</p>
+          <p>正在检测连接...</p>
         </div>
         <div class="mobile-inline-btn-row">
           <button type="button" class="mobile-btn mobile-btn-secondary" onclick="pingMobileCompute()">
@@ -480,7 +480,7 @@
           </button>
           <button type="button" class="mobile-btn mobile-btn-secondary" onclick="openModelHubModal()">
             <cgo-icon name="sparkle" size="15" aria-hidden="true"></cgo-icon>
-            <span>底模状态</span>
+            <span>模型状态</span>
           </button>
         </div>
       </div>
@@ -488,27 +488,27 @@
       <!-- 连接地址表单 -->
       <form class="mobile-card" autocomplete="off" onsubmit="event.preventDefault(); connectMobileEndpoint();">
         <div class="mobile-field">
-          <label for="mobileEndpointInput">算力计算机地址（局域网 IP 或远程 HTTPS）</label>
+          <label for="mobileEndpointInput">电脑服务地址</label>
           <input type="url" id="mobileEndpointInput" class="mobile-input" inputmode="url" autocapitalize="none"
             autocorrect="off" spellcheck="false" placeholder="http://192.168.1.20:7860 或 https://..."
             oninput="checkMobileMixedContentHint(this.value)">
         </div>
 
         <div class="mobile-field hidden" id="mobileTokenFieldWrap">
-          <label for="mobileTokenInput">访问口令（可选，若主机启用了 --token）</label>
+          <label for="mobileTokenInput">访问口令（如已设置）</label>
           <input type="password" id="mobileTokenInput" class="mobile-input" autocomplete="off" autocapitalize="none"
-            autocorrect="off" spellcheck="false" placeholder="输入算力主机设置的访问口令">
+            autocorrect="off" spellcheck="false" placeholder="输入电脑端设置的访问口令">
         </div>
 
         <div class="mobile-alert-box hidden" id="mobileMixedContentAlert">
           <cgo-icon name="warning" size="16" aria-hidden="true"></cgo-icon>
           <div class="mobile-alert-body">
-            <strong>浏览器混合内容拦截提示</strong>
-            <p>当前页面通过 HTTPS 打开，浏览器会拦截向纯 HTTP 局域网地址的 API 请求。建议直接用手机浏览器访问该局域网地址（或为远程算力配置 HTTPS）。</p>
+            <strong>浏览器安全限制提示</strong>
+            <p>当前网页无法直接访问局域网地址。请点击下方按钮直接打开电脑地址，或使用支持加密访问的远程地址。</p>
             <button type="button" class="mobile-btn mobile-btn-primary mobile-btn-compact"
               onclick="openLanUrlDirectly()">
               <cgo-icon name="external" size="14" aria-hidden="true"></cgo-icon>
-              <span>直接打开局域网工作台</span>
+              <span>直接打开电脑地址</span>
             </button>
           </div>
         </div>
@@ -524,7 +524,7 @@
         </div>
 
         <div class="mobile-recent-wrap hidden" id="mobileRecentWrap">
-          <div class="mobile-recent-title">最近连接的主机</div>
+          <div class="mobile-recent-title">最近连接的地址</div>
           <div class="mobile-recent-list" id="mobileRecentEndpoints"></div>
         </div>
       </form>
@@ -534,19 +534,18 @@
         <div class="mobile-card-header-row">
           <div class="mobile-card-title">
             <cgo-icon name="world" size="16" aria-hidden="true"></cgo-icon>
-            <span>算力电脑配对指南</span>
+            <span>电脑连接指南</span>
           </div>
         </div>
         <div class="mobile-segmented mobile-segmented-full" role="tablist" aria-label="连接场景切换">
           <button type="button" class="mobile-seg-btn active" id="mobileGuideTabLan" role="tab" aria-selected="true"
-            onclick="switchMobileGuideMode('lan')">局域网 (同 Wi-Fi)</button>
+            onclick="switchMobileGuideMode('lan')">同一 Wi-Fi</button>
           <button type="button" class="mobile-seg-btn" id="mobileGuideTabRemote" role="tab" aria-selected="false"
-            onclick="switchMobileGuideMode('remote')">远程算力机 (跨网)</button>
+            onclick="switchMobileGuideMode('remote')">远程连接</button>
         </div>
 
         <div class="mobile-guide-body" id="mobileGuideLanBody">
-          <p class="mobile-guide-step"><strong>1. 在算力电脑开启局域网监听：</strong>进入项目目录后加 <code>--lan</code> 参数启动（macOS/Linux 或
-            Windows）：</p>
+          <p class="mobile-guide-step"><strong>1. 在电脑端允许局域网访问：</strong>打开项目文件夹，用以下命令启动：</p>
           <div class="mobile-cmd-box">
             <code>./start.sh --lan</code>
             <button type="button" class="mobile-copy-btn"
@@ -562,14 +561,14 @@
               <span>复制</span>
             </button>
           </div>
-          <p class="mobile-guide-step"><strong>2. 查看电脑局域网地址：</strong>电脑控制台与桌面端右上角「移动端协同」均会列出如
+          <p class="mobile-guide-step"><strong>2. 查看电脑地址：</strong>启动窗口和电脑端右上角「手机协同」都会显示类似
             <code>http://192.168.x.x:7860</code> 的地址。</p>
-          <p class="mobile-guide-step"><strong>3. 手机访问与录音提示：</strong>确保手机与电脑在同一 Wi-Fi 并放行 7860 端口。若使用纯 HTTP
-            地址，可通过「系统录音」或「导入音频」完成采样。</p>
+          <p class="mobile-guide-step"><strong>3. 手机连接：</strong>确保手机和电脑连在同一 Wi-Fi，且电脑未拦截 7860
+            端口。若网页无法直接录音，可用「系统录音」或「导入音频」。</p>
         </div>
 
         <div class="mobile-guide-body hidden" id="mobileGuideRemoteBody">
-          <p class="mobile-guide-step"><strong>方案 A：Cloudflare Tunnel 临时安全隧道（推荐，自带 HTTPS，支持网页直接录音）：</strong></p>
+          <p class="mobile-guide-step"><strong>方案 A：使用 Cloudflare Tunnel（推荐，支持网页直接录音）：</strong></p>
           <div class="mobile-cmd-box">
             <code>cloudflared tunnel --url http://127.0.0.1:7860</code>
             <button type="button" class="mobile-copy-btn"
@@ -578,7 +577,7 @@
               <span>复制</span>
             </button>
           </div>
-          <p class="mobile-guide-step"><strong>方案 B：Tailscale Serve 私有组网 HTTPS（适合公司/家中长期固定远程算力）：</strong></p>
+          <p class="mobile-guide-step"><strong>方案 B：使用 Tailscale（适合长期远程连接家中或公司电脑）：</strong></p>
           <div class="mobile-cmd-box">
             <code>tailscale serve --bg http://127.0.0.1:7860</code>
             <button type="button" class="mobile-copy-btn"
@@ -587,8 +586,8 @@
               <span>复制</span>
             </button>
           </div>
-          <p class="mobile-guide-step"><strong>3. 填入上方地址：</strong>将生成的 <code>https://...</code>
-            域名填入上方「算力计算机地址」并点击连接即可随时随地远程推理。</p>
+          <p class="mobile-guide-step"><strong>3. 填入地址：</strong>将生成的 <code>https://...</code>
+            链接填入上方「电脑服务地址」，点击连接即可使用。</p>
         </div>
       </div>
 
@@ -610,29 +609,29 @@
     </section>
   </main>
 
-  <nav class="mobile-bottom-nav" id="mobileBottomNav" aria-label="移动端主导航">
+  <nav class="mobile-bottom-nav" id="mobileBottomNav" aria-label="手机端主导航">
     <button type="button" class="mobile-nav-btn active" id="mobileNavBtn_capture" onclick="switchMobileTab('capture')">
       <cgo-icon name="speaker" size="20" aria-hidden="true"></cgo-icon>
-      <span>采音</span>
+      <span>录音</span>
     </button>
     <button type="button" class="mobile-nav-btn" id="mobileNavBtn_path" onclick="switchMobileTab('path')">
       <cgo-icon name="route" size="20" aria-hidden="true"></cgo-icon>
-      <span>路径</span>
+      <span>拼装</span>
     </button>
     <button type="button" class="mobile-nav-btn" id="mobileNavBtn_reader" onclick="switchMobileTab('reader')">
       <cgo-icon name="vi-text" size="20" aria-hidden="true"></cgo-icon>
-      <span>快读</span>
+      <span>朗读</span>
     </button>
     <button type="button" class="mobile-nav-btn" id="mobileNavBtn_compute" onclick="switchMobileTab('compute')">
       <cgo-icon name="world" size="20" aria-hidden="true"></cgo-icon>
-      <span>算力</span>
+      <span>连接</span>
     </button>
   </nav>
 
-  <!-- 移动端原生底部弹窗：音色与语速设置 -->
+  <!-- 手机端原生底部弹窗：音色与语速设置 -->
   <dialog id="mobileVoiceSheet" class="mobile-bottom-sheet" closedby="any" aria-labelledby="mobileVoiceSheetTitle">
     <div class="mobile-sheet-header">
-      <h1 id="mobileVoiceSheetTitle">全局音色与语速</h1>
+      <h1 id="mobileVoiceSheetTitle">音色与语速</h1>
       <form method="dialog">
         <button type="submit" class="mobile-sheet-close-btn" aria-label="关闭面板">
           <cgo-icon name="close" size="18" aria-hidden="true"></cgo-icon>
@@ -642,7 +641,7 @@
     <div class="mobile-sheet-body">
       <div class="mobile-sheet-speed-box">
         <div class="mobile-field-label-row">
-          <span>全局语速</span>
+          <span>语速</span>
           <strong class="mobileCurrentSpeedText">1.0x</strong>
         </div>
         <div class="mobile-speed-controls">
@@ -653,7 +652,7 @@
           <button type="button" class="mobile-chip-btn" onclick="onSpeedSliderChange(1.0)">重置</button>
         </div>
       </div>
-      <div class="mobile-sheet-voice-title">选择全局音色</div>
+      <div class="mobile-sheet-voice-title">选择音色</div>
       <div class="mobile-voice-list" id="mobileSheetVoiceList"></div>
     </div>
   </dialog>
@@ -667,38 +666,38 @@
     <div class="ribbon-tabs-row" id="ribbonTabsRow">
       <div class="ribbon-tabs-left">
         <button class="ribbon-tab-btn active" id="ribTabWiring" onclick="switchRibbonTab('wiring')"
-          title="切换到连线搭线网络 (双击可折叠/展开功能区)">
+          title="播报连线（双击收起工具栏）">
           <cgo-icon name="train" size="14"></cgo-icon>
-          <span class="tab-label-text">连线搭线网络</span>
+          <span class="tab-label-text">播报连线</span>
         </button>
         <button class="ribbon-tab-btn" id="ribTabPhrases" onclick="switchRibbonTab('phrases')"
-          title="切换到短语表格清单 (双击可折叠/展开功能区)">
+          title="短语清单（双击收起工具栏）">
           <cgo-icon name="view-list" size="14"></cgo-icon>
-          <span class="tab-label-text">短语表格清单</span>
+          <span class="tab-label-text">短语清单</span>
         </button>
         <button class="ribbon-tab-btn" id="ribTabVoices" onclick="switchRibbonTab('voices')"
-          title="切换到声音克隆中心 (双击可折叠/展开功能区)">
+          title="音色库与声音克隆（双击收起工具栏）">
           <cgo-icon name="copy" size="14"></cgo-icon>
-          <span class="tab-label-text">声音克隆中心</span>
+          <span class="tab-label-text">音色库</span>
         </button>
         <button class="ribbon-tab-btn" id="ribTabReader" onclick="switchRibbonTab('reader')"
-          title="切换到经典长文本朗读 (双击可折叠/展开功能区)">
+          title="长文本朗读（双击收起工具栏）">
           <cgo-icon name="vi-text" size="14"></cgo-icon>
-          <span class="tab-label-text">经典长文本朗读</span>
+          <span class="tab-label-text">长文本朗读</span>
         </button>
         <button class="ribbon-tab-btn" id="ribTabVc" onclick="switchRibbonTab('vc')"
-          title="切换到双引擎声线重配与语气停顿矫正工坊 (双击可折叠/展开功能区)">
+          title="声线重配与语气矫正（双击收起工具栏）">
           <cgo-icon name="transfer" size="14"></cgo-icon>
           <span class="tab-label-text">声线重配</span>
         </button>
       </div>
 
-      <!-- 右侧控制区：折叠功能区按钮 -->
+      <!-- 右侧控制区：收起工具栏按钮 -->
       <div class="ribbon-tabs-right">
         <button class="ribbon-collapse-toggle-btn" id="ribbonCollapseBtn" onclick="toggleRibbonCollapse()"
-          title="折叠/展开功能区 (双击选项卡亦可)">
+          title="收起或展开工具栏（双击标签也可切换）">
           <cgo-icon name="expand-less" size="13" id="ribbonCollapseIcon"></cgo-icon>
-          <span id="ribbonCollapseLabel">折叠功能区</span>
+          <span id="ribbonCollapseLabel">收起工具栏</span>
         </button>
       </div>
     </div>
@@ -706,9 +705,9 @@
     <!-- Ribbon 工具栏主体：各命令分组卡片 (按选项卡动态切换) -->
     <div class="ribbon-toolbar-body" id="ribbonToolbarBody">
 
-      <!-- ==================== TAB 1: 连线搭线网络 (Wiring Flow) ==================== -->
+      <!-- ==================== TAB 1: 播报连线 ==================== -->
       <div class="ribbon-tab-content-group active" id="ribbonGroupSet_wiring">
-        <!-- 分组 1: 短语节点编辑 -->
+        <!-- 分组 1: 短语编辑 -->
         <div class="ribbon-group">
           <div class="ribbon-group-controls">
             <button class="ribbon-action-btn-lg" onclick="addNewPhraseNode()" title="添加新的短语卡片到画布">
@@ -717,19 +716,19 @@
             </button>
 
             <button class="ribbon-action-btn-lg btn-wide highlight-action" onclick="loadSubwayTemplate()"
-              title="一键载入标准地铁报站链路 (A -> C1..C4 -> B)">
+              title="载入标准地铁报站示例">
               <div class="ribbon-icon"><cgo-icon name="beijing" size="20"></cgo-icon></div>
-              <span class="btn-text">大兴机场线模板</span>
+              <span class="btn-text">大兴机场线示例</span>
             </button>
 
             <button class="ribbon-action-btn-lg btn-wide" onclick="loadLargeSubwayTemplate()"
-              title="一键载入包含30个车站的大型干线工程，体验30条平行总线与探照灯聚焦区分">
+              title="载入包含 30 个车站的大型线路示例">
               <div class="ribbon-icon"><cgo-icon name="sparkle" size="20"></cgo-icon></div>
-              <span class="btn-text">30站干线演示</span>
+              <span class="btn-text">30站线路示例</span>
             </button>
 
             <button class="ribbon-action-btn-lg btn-wide" onclick="openTemplateBuilderModal()"
-              title="通过可视化积木与条件分支拼装报站模板，一键批量生成连线拓扑">
+              title="用可视化模板快速生成整条线路的播报连线">
               <div class="ribbon-icon"><cgo-icon name="puzzle" size="20"></cgo-icon></div>
               <span class="btn-text">报站模板拼装</span>
             </button>
@@ -743,92 +742,92 @@
               </button>
             </div>
           </div>
-          <div class="ribbon-group-label">短语节点</div>
+          <div class="ribbon-group-label">短语编辑</div>
         </div>
 
         <div class="ribbon-divider"></div>
 
-        <!-- 分组 2: 搭线与视口 -->
+        <!-- 分组 2: 排版与视图 -->
         <div class="ribbon-group">
           <div class="ribbon-group-controls">
-            <button class="ribbon-action-btn-lg" onclick="autoLayoutNodes()" title="自动根据前缀、车站、后缀层级对齐所有节点">
+            <button class="ribbon-action-btn-lg" onclick="autoLayoutNodes()" title="自动整齐排列画布上的所有短语">
               <div class="ribbon-icon"><cgo-icon name="sparkle" size="20"></cgo-icon></div>
               <span class="btn-text">智能排版</span>
             </button>
 
             <button class="ribbon-action-btn-lg btn-wide" id="ribbonPassThroughBtn" onclick="togglePassThroughMode()"
-              title="切换公共短语中继透传模式 (防止笛卡尔积组合爆炸)">
+              title="开启后，共用短语按顺序一一对应，不会交叉串线">
               <div class="ribbon-icon"><cgo-icon name="filter" size="20"></cgo-icon></div>
-              <span class="btn-text" id="ribbonPassThroughText">中继透传: 开启</span>
+              <span class="btn-text" id="ribbonPassThroughText">按序对应：开</span>
             </button>
 
-            <button class="ribbon-action-btn-lg" onclick="resolveGraphBranches()" title="重新计算所有连通支路">
+            <button class="ribbon-action-btn-lg" onclick="resolveGraphBranches()" title="重新识别所有播报支路">
               <div class="ribbon-icon"><cgo-icon name="refresh" size="20"></cgo-icon></div>
               <span class="btn-text">刷新支路</span>
             </button>
 
-            <button class="ribbon-action-btn-lg" onclick="zoomToFit()" title="苹果无边记风格：全局自适应概览">
+            <button class="ribbon-action-btn-lg" onclick="zoomToFit()" title="缩放画布以完整显示所有内容">
               <div class="ribbon-icon"><cgo-icon name="zoom-reset" size="20"></cgo-icon></div>
               <span class="btn-text">全局概览</span>
             </button>
 
             <div class="ribbon-v-stack">
-              <button class="ribbon-btn-sm" onclick="clearAllWires()" title="清除所有电线连线">
-                <cgo-icon name="delete" size="13"></cgo-icon> <span>清空电线</span>
+              <button class="ribbon-btn-sm" onclick="clearAllWires()" title="清除画布上的所有连线">
+                <cgo-icon name="delete" size="13"></cgo-icon> <span>清空连线</span>
               </button>
               <button class="ribbon-btn-sm" onclick="resetZoom()" title="重置为 100% 原始比例">
                 <cgo-icon name="zoom-in" size="13"></cgo-icon> <span>重置 100%</span>
               </button>
             </div>
           </div>
-          <div class="ribbon-group-label">搭线与视口</div>
+          <div class="ribbon-group-label">排版与视图</div>
         </div>
 
         <div class="ribbon-divider"></div>
 
-        <!-- 分组 3: 合成与工程 -->
+        <!-- 分组 3: 合成与导出 -->
         <div class="ribbon-group">
           <div class="ribbon-group-controls">
             <button class="ribbon-action-btn-lg btn-wide primary-action" id="startGraphSynthBtn"
-              onclick="startGraphSynthesis()" title="根据电线连接关系去重生成并批量拼接所有支路音频">
+              onclick="startGraphSynthesis()" title="按连线顺序批量合成所有支路的完整音频">
               <div class="ribbon-icon"><cgo-icon name="sparkle" size="20"></cgo-icon></div>
               <span class="btn-text" id="startGraphSynthBtnText">批量合成支路</span>
             </button>
 
             <button class="ribbon-action-btn-lg btn-wide" id="exportZipBtn" onclick="exportGraphZip()" disabled
-              title="一键将所有支路 WAV 打包下载为 ZIP 压缩包">
+              title="将所有已合成的支路音频打包下载为 ZIP">
               <div class="ribbon-icon"><cgo-icon name="export-zip" size="20"></cgo-icon></div>
-              <span class="btn-text">打包导出 ZIP</span>
+              <span class="btn-text">导出 ZIP</span>
             </button>
 
             <button class="ribbon-action-btn-lg btn-wide" onclick="saveGraphToJson()"
-              title="参考地铁模板格式，将当前连接的短语模块和电线保存为 JSON 文件">
+              title="将当前所有短语与连线保存为 JSON 文件">
               <div class="ribbon-icon"><cgo-icon name="export-json" size="20"></cgo-icon></div>
-              <span class="btn-text">保存拓扑 JSON</span>
+              <span class="btn-text">保存方案</span>
             </button>
 
             <div class="ribbon-v-stack">
-              <button class="ribbon-btn-sm" onclick="triggerImportJson()" title="载入预先保存的拓扑 JSON 文件">
+              <button class="ribbon-btn-sm" onclick="triggerImportJson()" title="导入之前保存的连线方案文件">
                 <cgo-icon name="upload" size="13"></cgo-icon> <span>导入 JSON</span>
               </button>
-              <button class="ribbon-btn-sm" onclick="copyGraphJsonToClipboard()" title="复制拓扑结构 JSON 到剪贴板">
+              <button class="ribbon-btn-sm" onclick="copyGraphJsonToClipboard()" title="复制当前方案数据到剪贴板">
                 <cgo-icon name="copy" size="13"></cgo-icon> <span>复制 JSON</span>
               </button>
             </div>
 
             <button class="ribbon-action-btn-lg btn-wide" onclick="toggleSidebar(true)"
-              title="展开右侧支路管理侧边栏，查看所有识别出的支路与试听卡片">
+              title="展开右侧支路列表，查看和试听全部支路">
               <div class="ribbon-icon"><cgo-icon name="view-list" size="20"></cgo-icon></div>
               <span class="btn-text">查看支路列表</span>
             </button>
           </div>
-          <div class="ribbon-group-label">母带合成与工程</div>
+          <div class="ribbon-group-label">合成与导出</div>
         </div>
       </div>
 
-      <!-- ==================== TAB 2: 短语表格清单 (Phrases) ==================== -->
+      <!-- ==================== TAB 2: 短语清单 ==================== -->
       <div class="ribbon-tab-content-group" id="ribbonGroupSet_phrases">
-        <!-- 分组 1: 短语数据操作 -->
+        <!-- 分组 1: 短语编辑 -->
         <div class="ribbon-group">
           <div class="ribbon-group-controls">
             <button class="ribbon-action-btn-lg primary-action" onclick="addNewPhraseNode(); renderPhrasesTable();"
@@ -838,19 +837,19 @@
             </button>
 
             <button class="ribbon-action-btn-lg btn-wide highlight-action"
-              onclick="loadSubwayTemplate(); renderPhrasesTable();" title="载入标准地铁报站短语数据">
+              onclick="loadSubwayTemplate(); renderPhrasesTable();" title="载入标准地铁报站示例">
               <div class="ribbon-icon"><cgo-icon name="beijing" size="20"></cgo-icon></div>
-              <span class="btn-text">大兴机场线模板</span>
+              <span class="btn-text">大兴机场线示例</span>
             </button>
 
             <button class="ribbon-action-btn-lg btn-wide" onclick="loadLargeSubwayTemplate(); renderPhrasesTable();"
-              title="载入30个大型车站短语">
+              title="载入包含 30 个车站的大型线路示例">
               <div class="ribbon-icon"><cgo-icon name="sparkle" size="20"></cgo-icon></div>
-              <span class="btn-text">30站干线工程</span>
+              <span class="btn-text">30站线路示例</span>
             </button>
 
             <button class="ribbon-action-btn-lg btn-wide" onclick="openTemplateBuilderModal()"
-              title="通过可视化积木与条件分支拼装报站模板，一键批量生成连线拓扑">
+              title="用可视化模板快速生成整条线路的播报连线">
               <div class="ribbon-icon"><cgo-icon name="puzzle" size="20"></cgo-icon></div>
               <span class="btn-text">报站模板拼装</span>
             </button>
@@ -866,7 +865,7 @@
               </button>
             </div>
           </div>
-          <div class="ribbon-group-label">短语数据操作</div>
+          <div class="ribbon-group-label">短语编辑</div>
         </div>
 
         <div class="ribbon-divider"></div>
@@ -874,19 +873,19 @@
         <!-- 分组 2: 导入与导出 -->
         <div class="ribbon-group">
           <div class="ribbon-group-controls">
-            <button class="ribbon-action-btn-lg" onclick="saveGraphToJson()" title="保存所有短语与拓扑结构为 JSON">
+            <button class="ribbon-action-btn-lg" onclick="saveGraphToJson()" title="将当前短语与连线保存为 JSON 文件">
               <div class="ribbon-icon"><cgo-icon name="export-json" size="20"></cgo-icon></div>
               <span class="btn-text">导出 JSON</span>
             </button>
 
-            <button class="ribbon-action-btn-lg" onclick="triggerImportJson()" title="从外部导入拓扑短语 JSON">
+            <button class="ribbon-action-btn-lg" onclick="triggerImportJson()" title="导入之前保存的方案文件">
               <div class="ribbon-icon"><cgo-icon name="upload" size="20"></cgo-icon></div>
               <span class="btn-text">导入 JSON</span>
             </button>
 
-            <button class="ribbon-action-btn-lg btn-wide" onclick="copyGraphJsonToClipboard()" title="复制 JSON 到系统剪贴板">
+            <button class="ribbon-action-btn-lg btn-wide" onclick="copyGraphJsonToClipboard()" title="复制方案数据到剪贴板">
               <div class="ribbon-icon"><cgo-icon name="copy" size="20"></cgo-icon></div>
-              <span class="btn-text">复制 JSON 文本</span>
+              <span class="btn-text">复制 JSON</span>
             </button>
           </div>
           <div class="ribbon-group-label">导入与导出</div>
@@ -894,32 +893,32 @@
 
         <div class="ribbon-divider"></div>
 
-        <!-- 分组 3: 流程与视图联动 -->
+        <!-- 分组 3: 快捷操作 -->
         <div class="ribbon-group">
           <div class="ribbon-group-controls">
-            <button class="ribbon-action-btn-lg btn-wide" onclick="switchRibbonTab('wiring')" title="切换到无边界画布查看并连线">
+            <button class="ribbon-action-btn-lg btn-wide" onclick="switchRibbonTab('wiring')" title="切换到连线画布编辑连线">
               <div class="ribbon-icon"><cgo-icon name="train" size="20"></cgo-icon></div>
-              <span class="btn-text">返回搭线画布</span>
+              <span class="btn-text">返回连线画布</span>
             </button>
 
             <button class="ribbon-action-btn-lg btn-wide primary-action" onclick="startGraphSynthesis()"
-              title="根据电线连接关系批量合成支路">
+              title="按连线顺序批量合成所有支路音频">
               <div class="ribbon-icon"><cgo-icon name="sparkle" size="20"></cgo-icon></div>
               <span class="btn-text">批量合成支路</span>
             </button>
 
-            <button class="ribbon-action-btn-lg" onclick="renderPhrasesTable()" title="重新扫描并刷新表格数据">
+            <button class="ribbon-action-btn-lg" onclick="renderPhrasesTable()" title="刷新短语清单">
               <div class="ribbon-icon"><cgo-icon name="refresh" size="20"></cgo-icon></div>
               <span class="btn-text">刷新表格</span>
             </button>
           </div>
-          <div class="ribbon-group-label">流程与视图联动</div>
+          <div class="ribbon-group-label">快捷操作</div>
         </div>
       </div>
 
-      <!-- ==================== TAB 3: 声音克隆中心 (Voice Studio) ==================== -->
+      <!-- ==================== TAB 3: 音色库 ==================== -->
       <div class="ribbon-tab-content-group" id="ribbonGroupSet_voices">
-        <!-- 分组 1: 零样本克隆 -->
+        <!-- 分组 1: 新增音色 -->
         <div class="ribbon-group">
           <div class="ribbon-group-controls">
             <button class="ribbon-action-btn-lg primary-action"
@@ -937,25 +936,25 @@
             </button>
 
             <button class="ribbon-action-btn-lg btn-wide" onclick="autoTranscribeAudio()"
-              title="利用 ASR 自动转录录音或上传音频中的台词">
+              title="自动识别录音或上传音频中的台词">
               <div class="ribbon-icon"><cgo-icon name="chat-bubble" size="20"></cgo-icon></div>
               <span class="btn-text">自动识别台词</span>
             </button>
           </div>
-          <div class="ribbon-group-label">零样本克隆</div>
+          <div class="ribbon-group-label">新增音色</div>
         </div>
 
         <div class="ribbon-divider"></div>
 
-        <!-- 分组 2: 音色库维护 -->
+        <!-- 分组 2: 音色库管理 -->
         <div class="ribbon-group">
           <div class="ribbon-group-controls">
-            <button class="ribbon-action-btn-lg" onclick="loadVoices()" title="从服务器重新获取所有已就绪音色">
+            <button class="ribbon-action-btn-lg" onclick="loadVoices()" title="刷新当前可用音色列表">
               <div class="ribbon-icon"><cgo-icon name="refresh" size="20"></cgo-icon></div>
               <span class="btn-text">刷新音色库</span>
             </button>
 
-            <button class="ribbon-action-btn-lg btn-wide" onclick="handleResetVoiceLibrary()" title="恢复系统内置官方示例预设音色">
+            <button class="ribbon-action-btn-lg btn-wide" onclick="handleResetVoiceLibrary()" title="恢复默认预设音色">
               <div class="ribbon-icon"><cgo-icon name="save" size="20"></cgo-icon></div>
               <span class="btn-text">重置预设音色</span>
             </button>
@@ -965,113 +964,113 @@
                 <cgo-icon name="delete" size="13"></cgo-icon> <span>清空音色库</span>
               </button>
               <button class="ribbon-btn-sm" onclick="document.getElementById('previewActiveAudioBtn')?.click()"
-                title="试听当前全局激活的音色参考音频">
+                title="试听当前选中的音色">
                 <cgo-icon name="play" size="13"></cgo-icon> <span>试听当前音色</span>
               </button>
             </div>
           </div>
-          <div class="ribbon-group-label">音色库维护</div>
+          <div class="ribbon-group-label">音色库管理</div>
         </div>
 
         <div class="ribbon-divider"></div>
 
-        <!-- 分组 3: 底模与算力管理 -->
+        <!-- 分组 3: 模型与设备 -->
         <div class="ribbon-group">
           <div class="ribbon-group-controls">
             <button class="ribbon-action-btn-lg highlight-action" onclick="openModelHubModal()"
-              title="检查并管理 F5-TTS 与 FunASR 声学底模">
+              title="查看和下载语音合成与识别模型">
               <div class="ribbon-icon"><cgo-icon name="sparkle" size="20"></cgo-icon></div>
-              <span class="btn-text">底模管理中心</span>
+              <span class="btn-text">模型管理</span>
             </button>
             <button class="ribbon-action-btn-lg" onclick="openHardwareModal()"
-              title="查看当前系统的 GPU / MPS / CPU 硬件算力拓扑与推理模式">
+              title="查看当前电脑的硬件加速与运行状态">
               <div class="ribbon-icon"><cgo-icon name="view-grid" size="20"></cgo-icon></div>
-              <span class="btn-text">硬件算力拓扑</span>
+              <span class="btn-text">运行设备</span>
             </button>
           </div>
-          <div class="ribbon-group-label">底模与算力</div>
+          <div class="ribbon-group-label">模型与设备</div>
         </div>
 
         <div class="ribbon-divider"></div>
 
-        <!-- 分组 3: 流程联动 -->
+        <!-- 分组 4: 快捷操作 -->
         <div class="ribbon-group">
           <div class="ribbon-group-controls">
-            <button class="ribbon-action-btn-lg btn-wide" onclick="switchRibbonTab('wiring')" title="切换到无边界画布查看并连线">
+            <button class="ribbon-action-btn-lg btn-wide" onclick="switchRibbonTab('wiring')" title="切换到连线画布编辑连线">
               <div class="ribbon-icon"><cgo-icon name="train" size="20"></cgo-icon></div>
-              <span class="btn-text">返回搭线画布</span>
+              <span class="btn-text">返回连线画布</span>
             </button>
 
             <button class="ribbon-action-btn-lg btn-wide primary-action" onclick="startGraphSynthesis()"
-              title="根据电线连接关系批量合成支路">
+              title="按连线顺序批量合成所有支路音频">
               <div class="ribbon-icon"><cgo-icon name="sparkle" size="20"></cgo-icon></div>
               <span class="btn-text">批量合成支路</span>
             </button>
           </div>
-          <div class="ribbon-group-label">流程联动</div>
+          <div class="ribbon-group-label">快捷操作</div>
         </div>
       </div>
 
-      <!-- ==================== TAB 4: 经典长文本朗读 (Reader) ==================== -->
+      <!-- ==================== TAB 4: 长文本朗读 ==================== -->
       <div class="ribbon-tab-content-group" id="ribbonGroupSet_reader">
-        <!-- 分组 1: 长篇范例预设 -->
+        <!-- 分组 1: 示例文本 -->
         <div class="ribbon-group">
           <div class="ribbon-group-controls">
-            <button class="ribbon-action-btn-lg btn-wide" onclick="loadSampleText('prose')" title="载入精选散文样例文本">
+            <button class="ribbon-action-btn-lg btn-wide" onclick="loadSampleText('prose')" title="载入散文示例">
               <div class="ribbon-icon"><cgo-icon name="edit" size="20"></cgo-icon></div>
-              <span class="btn-text">散文样例文本</span>
+              <span class="btn-text">散文示例</span>
             </button>
 
-            <button class="ribbon-action-btn-lg btn-wide" onclick="loadSampleText('tech')" title="载入科技资讯样例文本">
+            <button class="ribbon-action-btn-lg btn-wide" onclick="loadSampleText('tech')" title="载入科技示例">
               <div class="ribbon-icon"><cgo-icon name="file" size="20"></cgo-icon></div>
-              <span class="btn-text">科技样例文本</span>
+              <span class="btn-text">科技示例</span>
             </button>
 
-            <button class="ribbon-action-btn-lg btn-wide" onclick="loadSampleText('story')" title="载入小说故事样例文本">
+            <button class="ribbon-action-btn-lg btn-wide" onclick="loadSampleText('story')" title="载入小说示例">
               <div class="ribbon-icon"><cgo-icon name="speaker" size="20"></cgo-icon></div>
-              <span class="btn-text">小说样例文本</span>
+              <span class="btn-text">小说示例</span>
             </button>
           </div>
-          <div class="ribbon-group-label">长篇范例预设</div>
+          <div class="ribbon-group-label">示例文本</div>
         </div>
 
         <div class="ribbon-divider"></div>
 
-        <!-- 分组 2: 朗读流水线 -->
+        <!-- 分组 2: 朗读合成 -->
         <div class="ribbon-group">
           <div class="ribbon-group-controls">
             <button class="ribbon-action-btn-lg btn-wide primary-action" id="readerRibbonSynthBtn"
-              onclick="startSynthesis()" title="智能分句并启动全文克隆朗读">
+              onclick="startSynthesis()" title="自动分段并合成全文音频">
               <div class="ribbon-icon"><cgo-icon name="sparkle" size="20"></cgo-icon></div>
-              <span class="btn-text">启动朗读合成</span>
+              <span class="btn-text">开始合成朗读</span>
             </button>
 
-            <button class="ribbon-action-btn-lg btn-wide" onclick="toggleMasterPlay()" title="播放/暂停当前合成的母带长音频">
+            <button class="ribbon-action-btn-lg btn-wide" onclick="toggleMasterPlay()" title="播放或暂停已合成的音频">
               <div class="ribbon-icon"><cgo-icon name="play" size="20"></cgo-icon></div>
-              <span class="btn-text">播放/暂停母带</span>
+              <span class="btn-text">播放 / 暂停</span>
             </button>
 
             <div class="ribbon-v-stack">
-              <button class="ribbon-btn-sm danger" onclick="clearText()" title="清空文本输入框与分句结果">
+              <button class="ribbon-btn-sm danger" onclick="clearText()" title="清空文本输入框与分段结果">
                 <cgo-icon name="delete" size="13"></cgo-icon> <span>清空输入</span>
               </button>
               <button class="ribbon-btn-sm" onclick="document.getElementById('previewActiveAudioBtn')?.click()"
-                title="试听当前全局激活的音色参考音频">
+                title="试听当前选中的音色">
                 <cgo-icon name="play" size="13"></cgo-icon> <span>试听音色</span>
               </button>
             </div>
           </div>
-          <div class="ribbon-group-label">朗读流水线</div>
+          <div class="ribbon-group-label">朗读合成</div>
         </div>
 
         <div class="ribbon-divider"></div>
 
-        <!-- 分组 3: 流程联动 -->
+        <!-- 分组 3: 快捷操作 -->
         <div class="ribbon-group">
           <div class="ribbon-group-controls">
-            <button class="ribbon-action-btn-lg btn-wide" onclick="switchRibbonTab('wiring')" title="切换到无边界画布查看并连线">
+            <button class="ribbon-action-btn-lg btn-wide" onclick="switchRibbonTab('wiring')" title="切换到连线画布编辑连线">
               <div class="ribbon-icon"><cgo-icon name="train" size="20"></cgo-icon></div>
-              <span class="btn-text">返回搭线画布</span>
+              <span class="btn-text">返回连线画布</span>
             </button>
 
             <button class="ribbon-action-btn-lg" onclick="loadVoices()" title="刷新可用音色">
@@ -1079,11 +1078,11 @@
               <span class="btn-text">刷新音色</span>
             </button>
           </div>
-          <div class="ribbon-group-label">流程联动</div>
+          <div class="ribbon-group-label">快捷操作</div>
         </div>
       </div>
 
-      <!-- ==================== TAB 5: 声线重配与语气矫正 (VC Studio) ==================== -->
+      <!-- ==================== TAB 5: 声线重配 ==================== -->
       <div class="ribbon-tab-content-group" id="ribbonGroupSet_vc">
         <div class="ribbon-group">
           <div class="ribbon-group-controls">
@@ -1098,9 +1097,9 @@
               <span class="btn-text">现场录音</span>
             </button>
             <button class="ribbon-action-btn-lg btn-wide" onclick="switchVcSourceMode('mobile')"
-              title="从移动端协同收件箱导入补录干声">
+              title="从手机协同收件箱导入补录录音">
               <div class="ribbon-icon"><cgo-icon name="folder" size="20"></cgo-icon></div>
-              <span class="btn-text">移动端干声</span>
+              <span class="btn-text">手机录音</span>
             </button>
           </div>
           <div class="ribbon-group-label">源音频输入</div>
@@ -1111,14 +1110,14 @@
         <div class="ribbon-group">
           <div class="ribbon-group-controls">
             <button class="ribbon-action-btn-lg btn-wide highlight-action" onclick="selectVcEngine('chatterbox')"
-              title="切换至内置 Chatterbox-VC (MIT 协议，任意长度智能分块)">
+              title="使用内置换声引擎，语气自然，支持长音频自动分段">
               <div class="ribbon-icon"><cgo-icon name="sparkle" size="20"></cgo-icon></div>
-              <span class="btn-text">内置 Chatterbox</span>
+              <span class="btn-text">内置引擎</span>
             </button>
             <button class="ribbon-action-btn-lg btn-wide" onclick="openSeedVcPluginModal()"
-              title="安装或绑定外挂 Seed-VC 插件 (GPL-3.0 独立子进程)">
+              title="安装或配置外部 Seed-VC 换声插件">
               <div class="ribbon-icon"><cgo-icon name="plugin" size="20"></cgo-icon></div>
-              <span class="btn-text">外挂 Seed-VC</span>
+              <span class="btn-text">Seed-VC 插件</span>
             </button>
           </div>
           <div class="ribbon-group-label">转换引擎</div>
@@ -1129,32 +1128,32 @@
         <div class="ribbon-group">
           <div class="ribbon-group-controls">
             <button class="ribbon-action-btn-lg btn-wide primary-action" onclick="startVcConversion()"
-              title="启动声线重配，保留语气停顿并替换音色">
+              title="开始声线重配，保留语气停顿并替换音色">
               <div class="ribbon-icon"><cgo-icon name="transfer" size="20"></cgo-icon></div>
               <span class="btn-text">开始声线重配</span>
             </button>
             <button class="ribbon-action-btn-lg btn-wide" onclick="openCalibrationModal()"
-              title="打开全局 TTS 语气与停顿矫正配置面板">
+              title="配置全局语气与停顿矫正">
               <div class="ribbon-icon"><cgo-icon name="preset" size="20"></cgo-icon></div>
               <span class="btn-text">全局语气矫正</span>
             </button>
             <button class="ribbon-action-btn-lg" onclick="refreshVcStatus(true)"
-              title="刷新双引擎与底模状态">
+              title="刷新引擎与模型状态">
               <div class="ribbon-icon"><cgo-icon name="refresh" size="20"></cgo-icon></div>
               <span class="btn-text">刷新状态</span>
             </button>
           </div>
-          <div class="ribbon-group-label">执行与矫正</div>
+          <div class="ribbon-group-label">换声与矫正</div>
         </div>
       </div>
 
-      <!-- 全局共享：声学语速参数（全选项卡常驻） -->
+      <!-- 全局共享：语速调节（全选项卡常驻） -->
       <div class="ribbon-divider"></div>
       <div class="ribbon-group">
         <div class="ribbon-group-controls">
           <div class="ribbon-param-box">
             <div class="param-label-row">
-              <span>全局语速:</span>
+              <span>语速：</span>
               <strong id="speedVal" onclick="onSpeedSliderChange(1.0)" title="点击恢复 1.0x 标准语速">1.0x</strong>
             </div>
             <div class="param-slider-row">
@@ -1172,7 +1171,7 @@
             </div>
           </div>
         </div>
-        <div class="ribbon-group-label">声学语速</div>
+        <div class="ribbon-group-label">语速调节</div>
       </div>
 
     </div>
@@ -1243,18 +1242,18 @@
           </div>
 
           <div class="sidebar-search-row">
-            <input type="text" id="branchFilterInput" class="branch-filter-input" placeholder="搜索支路 (输入站名/编号)..."
+            <input type="text" id="branchFilterInput" class="branch-filter-input" placeholder="搜索站名或编号..."
               oninput="onBranchFilterChange(this.value)" />
           </div>
 
           <div class="sidebar-mode-row">
             <button class="sidebar-pass-btn" id="drawerPassThroughBtn" onclick="togglePassThroughMode()"
-              title="切换公共短语中继透传模式">
+              title="开启后，共用短语按顺序一一对应，不会交叉串线">
               <cgo-icon name="sparkle" size="12"></cgo-icon>
-              <span id="drawerPassThroughText">中继透传: 开启</span>
+              <span id="drawerPassThroughText">按序对应：开</span>
             </button>
             <button class="sidebar-pass-btn ghost" id="clearSpotlightBtn" onclick="clearBranchHighlight()"
-              title="退出当前高亮，恢复全网概览">
+              title="取消高亮，显示全部连线">
               <cgo-icon name="zoom-reset" size="12"></cgo-icon> 重置高亮
             </button>
           </div>
@@ -1263,7 +1262,7 @@
         <!-- 合成进度条 -->
         <div class="graph-progress-wrap hidden" id="graphProgressWrap">
           <div class="graph-progress-info">
-            <span id="graphProgressStep">正在准备声学推理...</span>
+            <span id="graphProgressStep">正在准备合成...</span>
             <strong id="graphProgressPct">0%</strong>
           </div>
           <div class="progress-bar-track">
@@ -1273,7 +1272,7 @@
 
         <!-- 支路卡片列表滚动容器 -->
         <div class="sidebar-cards-scroll-wrap cgo-scrollbar" id="branchesCardsContainer">
-          <div class="empty-hint">在左侧搭好电线后，系统将在此列出所有检测到的支路</div>
+          <div class="empty-hint">在左侧连好短语后，这里会自动列出所有支路</div>
         </div>
       </aside>
 
@@ -1287,18 +1286,18 @@
 
     </section>
 
-    <!-- 视图 2：短语表格管理面板 (可选选项卡视图) -->
+    <!-- 视图 2：短语清单 -->
     <section class="office-sub-panel hidden" id="phrasesTablePanel">
       <div class="panel-inner-container">
         <div class="panel-header-row">
           <div>
-            <h2>短语清单管理</h2>
-            <p>集中查看与批量编辑所有短语节点文字、音色分配与出入度连线</p>
+            <h2>短语清单</h2>
+            <p>集中查看和编辑所有短语内容、指定音色与录音矫正</p>
           </div>
           <div class="panel-header-actions">
             <cgo-button variant="primary" icon="add" onclick="addNewPhraseNode()">添加短语</cgo-button>
-            <cgo-button variant="info" icon="train" onclick="loadSubwayTemplate()">载入地铁模板</cgo-button>
-            <cgo-button variant="secondary" icon="export-json" onclick="saveGraphToJson()">保存 JSON</cgo-button>
+            <cgo-button variant="info" icon="train" onclick="loadSubwayTemplate()">大兴机场线示例</cgo-button>
+            <cgo-button variant="secondary" icon="export-json" onclick="saveGraphToJson()">保存方案</cgo-button>
             <cgo-button variant="secondary" icon="upload" onclick="triggerImportJson()">导入 JSON</cgo-button>
           </div>
         </div>
@@ -1308,7 +1307,7 @@
             <thead>
               <tr>
                 <th style="width: 70px;">代号</th>
-                <th>短语文本内容</th>
+                <th>短语内容</th>
                 <th style="width: 210px;">指定音色</th>
                 <th style="width: 110px;">语气矫正</th>
                 <th style="width: 100px;">单句试听</th>
@@ -1323,26 +1322,26 @@
       </div>
     </section>
 
-    <!-- 视图 3：音色管理与克隆中心 (可选选项卡视图) -->
+    <!-- 视图 3：音色库 -->
     <section class="office-sub-panel hidden" id="voicesStudioPanel">
       <div class="panel-inner-container">
         <div class="panel-header-row">
           <div>
-            <h2>音色中心 (Voice Studio)</h2>
-            <p>选择当前朗读音色，或使用 3~10 秒录音零样本极速克隆新声音</p>
+            <h2>音色库</h2>
+            <p>选择当前使用的音色，或用 3~10 秒录音快速克隆新音色</p>
           </div>
         </div>
 
         <div class="voice-management-grid">
-          <!-- 左侧：已有音色库 -->
+          <!-- 左侧：已有音色 -->
           <div class="voice-cards-column">
             <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;">
-              <h3 style="margin: 0;">已就绪音色库</h3>
+              <h3 style="margin: 0;">已有音色</h3>
               <div style="display: flex; gap: 8px;">
                 <cgo-button variant="danger" size="sm" icon="delete" id="clearVoicesBtn"
                   onclick="handleClearVoiceLibrary()">清空音色库</cgo-button>
                 <cgo-button variant="ghost" size="sm" icon="refresh" id="resetVoicesBtn"
-                  onclick="handleResetVoiceLibrary()" title="恢复官方示例预设音色">重置预设</cgo-button>
+                  onclick="handleResetVoiceLibrary()" title="恢复默认预设音色">重置预设</cgo-button>
               </div>
             </div>
             <div class="voice-list-grid cgo-scrollbar" id="voiceListContainer">
@@ -1350,14 +1349,14 @@
             </div>
           </div>
 
-          <!-- 右侧：5秒克隆新声音表单 -->
+          <!-- 右侧：5秒录音克隆新音色表单 -->
           <div class="voice-clone-column">
             <cgo-card>
               <h3 style="margin-top: 0; margin-bottom: 8px;">
-                <cgo-icon name="speaker" size="20"></cgo-icon> 5秒极简零样本克隆新声音
+                <cgo-icon name="speaker" size="20"></cgo-icon> 5 秒录音克隆新音色
               </h3>
               <p style="font-size: var(--font-size-base, 14px); color: var(--text-light); margin-bottom: 16px;">
-                录制或上传 3~10 秒清晰人声，并一字不差输入对应台词，系统即可解耦音色。
+                录制或上传 3~10 秒清晰人声，并填写对应的完整台词，即可克隆出该音色。
               </p>
 
               <form id="cloneForm" onsubmit="handleCloneSubmit(event)">
@@ -1367,7 +1366,7 @@
                 </div>
 
                 <div class="form-row">
-                  <label>参考音频录制 / 上传 <span style="color: red;">*</span></label>
+                  <label>参考音频 <span style="color: red;">*</span></label>
                   <div class="tab-pill-group">
                     <button type="button" class="tab-btn active" id="subtabRecord"
                       onclick="switchAudioSource('record')">
@@ -1383,8 +1382,8 @@
                       style="width: 100%; border-radius: 6px; background: #000;"></canvas>
                     <div style="display: flex; justify-content: space-between; align-items: center; margin-top: 8px;">
                       <span id="recordTimer" style="font-weight: 700;">00:00</span>
-                      <cgo-button type="button" variant="danger" id="recordBtn" onclick="toggleRecording()">开始录音 (读 5~10
-                        秒)</cgo-button>
+                      <cgo-button type="button" variant="danger" id="recordBtn" onclick="toggleRecording()">开始录音（5~10
+                        秒）</cgo-button>
                     </div>
                   </div>
 
@@ -1399,7 +1398,7 @@
 
                 <div class="form-row">
                   <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px;">
-                    <label style="margin: 0;">参考音频台词 <span style="color: red;">*</span></label>
+                    <label style="margin: 0;">对应台词 <span style="color: red;">*</span></label>
                     <button type="button" class="btn-mini-asr" onclick="autoTranscribeAudio()">
                       <cgo-icon name="chat-bubble" size="14"></cgo-icon> 自动识别台词
                     </button>
@@ -1410,7 +1409,7 @@
 
                 <div style="margin-top: 16px;">
                   <cgo-button type="submit" id="saveVoiceBtn" variant="primary"
-                    style="width: 100%;">保存并设为当前全局音色</cgo-button>
+                    style="width: 100%;">保存并设为当前音色</cgo-button>
                 </div>
               </form>
             </cgo-card>
@@ -1419,32 +1418,32 @@
       </div>
     </section>
 
-    <!-- 视图 4：经典长文本朗读 (Reader Studio) -->
+    <!-- 视图 4：长文本朗读 -->
     <section class="office-sub-panel hidden" id="readerStudioPanel">
       <div class="panel-inner-container">
         <div class="panel-header-row">
           <div>
-            <h2>经典长文本朗读工坊</h2>
-            <p>输入长篇小说、文章或新闻，自动智能分句并克隆朗读</p>
+            <h2>长文本朗读</h2>
+            <p>输入文章、小说或新闻，自动分段合成朗读音频</p>
           </div>
           <div class="panel-header-actions">
-            <cgo-button variant="ghost" size="sm" onclick="loadSampleText('prose')">散文样例文本</cgo-button>
-            <cgo-button variant="ghost" size="sm" onclick="loadSampleText('tech')">科技样例文本</cgo-button>
-            <cgo-button variant="ghost" size="sm" onclick="loadSampleText('story')">小说样例文本</cgo-button>
+            <cgo-button variant="ghost" size="sm" onclick="loadSampleText('prose')">散文示例</cgo-button>
+            <cgo-button variant="ghost" size="sm" onclick="loadSampleText('tech')">科技示例</cgo-button>
+            <cgo-button variant="ghost" size="sm" onclick="loadSampleText('story')">小说示例</cgo-button>
           </div>
         </div>
 
-        <textarea id="ttsTextInput" class="cgo-reader-textarea" placeholder="在此输入想要朗读的长文本内容..."
+        <textarea id="ttsTextInput" class="cgo-reader-textarea" placeholder="输入或粘贴要朗读的长文本内容..."
           oninput="updateTextStats()"></textarea>
 
         <div style="display: flex; justify-content: space-between; align-items: center; margin-top: 12px;">
           <div style="font-size: var(--font-size-base, 14px); color: var(--text-light);">
-            <span id="charCount">0</span> 字 · 预计朗读 <span id="estDuration">0</span> 秒 · 切分预估 <span
+            <span id="charCount">0</span> 字 · 预计 <span id="estDuration">0</span> 秒 · 约 <span
               id="estSegments">0</span> 句
           </div>
           <div style="display: flex; gap: 10px;">
             <cgo-button variant="ghost" onclick="clearText()">清空</cgo-button>
-            <cgo-button variant="primary" icon="sparkle" id="generateBtn" onclick="startSynthesis()">启动朗读合成</cgo-button>
+            <cgo-button variant="primary" icon="sparkle" id="generateBtn" onclick="startSynthesis()">开始合成朗读</cgo-button>
           </div>
         </div>
 
@@ -1454,23 +1453,23 @@
       </div>
     </section>
 
-    <!-- 视图 5：双引擎声线重配工坊 (Zero-Shot Voice Conversion Studio) -->
+    <!-- 视图 5：声线重配 -->
     <section class="office-sub-panel hidden" id="vcStudioPanel">
       <div class="panel-inner-container">
         <div class="panel-header-row">
           <div>
-            <h2>声线重配工坊 (Zero-Shot VC)</h2>
-            <p>上传任意长度的源音频（或现场录音/移动端干声），完整保留语气、情绪与停顿，将音色替换为音色库或新上传的目标音色</p>
+            <h2>声线重配</h2>
+            <p>上传或录制任意长度的语音，保留原本的语气、情绪和停顿，将声音替换为目标音色</p>
           </div>
           <div class="panel-header-actions">
-            <cgo-button variant="secondary" icon="preset" onclick="openCalibrationModal()">全局 TTS 语气矫正</cgo-button>
-            <cgo-button variant="secondary" icon="plugin" onclick="openSeedVcPluginModal()">外挂 Seed-VC 配置</cgo-button>
+            <cgo-button variant="secondary" icon="preset" onclick="openCalibrationModal()">全局语气矫正</cgo-button>
+            <cgo-button variant="secondary" icon="plugin" onclick="openSeedVcPluginModal()">Seed-VC 插件设置</cgo-button>
           </div>
         </div>
 
         <div class="vc-ethics-banner">
           <cgo-icon name="info" size="14"></cgo-icon>
-          <span>本地优先闭环运算：所有声线重配均在本机完成，绝不上传至云端。请仅对本人或已获明确授权的音色进行转换，严禁用于欺诈或冒用。</span>
+          <span>全程本地运行，录音不会上传云端。请仅使用本人或已获授权的声音，严禁用于欺诈或冒用。</span>
         </div>
 
         <div class="vc-studio-grid">
@@ -1489,7 +1488,7 @@
                 <cgo-icon name="speaker" size="13"></cgo-icon> 现场录音
               </button>
               <button type="button" class="tab-btn" id="vcSrcTab_mobile" onclick="switchVcSourceMode('mobile')">
-                <cgo-icon name="folder" size="13"></cgo-icon> 移动端干声
+                <cgo-icon name="folder" size="13"></cgo-icon> 手机录音
               </button>
             </div>
 
@@ -1500,7 +1499,7 @@
                 ondrop="handleVcSourceDrop(event)">
                 <cgo-icon name="upload" size="24"></cgo-icon>
                 <strong>点击选择或拖拽音频文件到此处</strong>
-                <span>支持 WAV / MP3 / M4A / FLAC / OGG / WEBM，长音频自动按静音气口分块处理（上限 500MB）</span>
+                <span>支持 WAV / MP3 / M4A / FLAC / OGG / WEBM，长音频会自动分段处理（最大 500MB）</span>
                 <input type="file" id="vcSourceFileInput" accept="audio/*" hidden onchange="handleVcSourceFile(event)">
               </label>
             </div>
@@ -1540,10 +1539,10 @@
 
             <div class="tab-pill-group">
               <button type="button" class="tab-btn active" id="vcTgtTab_library" onclick="switchVcTargetMode('library')">
-                <cgo-icon name="view-list" size="13"></cgo-icon> 音色库已有音色
+                <cgo-icon name="view-list" size="13"></cgo-icon> 从音色库选择
               </button>
               <button type="button" class="tab-btn" id="vcTgtTab_upload" onclick="switchVcTargetMode('upload')">
-                <cgo-icon name="upload" size="13"></cgo-icon> 临时上传目标音频
+                <cgo-icon name="upload" size="13"></cgo-icon> 临时上传音频
               </button>
             </div>
 
@@ -1566,18 +1565,18 @@
               </label>
             </div>
 
-            <!-- 双引擎选择卡片 -->
-            <div class="vc-engine-label">选择声线重配引擎：</div>
+            <!-- 引擎选择卡片 -->
+            <div class="vc-engine-label">选择换声引擎：</div>
             <div class="vc-engine-grid">
               <div class="vc-engine-card active" id="vcEngineCard_chatterbox" onclick="selectVcEngine('chatterbox')">
                 <div class="vc-engine-card-top">
                   <strong>Chatterbox-VC</strong>
                   <cgo-badge variant="warning" id="vcCbStatusBadge">检测中</cgo-badge>
                 </div>
-                <div class="vc-engine-card-sub">内置 · MIT / Apache-2.0 · 语气呼吸极自然，支持任意长度智能分块</div>
+                <div class="vc-engine-card-sub">内置引擎 · 语气呼吸自然，支持长音频自动分段</div>
                 <button type="button" class="vc-mini-action hidden" id="vcCbSetupBtn"
                   onclick="event.stopPropagation(); triggerChatterboxSetup();">
-                  <cgo-icon name="download" size="12"></cgo-icon> 一键下载底模 (1.0GB)
+                  <cgo-icon name="download" size="12"></cgo-icon> 下载内置模型 (1.0GB)
                 </button>
                 <div class="vc-inline-progress hidden" id="vcCbInlineProgressWrap" onclick="event.stopPropagation()">
                   <div class="vc-inline-progress-text" id="vcCbInlineProgressText">正在准备下载...</div>
@@ -1592,10 +1591,10 @@
                   <strong>Seed-VC</strong>
                   <cgo-badge variant="info" id="vcSeedStatusBadge">未安装</cgo-badge>
                 </div>
-                <div class="vc-engine-card-sub">外挂 · GPL-3.0 独立子进程 · 音色还原度极高，支持 v2 与 F0 唱歌模式</div>
+                <div class="vc-engine-card-sub">扩展插件 · 音色还原度高，支持说话与唱歌模式</div>
                 <button type="button" class="vc-mini-action"
                   onclick="event.stopPropagation(); openSeedVcPluginModal();">
-                  <cgo-icon name="plugin" size="12"></cgo-icon> 安装 / 绑定路径
+                  <cgo-icon name="plugin" size="12"></cgo-icon> 安装或配置
                 </button>
               </div>
             </div>
@@ -1603,50 +1602,50 @@
             <!-- Chatterbox-VC 参数 -->
             <div id="vcParams_chatterbox" class="vc-params-box">
               <div class="vc-param-row">
-                <label for="vcCbSteps">流匹配采样步数</label>
+                <label for="vcCbSteps">生成精细度</label>
                 <input type="range" id="vcCbSteps" min="4" max="30" step="1" value="10" oninput="updateVcParamReadouts()" onchange="schedulePersistVcConfig()">
                 <strong id="vcCbStepsVal">10 步</strong>
               </div>
               <div class="vc-param-row">
-                <label for="vcCbChunkSec">长音频分块窗口</label>
+                <label for="vcCbChunkSec">长音频分段时长</label>
                 <input type="range" id="vcCbChunkSec" min="10" max="28" step="1" value="20" oninput="updateVcParamReadouts()" onchange="schedulePersistVcConfig()">
                 <strong id="vcCbChunkSecVal">20 秒</strong>
               </div>
             </div>
 
-            <!-- Seed-VC 外挂参数 -->
+            <!-- Seed-VC 插件参数 -->
             <div id="vcParams_seedvc" class="vc-params-box hidden">
               <div class="vc-param-row">
-                <label for="vcSeedMode">推理模式</label>
+                <label for="vcSeedMode">转换模式</label>
                 <select id="vcSeedMode" class="cgo-native-input" style="flex: 1; height: 28px; font-size: 12px;" onchange="onVcSeedModeChange(); schedulePersistVcConfig();">
-                  <option value="v2">v2 旗舰语音转换（推荐）</option>
-                  <option value="v1_f0">v1 F0 音高 / 唱歌转换（兼容 CPU）</option>
+                  <option value="v2">标准说话模式（推荐）</option>
+                  <option value="v1_f0">唱歌 / 保留音高模式（支持纯 CPU）</option>
                 </select>
               </div>
               <div class="vc-param-row">
-                <label for="vcSeedSteps">扩散步数</label>
+                <label for="vcSeedSteps">生成精细度</label>
                 <input type="range" id="vcSeedSteps" min="4" max="60" step="1" value="25" oninput="updateVcParamReadouts()" onchange="schedulePersistVcConfig()">
                 <strong id="vcSeedStepsVal">25 步</strong>
               </div>
               <div class="vc-param-row">
-                <label for="vcSeedLengthAdjust">语速/时长倍率</label>
+                <label for="vcSeedLengthAdjust">语速倍率</label>
                 <input type="range" id="vcSeedLengthAdjust" min="0.5" max="2.0" step="0.05" value="1.0" oninput="updateVcParamReadouts()" onchange="schedulePersistVcConfig()">
                 <strong id="vcSeedLengthAdjustVal">1.0x</strong>
               </div>
               <div class="vc-param-row">
-                <label for="vcSeedSimCfg">音色相似度 CFG</label>
+                <label for="vcSeedSimCfg">音色相似度</label>
                 <input type="range" id="vcSeedSimCfg" min="0" max="2.0" step="0.05" value="0.7" oninput="updateVcParamReadouts()" onchange="schedulePersistVcConfig()">
                 <strong id="vcSeedSimCfgVal">0.7</strong>
               </div>
               <div id="vcSeedV2Options">
                 <div class="vc-param-row">
-                  <label for="vcSeedIntelCfg">清晰度 CFG</label>
+                  <label for="vcSeedIntelCfg">发音清晰度</label>
                   <input type="range" id="vcSeedIntelCfg" min="0" max="2.0" step="0.05" value="0.7" oninput="updateVcParamReadouts()" onchange="schedulePersistVcConfig()">
                   <strong id="vcSeedIntelCfgVal">0.7</strong>
                 </div>
                 <label class="vc-checkbox-row">
                   <input type="checkbox" id="vcSeedConvertStyle" onchange="schedulePersistVcConfig()">
-                  <span>同时迁移目标参考音频的风格情绪（convert-style）</span>
+                  <span>同时参考目标音色的说话风格</span>
                 </label>
               </div>
               <div id="vcSeedV1Options" class="hidden">
@@ -1656,7 +1655,7 @@
                   <strong id="vcSeedSemiToneShiftVal">0 半音</strong>
                 </div>
                 <div class="vc-inline-row" style="gap: 14px;">
-                  <label class="vc-checkbox-row"><input type="checkbox" id="vcSeedF0Condition" onchange="schedulePersistVcConfig()"> <span>启用 F0 音高跟踪 (唱歌)</span></label>
+                  <label class="vc-checkbox-row"><input type="checkbox" id="vcSeedF0Condition" onchange="schedulePersistVcConfig()"> <span>保留原唱音高（唱歌适用）</span></label>
                   <label class="vc-checkbox-row"><input type="checkbox" id="vcSeedAutoF0Adjust" onchange="schedulePersistVcConfig()"> <span>自动音高对齐</span></label>
                 </div>
               </div>
@@ -1694,7 +1693,7 @@
           <div class="vc-inline-row" style="flex-wrap: wrap; gap: 8px;">
             <cgo-button variant="primary" size="sm" icon="play" onclick="loadVcResultIntoMasterPlayer()">载入底部播放器</cgo-button>
             <a class="cgo-native-dl-btn" id="vcDownloadResultLink" download="cgovoice_vc.wav" href="#">下载 WAV</a>
-            <cgo-button variant="secondary" size="sm" icon="preset" onclick="promoteVcSourceToGlobalCalibration()">将本次源录音设为全局 TTS 语气范本</cgo-button>
+            <cgo-button variant="secondary" size="sm" icon="preset" onclick="promoteVcSourceToGlobalCalibration()">将源录音设为全局语气示范</cgo-button>
           </div>
         </div>
       </div>
@@ -1703,12 +1702,12 @@
   </main>
 
   <!-- =====================================================================
-       4. 底部常驻悬浮 Master 音频播放器 (Bottom Player Bar)
+       4. 底部常驻悬浮播放器 (Bottom Player Bar)
        ===================================================================== -->
   <footer class="office-master-player hidden" id="masterPlayerBar">
     <div class="player-left">
       <strong id="masterTrackTitle">当前播放音频</strong>
-      <span id="masterTrackMeta">48kHz PCM 母带音轨</span>
+      <span id="masterTrackMeta">高清 WAV 音频</span>
     </div>
 
     <div class="player-center">
@@ -1743,21 +1742,21 @@
        5. 微软 Office / CGoUI 全局底部状态底栏 (Bottom Status Bar)
        ===================================================================== -->
   <footer class="status-bar office-status-bar" id="appStatusBar">
-    <!-- 左侧：CPU与Metal加速状态 + 各选项卡统计指标 -->
+    <!-- 左侧：设备与模型状态 + 各选项卡统计指标 -->
     <div class="status-left">
-      <div class="status-item status-device-item clickable-status-item" id="statusDeviceItem" title="点击查看硬件算力拓扑与推理配置"
+      <div class="status-item status-device-item clickable-status-item" id="statusDeviceItem" title="查看当前运行设备与加速状态"
         onclick="openHardwareModal()">
         <cgo-icon name="view-grid" size="14"></cgo-icon>
-        <span class="status-device-text" id="deviceStatusBadge">检测硬件算力中...</span>
+        <span class="status-device-text" id="deviceStatusBadge">检测设备中...</span>
       </div>
 
-      <div class="status-item status-model-item clickable-status-item" id="statusModelItem" title="点击打开声学底模与 ASR 模型管理器"
+      <div class="status-item status-model-item clickable-status-item" id="statusModelItem" title="打开语音模型管理"
         onclick="openModelHubModal()">
         <cgo-icon name="sparkle" size="13"></cgo-icon>
-        <span class="status-model-text" id="modelStatusBadge">底模检测中...</span>
+        <span class="status-model-text" id="modelStatusBadge">检测模型中...</span>
       </div>
 
-      <div class="status-item clickable-status-item" id="statusAboutItem" title="点击查看关于与帮助、开源协议与 GitHub 社区"
+      <div class="status-item clickable-status-item" id="statusAboutItem" title="查看关于与帮助"
         onclick="openAboutHelpModal()">
         <cgo-icon name="help" size="13"></cgo-icon>
         <span class="status-help-text">关于与帮助</span>
@@ -1765,52 +1764,52 @@
 
       <span class="status-divider">｜</span>
 
-      <!-- 选项卡 1 拓扑连线统计 (网络拓扑概览) -->
+      <!-- 选项卡 1 播报连线统计 -->
       <div class="status-tab-stats" id="statusStats_wiring">
-        <span class="status-item"><span class="status-stat-label">短语总数:</span> <cgo-badge
+        <span class="status-item"><span class="status-stat-label">短语：</span> <cgo-badge
             id="ribbonPhraseCount">0</cgo-badge></span>
-        <span class="status-item"><span class="status-stat-label">搭接电线:</span> <cgo-badge
+        <span class="status-item"><span class="status-stat-label">连线：</span> <cgo-badge
             id="ribbonWireCount">0</cgo-badge></span>
-        <span class="status-item"><span class="status-stat-label">检测支路:</span> <cgo-badge variant="success"
+        <span class="status-item"><span class="status-stat-label">支路：</span> <cgo-badge variant="success"
             id="ribbonBranchCount">0 条</cgo-badge></span>
       </div>
 
-      <!-- 选项卡 2 短语表格清单统计 (短语清单统计) -->
+      <!-- 选项卡 2 短语清单统计 -->
       <div class="status-tab-stats hidden" id="statusStats_phrases">
-        <span class="status-item"><span class="status-stat-label">短语清单条数:</span> <cgo-badge variant="info"
-            id="phrasesTableCountBadge">0 条</cgo-badge></span>
-        <span class="status-item"><span class="status-stat-label">搭接电线数:</span> <cgo-badge
+        <span class="status-item"><span class="status-stat-label">短语：</span> <cgo-badge variant="info"
+            id="phrasesTableCountBadge">0 个</cgo-badge></span>
+        <span class="status-item"><span class="status-stat-label">连线：</span> <cgo-badge
             id="phrasesTableWireCountBadge">0 条</cgo-badge></span>
-        <span class="status-item"><span class="status-stat-label">检测支路数:</span> <cgo-badge variant="success"
+        <span class="status-item"><span class="status-stat-label">支路：</span> <cgo-badge variant="success"
             id="phrasesTableBranchCountBadge">0 条</cgo-badge></span>
       </div>
 
-      <!-- 选项卡 3 声学音色克隆统计 (声学推理状态) -->
+      <!-- 选项卡 3 音色库统计 -->
       <div class="status-tab-stats hidden" id="statusStats_voices">
-        <span class="status-item"><span class="status-stat-label">已就绪音色:</span> <cgo-badge variant="brand-vitool"
+        <span class="status-item"><span class="status-stat-label">可用音色：</span> <cgo-badge variant="brand-vitool"
             id="ribbonVoiceTotalBadge">0 种</cgo-badge></span>
-        <span class="status-item"><span class="status-stat-label">推理后端:</span> <cgo-badge variant="info"
-            id="ribbonBackendBadge">自动探针</cgo-badge></span>
-        <span class="status-item"><span class="status-stat-label">采样率规格:</span> <cgo-badge>48kHz PCM</cgo-badge></span>
+        <span class="status-item"><span class="status-stat-label">运行模式：</span> <cgo-badge variant="info"
+            id="ribbonBackendBadge">检测中</cgo-badge></span>
+        <span class="status-item"><span class="status-stat-label">输出音质：</span> <cgo-badge>48kHz WAV</cgo-badge></span>
       </div>
 
-      <!-- 选项卡 4 经典长文本朗读统计 (文本分析指标) -->
+      <!-- 选项卡 4 长文本朗读统计 -->
       <div class="status-tab-stats hidden" id="statusStats_reader">
-        <span class="status-item"><span class="status-stat-label">字数统计:</span> <cgo-badge id="ribbonCharCountBadge">0
+        <span class="status-item"><span class="status-stat-label">字数统计：</span> <cgo-badge id="ribbonCharCountBadge">0
             字</cgo-badge></span>
-        <span class="status-item"><span class="status-stat-label">切分分句:</span> <cgo-badge id="ribbonSegmentCountBadge">0
+        <span class="status-item"><span class="status-stat-label">分段数：</span> <cgo-badge id="ribbonSegmentCountBadge">0
             句</cgo-badge></span>
-        <span class="status-item"><span class="status-stat-label">预估时长:</span> <cgo-badge variant="info"
+        <span class="status-item"><span class="status-stat-label">预估时长：</span> <cgo-badge variant="info"
             id="ribbonEstDurationBadge">0 秒</cgo-badge></span>
       </div>
 
-      <!-- 选项卡 5 双引擎声线重配统计 -->
+      <!-- 选项卡 5 声线重配统计 -->
       <div class="status-tab-stats hidden" id="statusStats_vc">
-        <span class="status-item"><span class="status-stat-label">当前 VC 引擎:</span> <cgo-badge variant="info"
-            id="vcStatusEngineBadge">Chatterbox-VC (内置)</cgo-badge></span>
-        <span class="status-item"><span class="status-stat-label">内置底模:</span> <cgo-badge variant="warning"
+        <span class="status-item"><span class="status-stat-label">当前引擎：</span> <cgo-badge variant="info"
+            id="vcStatusEngineBadge">Chatterbox-VC</cgo-badge></span>
+        <span class="status-item"><span class="status-stat-label">内置模型：</span> <cgo-badge variant="warning"
             id="vcStatusCbBadge">检测中</cgo-badge></span>
-        <span class="status-item"><span class="status-stat-label">Seed-VC 外挂:</span> <cgo-badge variant="info"
+        <span class="status-item"><span class="status-stat-label">Seed-VC 插件：</span> <cgo-badge variant="info"
             id="vcStatusSeedBadge">未安装</cgo-badge></span>
       </div>
     </div>
@@ -1836,7 +1835,7 @@
   </footer>
 
   <!-- =====================================================================
-       6. 声学底模管理中心弹窗 (Model Hub Modal)
+       6. 语音模型管理弹窗 (Model Hub Modal)
        ===================================================================== -->
   <div class="modal-overlay" id="modelHubOverlay" style="display: none;" onclick="closeModelHubModal(event)">
     <div class="modal-dialog" id="modelHubModal" style="width: min(650px, 94vw);" onclick="event.stopPropagation()">
@@ -1845,9 +1844,8 @@
         <div class="help-header">
           <cgo-icon name="sparkle" size="24"></cgo-icon>
           <div>
-            <h3 style="margin: 0; font-size: 16px; font-weight: 600;">CGo Voice 声学大模型与 ASR 管理中心</h3>
-            <p style="margin: 4px 0 0 0; font-size: 12px; color: var(--text-light);">管理 F5-TTS 连续流匹配扩散大模型与 FunASR
-              工业级台词转录组件</p>
+            <h3 style="margin: 0; font-size: 16px; font-weight: 600;">语音模型管理</h3>
+            <p style="margin: 4px 0 0 0; font-size: 12px; color: var(--text-light);">查看和下载声音克隆（F5-TTS）与自动识别（FunASR）所需模型</p>
           </div>
         </div>
 
@@ -1861,12 +1859,12 @@
           <div class="model-download-top-row">
             <div class="model-download-label">
               <cgo-icon name="world" size="14" style="color: var(--office-primary);"></cgo-icon>
-              <span>模型拉取与镜像节点选择:</span>
+              <span>下载线路：</span>
             </div>
             <div class="model-mirror-select-wrapper">
               <select id="modelMirrorSelect" class="hub-select">
-                <option value="https://hf-mirror.com">ModelScope / HF 国内极速镜像 (推荐)</option>
-                <option value="">Hugging Face 官方节点 (海外用户)</option>
+                <option value="https://hf-mirror.com">国内高速线路（推荐）</option>
+                <option value="">Hugging Face 官方线路（海外）</option>
               </select>
             </div>
           </div>
@@ -1883,19 +1881,19 @@
 
           <div class="hub-btn-group">
             <button class="hub-btn hub-btn-secondary" id="recheckStatusBtn" onclick="checkModelHubStatus(true)"
-              title="重新检查并刷新各底模就绪状态">
+              title="重新检查模型状态">
               <cgo-icon name="refresh" size="13" id="recheckStatusIcon"></cgo-icon>
               <span>重新检查状态</span>
             </button>
             <button class="hub-btn hub-btn-secondary" id="startVcDownloadBtn" onclick="triggerChatterboxSetup()"
-              title="按需下载可选的内置 Chatterbox-VC (S3Gen) 声线重配底模">
+              title="按需下载声线重配所需的内置模型">
               <cgo-icon name="transfer" size="13"></cgo-icon>
-              <span>下载内置 VC 底模 (可选)</span>
+              <span>下载换声模型（可选）</span>
             </button>
             <button class="hub-btn hub-btn-primary" id="startDownloadBtn" onclick="triggerModelDownload()"
-              title="从选中的高速镜像节点自动下载所需全部模型">
+              title="从当前选择的线路下载全部基础模型">
               <cgo-icon name="download" size="14"></cgo-icon>
-              <span>一键高速下载全部底模</span>
+              <span>一键下载全部模型</span>
             </button>
           </div>
         </div>
@@ -1903,16 +1901,16 @@
         <!-- 离线使用小提示 -->
         <div
           style="margin-top: 14px; padding: 10px 14px; background: rgba(0, 120, 212, 0.05); border-left: 3px solid #0078d4; border-radius: 4px; font-size: 12px; color: var(--text-secondary); line-height: 1.5;">
-          <strong><cgo-icon name="info" size="13" style="vertical-align: -2px;"></cgo-icon> 离线环境与内网服务器指引：</strong>
-          若服务器处于无公网内网环境，可直接将提前下载的权重拷贝至本机缓存目录 <code>~/.cache/huggingface/hub</code> 与
-          <code>~/.cache/modelscope</code>，即可离线零流量秒级启动！
+          <strong><cgo-icon name="info" size="13" style="vertical-align: -2px;"></cgo-icon> 离线使用提示：</strong>
+          如果电脑没有外网，可将提前下载好的模型文件放入本机缓存目录 <code>~/.cache/huggingface/hub</code> 与
+          <code>~/.cache/modelscope</code>，即可离线直接运行。
         </div>
       </div>
     </div>
   </div>
 
   <!-- =====================================================================
-       7. 硬件算力与推理拓扑弹窗 (Hardware Topology Modal)
+       7. 运行设备与硬件加速弹窗
        ===================================================================== -->
   <div class="modal-overlay" id="hardwareOverlay" style="display: none;" onclick="closeHardwareModal(event)">
     <div class="modal-dialog" id="hardwareModal" style="width: min(560px, 92vw);" onclick="event.stopPropagation()">
@@ -1921,9 +1919,9 @@
         <div class="help-header">
           <cgo-icon name="view-grid" size="24"></cgo-icon>
           <div>
-            <h3 style="margin: 0; font-size: 16px; font-weight: 600;">硬件算力拓扑与推理模式</h3>
-            <p style="margin: 4px 0 0 0; font-size: 12px; color: var(--text-light);">全平台跨平台硬件感知 (NVIDIA CUDA / Apple
-              Silicon / CPU)</p>
+            <h3 style="margin: 0; font-size: 16px; font-weight: 600;">运行设备与硬件加速</h3>
+            <p style="margin: 4px 0 0 0; font-size: 12px; color: var(--text-light);">自动识别当前设备的加速模式（NVIDIA 显卡 / Apple
+              芯片 / CPU）</p>
           </div>
         </div>
 
@@ -1953,39 +1951,39 @@
         <img src="./cgovoice.png" alt="CGo Voice" width="32" height="32" style="object-fit: contain;">
         <div>
           <h3 style="margin: 0; font-size: 16px; font-weight: 700; color: var(--text-main);">CGo Voice 播音工厂 · 关于与帮助</h3>
-          <p style="margin: 3px 0 0 0; font-size: 12px; color: var(--text-light);">广播级零样本声音克隆 · 现代化连线拓扑播音工作台 (v1.0.0)
+          <p style="margin: 3px 0 0 0; font-size: 12px; color: var(--text-light);">本地声音克隆与播报制作工作台 (v1.0.0)
           </p>
         </div>
       </div>
 
       <div class="help-body"
         style="overflow-y: auto; padding: 18px 24px; font-size: 13px; line-height: 1.6; color: var(--text-secondary);">
-        <!-- 核心特性卡片 -->
+        <!-- 核心功能卡片 -->
         <div
           style="background: var(--card-bg, #fff); border: 1px solid var(--border-color, rgba(0,0,0,0.08)); border-radius: 8px; padding: 14px 16px; margin-bottom: 14px;">
           <div
             style="font-weight: 600; font-size: 13px; color: var(--primary-color, #0078d4); margin-bottom: 6px; display: flex; align-items: center; gap: 6px;">
             <cgo-icon name="sparkle" size="15"></cgo-icon>
-            <span>系统技术架构与核心特性</span>
+            <span>核心功能</span>
           </div>
           <div style="font-size: 12px; color: var(--text-secondary); line-height: 1.6;">
-            • <strong>广播级零样本声音克隆</strong>：搭载 F5-TTS 连续流匹配扩散大模型与 Vocos 声码器，消除自回归吞字与杂音。<br>
-            • <strong>全平台硬件感知加速</strong>：原生支持 NVIDIA CUDA (FP16)、Apple Silicon (Metal MPS) 及多核 CPU 模式。<br>
-            • <strong>无边界连线搭线网络</strong>：有向无环图 (DAG) 拓扑自动求解，一键批量推导并生成整套地铁线路广播母带。<br>
-            • <strong>短语表格与母带打包</strong>：支持表格与画布双向实时联动、行内快速试听与母带 ZIP 导出。
+            • <strong>5 秒声音克隆</strong>：基于 F5-TTS 语音合成引擎，录制或上传 3~10 秒清晰人声即可还原音色，吐字清晰自然。<br>
+            • <strong>全平台硬件加速</strong>：自动调用 NVIDIA 显卡、Apple 芯片或普通 CPU 加速生成，开箱即用。<br>
+            • <strong>可视化播报连线</strong>：像搭积木一样把常用语与站名连起来，一键批量生成整条线路的播报音频。<br>
+            • <strong>短语清单与批量导出</strong>：表格与画布实时同步，支持单句试听与一键打包导出 ZIP。
           </div>
         </div>
 
-        <!-- 官方开源社区与技术交流 -->
+        <!-- 开源社区与反馈 -->
         <div
           style="background: rgba(0, 120, 212, 0.05); border: 1px solid rgba(0, 120, 212, 0.2); border-radius: 8px; padding: 14px 16px; margin-bottom: 14px;">
           <div
             style="font-weight: 600; font-size: 13px; color: var(--primary-color, #0078d4); margin-bottom: 6px; display: flex; align-items: center; gap: 6px;">
             <cgo-icon name="notification" size="15"></cgo-icon>
-            <span>官方开源社区与技术交流 (Central Go Voice)</span>
+            <span>开源社区与反馈</span>
           </div>
           <div style="font-size: 12px; color: var(--text-secondary); line-height: 1.6;">
-            欢迎访问 CGo Voice 官方 GitHub 开源项目，与核心团队及广大播音、轨道交通开发者交流技术、获取音色调优支持与反馈建议：<br>
+            欢迎访问 CGo Voice 官方 GitHub 开源项目，交流使用心得、获取帮助或提交建议：<br>
             • <strong>GitHub 官方仓库</strong>：<a href="https://github.com/CGo-Project/CGo-Voice" target="_blank"
               style="color: var(--primary-color, #0078d4); font-weight: 600; text-decoration: underline;">https://github.com/CGo-Project/CGo-Voice</a><br>
             • <strong>问题反馈与功能建议</strong>：<a href="https://github.com/CGo-Project/CGo-Voice/issues" target="_blank"
@@ -1994,35 +1992,37 @@
           </div>
         </div>
 
-        <!-- 开源协议与上游致谢 -->
+        <!-- 开源协议与致谢 -->
         <div
           style="background: var(--card-bg, #fff); border: 1px solid var(--border-color, rgba(0,0,0,0.08)); border-radius: 8px; padding: 14px 16px; margin-bottom: 14px;">
           <div
             style="font-weight: 600; font-size: 13px; color: var(--text-main); margin-bottom: 6px; display: flex; align-items: center; gap: 6px;">
             <cgo-icon name="file" size="15"></cgo-icon>
-            <span>开源许可协议与上游致谢 (License & Credits)</span>
+            <span>开源协议与致谢</span>
           </div>
           <div style="font-size: 12px; color: var(--text-secondary); line-height: 1.6;">
-            • <strong>CGo Voice 核心软件与 Web 引擎</strong>：采用 <strong>MIT License</strong> 开源授权。<br>
-            • <strong>F5-TTS 连续流匹配扩散大模型</strong>：遵循 MIT License (由 SWivid 等开发开源)。<br>
-            • <strong>Vocos 神经 Mel 声码器</strong>：遵循 Apache 2.0 / MIT License (由 Charactr Inc. 开源)。<br>
-            • <strong>FunASR 工业级语音转录组件</strong>：遵循 Apache 2.0 License (由阿里巴巴达摩院开源)。<br>
-            • <strong>CGoUI 标准设计系统</strong>：Central Go 团队统一原生 Web Components 组件生态。
+            • <strong>CGo Voice 核心软件与网页端</strong>：采用 <strong>MIT License</strong> 开源授权。<br>
+            • <strong>F5-TTS 语音合成模型</strong>：遵循 MIT License（由 SWivid 等开发开源）。<br>
+            • <strong>Vocos 声码器</strong>：遵循 Apache 2.0 / MIT License（由 Charactr Inc. 开源）。<br>
+            • <strong>FunASR 语音识别模型</strong>：遵循 Apache 2.0 License（由阿里巴巴达摩院开源）。<br>
+            • <strong>Chatterbox-VC 内置换声引擎</strong>：遵循 MIT / Apache 2.0 License。<br>
+            • <strong>Seed-VC 可选扩展插件</strong>：遵循 GPL-3.0 License（独立目录安装与运行）。<br>
+            • <strong>CGoUI 界面组件库</strong>：Central Go 团队原生 Web Components 组件库。
           </div>
         </div>
 
-        <!-- AI 声音安全伦理声明 -->
+        <!-- 使用规范与隐私保护 -->
         <div
           style="background: rgba(216, 59, 1, 0.06); border: 1px solid rgba(216, 59, 1, 0.2); border-radius: 8px; padding: 14px 16px;">
           <div
             style="font-weight: 600; font-size: 13px; color: #d83b01; margin-bottom: 6px; display: flex; align-items: center; gap: 6px;">
             <cgo-icon name="warning" size="15"></cgo-icon>
-            <span>AI 声音克隆安全伦理与本地隐私红线</span>
+            <span>使用规范与隐私保护</span>
           </div>
           <div style="font-size: 12px; color: var(--text-secondary); line-height: 1.6;">
             1. <strong>严禁未经授权克隆他人声音</strong>：克隆真实自然人声音前必须取得原说话人明确知情同意；<br>
             2. <strong>防范电信欺诈与零容忍</strong>：绝对禁止用于任何电信网络诈骗、虚假身份冒充、非法造谣传谣；<br>
-            3. <strong>本地优先隐私承诺</strong>：所有声学推理在用户本地闭环执行，绝不向云端回传任何声音生物数据。
+            3. <strong>本地优先隐私承诺</strong>：所有声音处理均在您的电脑本地完成，绝不上传至云端。
           </div>
         </div>
       </div>
@@ -2066,12 +2066,12 @@
         <div style="display: flex; align-items: center; gap: 12px;">
           <cgo-icon name="download" size="26" style="color: var(--primary-color, #0078d4);"></cgo-icon>
           <div>
-            <h3 style="margin: 0; font-size: 16px; font-weight: 700; color: var(--text-main);">在线工作台 · 本地算力下载与启动指南</h3>
-            <p style="margin: 3px 0 0 0; font-size: 12px; color: var(--text-light);">当前为纯网页界面，声音克隆与推理在您自己的电脑上运行，无需上传声纹
+            <h3 style="margin: 0; font-size: 16px; font-weight: 700; color: var(--text-main);">本地服务安装与启动指南</h3>
+            <p style="margin: 3px 0 0 0; font-size: 12px; color: var(--text-light);">当前为网页界面，声音克隆与合成都在您自己的电脑上运行，录音不会上传
             </p>
           </div>
         </div>
-        <cgo-badge variant="warning" id="onlineGuideConnBadge">未连接本地算力</cgo-badge>
+        <cgo-badge variant="warning" id="onlineGuideConnBadge">未连接本地服务</cgo-badge>
       </div>
 
       <div class="help-body cgo-scrollbar"
@@ -2085,11 +2085,10 @@
             <span>需要提前下载哪些内容？（全程免费开源）</span>
           </div>
           <div style="font-size: 12px; line-height: 1.7;">
-            1. <strong>Python 3.10 或更高版本</strong>：本地运行环境底座（仅首次安装，约 30 MB）；<br>
-            2. <strong>CGo Voice 本地算力包</strong>：开源程序压缩包（约 10 MB，解压后一键启动）；<br>
-            3. <strong>AI 声学底模与识别模型</strong>：F5-TTS（~1.2 GB）+ Vocos（~50 MB）+ FunASR（~800 MB），启动后可在网页内一键从国内高速镜像下载；<br>
-            4. <strong>浏览器建议</strong>：请使用 <strong>Chrome</strong> 或 <strong>Edge</strong> 浏览器访问本页（Safari 会拦截在线 HTTPS
-            网页访问本机 127.0.0.1）。
+            1. <strong>Python 3.10 或更高版本</strong>：运行环境（仅首次安装，约 30 MB）；<br>
+            2. <strong>CGo Voice 本地程序</strong>：开源压缩包（约 10 MB，解压即可启动）；<br>
+            3. <strong>语音合成与识别模型</strong>：F5-TTS（~1.2 GB）+ Vocos（~50 MB）+ FunASR（~800 MB），启动后可在网页内一键从国内高速线路下载；<br>
+            4. <strong>浏览器建议</strong>：请使用 <strong>Chrome</strong> 或 <strong>Edge</strong> 浏览器访问本页（Safari 可能会拦截网页连接本地服务）。
           </div>
         </div>
 
@@ -2129,7 +2128,7 @@
           style="background: var(--card-bg, #fff); border: 1px solid var(--border-color, rgba(0,0,0,0.08)); border-radius: 8px; padding: 12px 16px; margin-bottom: 10px;">
           <div
             style="font-weight: 600; font-size: 13px; color: var(--text-main); margin-bottom: 6px; display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;">
-            <span>第 2 步：下载 CGo Voice 本地算力包</span>
+            <span>第 2 步：下载 CGo Voice 本地程序</span>
             <a href="https://github.com/CGo-Project/CGo-Voice/archive/refs/heads/main.zip" target="_blank"
               class="nav-btn"
               style="text-decoration: none; font-size: 11px; padding: 2px 10px; border-color: var(--primary-color, #0078d4); color: var(--primary-color, #0078d4);">
@@ -2154,11 +2153,11 @@
         <div
           style="background: var(--card-bg, #fff); border: 1px solid var(--border-color, rgba(0,0,0,0.08)); border-radius: 8px; padding: 12px 16px; margin-bottom: 10px;">
           <div style="font-weight: 600; font-size: 13px; color: var(--text-main); margin-bottom: 4px;">
-            第 3 步：一键启动本地算力服务
+            第 3 步：启动本地服务
           </div>
           <div class="guide-os-win" style="font-size: 12px;">
-            打开解压后的文件夹，<strong>直接双击运行 <code>start.bat</code></strong>。首次运行会自动安装运行库（约 2~5 分钟），当黑框中出现
-            <code>http://127.0.0.1:7860</code> 字样即代表算力服务已启动。
+            打开解压后的文件夹，<strong>直接双击运行 <code>start.bat</code></strong>。首次运行会自动安装运行库（约 2~5 分钟），当窗口中出现
+            <code>http://127.0.0.1:7860</code> 字样即表示启动成功。
           </div>
           <div class="guide-os-mac hidden" style="font-size: 12px;">
             进入解压文件夹并执行以下命令（首次启动会自动创建虚拟环境并安装依赖）：
@@ -2173,7 +2172,7 @@
             </div>
           </div>
           <div style="font-size: 11.5px; color: var(--text-light); margin-top: 6px;">
-            提示：连上本页后，点击底部状态栏 <strong>【底模管理中心】</strong> ➔ 选择国内镜像 ➔ 点击 <strong>【一键高速下载全部底模】</strong> 即可自动拉取 AI 模型。
+            提示：连接成功后，点击底部状态栏的 <strong>「模型管理」</strong> → 选择国内高速线路 → 点击 <strong>「一键下载全部模型」</strong> 即可。
           </div>
         </div>
 
@@ -2184,7 +2183,7 @@
             第 4 步：允许浏览器访问“本地网络设备”
           </div>
           <div style="font-size: 12px;">
-            本地算力启动后，点击下方 <strong>【连接并检测】</strong>。若浏览器弹出 <em>“想要查找并连接到您本地网络上的设备”</em>，请务必点击 <strong>【允许】</strong>。
+            本地服务启动后，点击下方 <strong>【连接并检测】</strong>。若浏览器弹出 <em>“想要查找并连接到您本地网络上的设备”</em>，请务必点击 <strong>【允许】</strong>。
           </div>
         </div>
       </div>
@@ -2193,7 +2192,7 @@
       <div
         style="flex-shrink: 0; padding: 12px 24px 16px 24px; border-top: 1px solid var(--border-color, rgba(0,0,0,0.08)); display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;">
         <div style="display: flex; align-items: center; gap: 8px; flex: 1; min-width: 240px;">
-          <span style="font-size: 12px; color: var(--text-light); white-space: nowrap;">本地服务地址:</span>
+          <span style="font-size: 12px; color: var(--text-light); white-space: nowrap;">本地服务地址：</span>
           <input type="text" id="onlineGuideEndpointInput" class="cgo-native-input" value="http://127.0.0.1:7860"
             placeholder="http://127.0.0.1:7860" style="flex: 1; font-size: 12px; height: 30px;" />
           <cgo-button variant="primary" size="sm" icon="refresh"
@@ -2218,12 +2217,12 @@
       <div class="native-dialog-title-wrap">
         <cgo-icon name="touch" size="22" aria-hidden="true"></cgo-icon>
         <div>
-          <h1 id="desktopMobileSyncTitle">移动端伴侣协同与收件箱</h1>
-          <p>用手机随时采音克隆、补录干声或拼装简易路径，一键回传至本工作台</p>
+          <h1 id="desktopMobileSyncTitle">手机协同与收件箱</h1>
+          <p>用手机随时录音克隆、补录片段或拼装播报，一键发送到电脑</p>
         </div>
       </div>
       <form method="dialog">
-        <button type="submit" class="native-dialog-close-btn" aria-label="关闭移动端协同弹窗">
+        <button type="submit" class="native-dialog-close-btn" aria-label="关闭手机协同弹窗">
           <cgo-icon name="close" size="18" aria-hidden="true"></cgo-icon>
         </button>
       </form>
@@ -2237,7 +2236,7 @@
       <div class="desktop-inbox-header">
         <div class="desktop-inbox-title">
           <cgo-icon name="folder" size="16" aria-hidden="true"></cgo-icon>
-          <span>移动端推送收件箱（路径草稿 / 补录干声）</span>
+          <span>手机推送收件箱</span>
         </div>
         <button type="button" class="nav-btn" onclick="refreshDesktopMobileInbox(true)">
           <cgo-icon name="refresh" size="13" aria-hidden="true"></cgo-icon>
@@ -2246,13 +2245,13 @@
       </div>
 
       <div class="desktop-inbox-list" id="desktopMobileDraftsList">
-        <div class="empty-hint">暂无来自移动端的路径草稿或补录干声</div>
+        <div class="empty-hint">暂无来自手机的草稿或录音</div>
       </div>
     </div>
   </dialog>
 
   <!-- =====================================================================
-       11. 全局 TTS 语气与停顿矫正弹窗
+       11. 全局语气与停顿矫正弹窗
        ===================================================================== -->
   <div class="modal-overlay" id="calibrationOverlay" style="display: none;" onclick="closeCalibrationModal(event)">
     <div class="modal-dialog" style="width: min(640px, 94vw); max-height: 90vh; overflow-y: auto;" onclick="event.stopPropagation()">
@@ -2261,10 +2260,10 @@
         <div class="help-header">
           <cgo-icon name="preset" size="24"></cgo-icon>
           <div style="flex: 1;">
-            <h3 style="margin: 0; font-size: 16px; font-weight: 600;">全局 TTS 语气与停顿矫正</h3>
-            <p style="margin: 3px 0 0 0; font-size: 12px; color: var(--text-light);">录制或上传 1 段自己的播音示范音频，所有 TTS 先按该韵律停顿生成，再用 VC 替换为目标音色</p>
+            <h3 style="margin: 0; font-size: 16px; font-weight: 600;">全局语气与停顿矫正</h3>
+            <p style="margin: 3px 0 0 0; font-size: 12px; color: var(--text-light);">录制或上传一段您的示范录音，后续合成会先按这段录音的语气和停顿生成，再替换为目标音色</p>
           </div>
-          <cgo-badge variant="info" id="calGlobalStatusBadge">未配置范本</cgo-badge>
+          <cgo-badge variant="info" id="calGlobalStatusBadge">未设置示范</cgo-badge>
         </div>
 
         <label class="vc-checkbox-row vc-cal-switch-box">
@@ -2273,18 +2272,18 @@
         </label>
 
         <div class="vc-cal-section">
-          <div class="vc-cal-sec-title">1. 当前已保存范本音频</div>
+          <div class="vc-cal-sec-title">1. 示范录音</div>
           <div class="hidden" id="calSavedAudioWrap">
             <audio id="calSavedAudioPlayer" controls style="width: 100%;"></audio>
           </div>
           <div style="display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; align-items: center;">
             <label class="nav-btn" style="cursor: pointer;">
-              <cgo-icon name="upload" size="13"></cgo-icon> 上传示范音频
+              <cgo-icon name="upload" size="13"></cgo-icon> 上传示范录音
               <input type="file" accept="audio/*" hidden onchange="handleCalGlobalFile(event)">
             </label>
             <cgo-button type="button" variant="danger" size="sm" id="calGlobalRecordBtn" onclick="toggleCalGlobalRecording()">录制示范</cgo-button>
             <span id="calGlobalTimer" style="font-size: 12px; font-weight: 700;">00:00</span>
-            <cgo-button type="button" variant="ghost" size="sm" icon="delete" id="calClearGlobalBtn" class="hidden" onclick="clearGlobalCalibration()">清除范本</cgo-button>
+            <cgo-button type="button" variant="ghost" size="sm" icon="delete" id="calClearGlobalBtn" class="hidden" onclick="clearGlobalCalibration()">清除示范</cgo-button>
           </div>
           <canvas id="calGlobalVisualizer" width="380" height="38" class="vc-visualizer" style="margin-top: 8px; height: 38px;"></canvas>
           <div class="hidden" id="calNewPreviewWrap" style="margin-top: 8px;">
@@ -2295,9 +2294,9 @@
 
         <div class="vc-cal-section">
           <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px;">
-            <label class="vc-cal-sec-title" style="margin: 0;">2. 示范音频对应台词</label>
+            <label class="vc-cal-sec-title" style="margin: 0;">2. 示范录音台词</label>
             <button type="button" class="btn-mini-asr" onclick="autoTranscribeGlobalCal()">
-              <cgo-icon name="chat-bubble" size="13"></cgo-icon> FunASR 识词
+              <cgo-icon name="chat-bubble" size="13"></cgo-icon> 自动识别
             </button>
           </div>
           <textarea id="calPromptTextInput" rows="2" class="cgo-native-textarea" placeholder="例如：下一站，草桥。请从左侧车门下车..."></textarea>
@@ -2306,10 +2305,10 @@
         <div class="vc-cal-section">
           <div class="vc-inline-row" style="justify-content: space-between; gap: 10px; flex-wrap: wrap;">
             <div class="vc-inline-row" style="gap: 8px; flex: 1;">
-              <label for="calEngineSelect" style="font-size: 12px; white-space: nowrap;">底层换声引擎：</label>
+              <label for="calEngineSelect" style="font-size: 12px; white-space: nowrap;">换声引擎：</label>
               <select id="calEngineSelect" class="cgo-native-input" style="max-width: 240px; height: 30px; font-size: 12px;">
-                <option value="chatterbox">内置 Chatterbox-VC (MIT)</option>
-                <option value="seed-vc">外挂 Seed-VC (GPL-3.0 隔离)</option>
+                <option value="chatterbox">内置 Chatterbox（推荐）</option>
+                <option value="seed-vc">Seed-VC 插件</option>
               </select>
             </div>
             <cgo-button variant="primary" size="sm" icon="save" onclick="saveGlobalCalibration()">保存配置</cgo-button>
@@ -2325,11 +2324,11 @@
           </div>
           <div class="hidden vc-compare-grid" id="calComparePlayersWrap">
             <div>
-              <div class="vc-compare-label">未矫正（纯 F5-TTS）</div>
+              <div class="vc-compare-label">未矫正（默认合成）</div>
               <audio id="calCompareRawPlayer" controls style="width: 100%;"></audio>
             </div>
             <div>
-              <div class="vc-compare-label">矫正后（你的语气停顿 + 目标音色）</div>
+              <div class="vc-compare-label">矫正后（示范语气 + 目标音色）</div>
               <audio id="calCompareCalPlayer" controls style="width: 100%;"></audio>
             </div>
           </div>
@@ -2339,7 +2338,7 @@
   </div>
 
   <!-- =====================================================================
-       12. 单短语节点实录精确矫正弹窗
+       12. 短语录音矫正弹窗
        ===================================================================== -->
   <div class="modal-overlay" id="nodeCalibrationOverlay" style="display: none;" onclick="closeNodeCalibrationModal(event)">
     <div class="modal-dialog" style="width: min(560px, 94vw);" onclick="event.stopPropagation()">
@@ -2348,54 +2347,54 @@
         <div class="help-header">
           <cgo-icon name="speaker" size="22"></cgo-icon>
           <div style="flex: 1;">
-            <h3 style="margin: 0; font-size: 16px; font-weight: 600;" id="nodeCalModalTitle">单短语精确矫正</h3>
+            <h3 style="margin: 0; font-size: 16px; font-weight: 600;" id="nodeCalModalTitle">短语录音矫正</h3>
             <p style="margin: 3px 0 0 0; font-size: 12px; color: var(--text-light);" id="nodeCalModalText"></p>
           </div>
-          <cgo-badge variant="info" id="nodeCalCurrentBadge">未绑定</cgo-badge>
+          <cgo-badge variant="info" id="nodeCalCurrentBadge">未设置</cgo-badge>
         </div>
 
         <p style="font-size: 12px; color: var(--text-secondary); margin: 0 0 10px 0; line-height: 1.5;">
-          绑定本人实录后，该短语在试听和批量合成时会跳过 F5-TTS，直接通过 VC 引擎将实录替换为目标音色，毫秒级保留你的停顿与重音。
+          设置录音后，合成该短语时会直接用您的录音替换为目标音色，精准保留原有的停顿与重音。
         </p>
 
         <div class="hidden vc-cal-section" id="nodeCalSavedPreviewWrap">
-          <div class="vc-cal-sec-title">当前已绑定实录</div>
+          <div class="vc-cal-sec-title">当前已设置录音</div>
           <audio id="nodeCalSavedPreviewPlayer" controls style="width: 100%;"></audio>
         </div>
 
         <div class="vc-cal-section">
           <div style="display: flex; gap: 8px; flex-wrap: wrap; align-items: center;">
             <label class="nav-btn" style="cursor: pointer;">
-              <cgo-icon name="upload" size="13"></cgo-icon> 上传实录
+              <cgo-icon name="upload" size="13"></cgo-icon> 上传录音
               <input type="file" accept="audio/*" hidden onchange="handleNodeCalFile(event)">
             </label>
-            <cgo-button type="button" variant="danger" size="sm" id="nodeCalRecordBtn" onclick="toggleNodeCalRecording()">录制实录</cgo-button>
+            <cgo-button type="button" variant="danger" size="sm" id="nodeCalRecordBtn" onclick="toggleNodeCalRecording()">录制录音</cgo-button>
             <span id="nodeCalTimer" style="font-size: 12px; font-weight: 700;">00:00</span>
           </div>
           <canvas id="nodeCalVisualizer" width="380" height="38" class="vc-visualizer" style="margin-top: 8px; height: 38px;"></canvas>
           <div style="margin-top: 8px;">
             <select id="nodeCalMobileDraftSelect" class="cgo-native-input" style="width: 100%; font-size: 12px;"
               onchange="onNodeCalMobileDraftSelect(this.value)">
-              <option value="">-- 可选：从移动端补录干声选取 --</option>
+              <option value="">从手机录音选择（可选）</option>
             </select>
           </div>
           <div class="hidden" id="nodeCalNewPreviewWrap" style="margin-top: 8px;">
-            <div style="font-size: 11px; color: var(--text-light); margin-bottom: 4px;">待绑定新录音预览：</div>
+            <div style="font-size: 11px; color: var(--text-light); margin-bottom: 4px;">待保存新录音预览：</div>
             <audio id="nodeCalNewPreviewPlayer" controls style="width: 100%;"></audio>
           </div>
         </div>
 
         <div style="display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; margin-top: 12px;">
-          <cgo-button type="button" variant="ghost" size="sm" icon="delete" id="nodeCalClearBtn" class="hidden" onclick="clearNodeCalibration()">清除实录</cgo-button>
-          <cgo-button type="button" variant="secondary" size="sm" icon="play" onclick="previewNodeCalibrationConverted()">试听当前节点</cgo-button>
-          <cgo-button type="button" variant="primary" size="sm" icon="save" id="nodeCalSaveBtn" onclick="saveNodeCalibration()">保存并绑定</cgo-button>
+          <cgo-button type="button" variant="ghost" size="sm" icon="delete" id="nodeCalClearBtn" class="hidden" onclick="clearNodeCalibration()">清除录音</cgo-button>
+          <cgo-button type="button" variant="secondary" size="sm" icon="play" onclick="previewNodeCalibrationConverted()">试听当前短语</cgo-button>
+          <cgo-button type="button" variant="primary" size="sm" icon="save" id="nodeCalSaveBtn" onclick="saveNodeCalibration()">保存矫正</cgo-button>
         </div>
       </div>
     </div>
   </div>
 
   <!-- =====================================================================
-       13. 外挂 Seed-VC 插件安装与本地路径绑定弹窗 (GPL-3.0 隔离)
+       13. Seed-VC 插件安装与配置弹窗
        ===================================================================== -->
   <div class="modal-overlay" id="seedVcPluginOverlay" style="display: none;" onclick="closeSeedVcPluginModal(event)">
     <div class="modal-dialog" style="width: min(620px, 94vw);" onclick="event.stopPropagation()">
@@ -2404,14 +2403,14 @@
         <div class="help-header">
           <cgo-icon name="plugin" size="24"></cgo-icon>
           <div>
-            <h3 style="margin: 0; font-size: 16px; font-weight: 600;">Seed-VC 外挂插件管理（GPL-3.0 进程隔离）</h3>
-            <p style="margin: 3px 0 0 0; font-size: 12px; color: var(--text-light);">仓库内不包含 GPL 源码，所有 Seed-VC 文件均安装于独立 <code>plugins/seed-vc/</code> 并通过子进程调用</p>
+            <h3 style="margin: 0; font-size: 16px; font-weight: 600;">Seed-VC 插件安装与配置</h3>
+            <p style="margin: 3px 0 0 0; font-size: 12px; color: var(--text-light);">Seed-VC 为可选开源插件（GPL-3.0 协议），将独立安装到 <code>plugins/seed-vc/</code> 目录运行，不影响主程序。</p>
           </div>
         </div>
 
         <div class="tab-pill-group">
           <button type="button" class="tab-btn active" id="seedTabInstall" onclick="switchSeedVcModalTab('install')">
-            <cgo-icon name="download" size="13"></cgo-icon> 一键隔离安装
+            <cgo-icon name="download" size="13"></cgo-icon> 一键安装
           </button>
           <button type="button" class="tab-btn" id="seedTabBind" onclick="switchSeedVcModalTab('bind')">
             <cgo-icon name="link" size="13"></cgo-icon> 绑定已有本地目录
@@ -2420,22 +2419,23 @@
 
         <div id="seedPanelInstall" class="vc-cal-section">
           <div class="vc-param-row">
-            <label for="seedVcRepoSelect">源码仓库镜像</label>
+            <label for="seedVcRepoSelect">插件下载源</label>
             <select id="seedVcRepoSelect" class="cgo-native-input" style="flex: 1; font-size: 12px;">
-              <option value="https://github.com/Plachtaa/seed-vc.git">GitHub 官方仓库 (Plachtaa/seed-vc)</option>
-              <option value="https://ghfast.top/https://github.com/Plachtaa/seed-vc.git">ghfast 国内加速镜像</option>
-              <option value="https://gh-proxy.com/https://github.com/Plachtaa/seed-vc.git">gh-proxy 国内加速镜像</option>
+              <option value="https://gh-proxy.com/https://github.com/Plachtaa/seed-vc.git">gh-proxy 国内加速（推荐）</option>
+              <option value="https://github.com/Plachtaa/seed-vc.git">GitHub 官方源</option>
+              <option value="https://ghproxy.net/https://github.com/Plachtaa/seed-vc.git">ghproxy.net 国内加速</option>
+              <option value="https://ghfast.top/https://github.com/Plachtaa/seed-vc.git">ghfast 国内加速</option>
             </select>
           </div>
           <div class="vc-param-row">
-            <label for="seedVcMirrorSelect">模型权重镜像</label>
+            <label for="seedVcMirrorSelect">模型下载线路</label>
             <select id="seedVcMirrorSelect" class="cgo-native-input" style="flex: 1; font-size: 12px;">
-              <option value="https://hf-mirror.com">HF 国内镜像 (hf-mirror.com)</option>
-              <option value="">Hugging Face 官方源</option>
+              <option value="https://hf-mirror.com">国内高速线路 (hf-mirror)</option>
+              <option value="">Hugging Face 官方线路</option>
             </select>
           </div>
           <p style="font-size: 11.5px; color: var(--text-light); margin: 8px 0; line-height: 1.5;">
-            安装流程将自动执行 <code>git clone --depth 1</code> 至 <code>plugins/seed-vc</code>，创建独立 <code>.venv</code> 并安装推理依赖。首次运行转换时，Seed-VC 会自动下载约 1.5~2.5 GB 模型权重。
+            点击安装后，系统会自动下载插件文件到 <code>plugins/seed-vc</code> 并配置独立运行环境。首次使用时还会自动下载约 1.5~2.5 GB 模型文件。
           </p>
           <div id="seedVcInstallProgressRow" class="hub-progress-section hidden">
             <div class="hub-progress-header">
@@ -2447,28 +2447,28 @@
             </div>
           </div>
           <div style="margin-top: 10px; display: flex; justify-content: flex-end;">
-            <cgo-button variant="primary" size="sm" icon="download" id="seedVcInstallBtn" onclick="triggerSeedVcInstall()">一键安装 Seed-VC 外挂</cgo-button>
+            <cgo-button variant="primary" size="sm" icon="download" id="seedVcInstallBtn" onclick="triggerSeedVcInstall()">一键安装 Seed-VC</cgo-button>
           </div>
         </div>
 
         <div id="seedPanelBind" class="vc-cal-section hidden">
           <div class="form-row">
-            <label>本地 Seed-VC 仓库目录</label>
+            <label>本地 Seed-VC 目录</label>
             <input type="text" id="seedVcPluginDirInput" class="cgo-native-input" placeholder="留空默认使用 plugins/seed-vc">
           </div>
           <div class="form-row">
-            <label>Python 解释器路径（可选）</label>
-            <input type="text" id="seedVcPythonInput" class="cgo-native-input" placeholder="留空默认使用目录内 .venv 解释器">
+            <label>Python 路径（可选）</label>
+            <input type="text" id="seedVcPythonInput" class="cgo-native-input" placeholder="留空默认使用目录内的独立环境">
           </div>
           <div style="display: flex; justify-content: flex-end; gap: 8px; margin-top: 10px;">
-            <cgo-button variant="primary" size="sm" icon="check-circle" onclick="saveSeedVcLocalPaths()">校验并保存路径</cgo-button>
+            <cgo-button variant="primary" size="sm" icon="check-circle" onclick="saveSeedVcLocalPaths()">保存并检查</cgo-button>
           </div>
         </div>
       </div>
     </div>
   </div>
 
-  <!-- 可视化报站条件模板拼装弹窗 -->
+  <!-- 报站模板编辑器弹窗 -->
   <div id="templateBuilderOverlay" class="modal-overlay" style="display: none;" role="dialog" aria-modal="true" aria-labelledby="templateBuilderTitle" onclick="closeTemplateBuilderModal(event)">
     <div class="modal-dialog tpl-builder-dialog" onclick="event.stopPropagation()">
       <button type="button" class="dialog-close-btn" onclick="closeTemplateBuilderModal()" title="关闭" aria-label="关闭">
@@ -2478,7 +2478,7 @@
         <div class="help-header">
           <div style="display: flex; align-items: center; gap: 8px;">
             <cgo-icon name="puzzle" size="18"></cgo-icon>
-            <h3 id="templateBuilderTitle" style="margin: 0;">可视化报站条件模板拼装器</h3>
+            <h3 id="templateBuilderTitle" style="margin: 0;">报站模板编辑器</h3>
           </div>
         </div>
         <div id="templateBuilderBody" class="help-body tpl-builder-body"></div>
@@ -2486,11 +2486,11 @@
     </div>
   </div>
 
-  <script src="./app.js?v=261227.120000"></script>
-  <script src="./graph.js?v=261228.111500"></script>
-  <script src="./template-builder.js?v=261228.111500"></script>
-  <script src="./vc.js?v=261227.121000"></script>
-  <script src="./mobile.js?v=261227.120000"></script>
+  <script src="./app.js?v=261228.140000"></script>
+  <script src="./graph.js?v=261228.140000"></script>
+  <script src="./template-builder.js?v=261228.140000"></script>
+  <script src="./vc.js?v=261228.140000"></script>
+  <script src="./mobile.js?v=261228.140000"></script>
 </body>
 
 </html>

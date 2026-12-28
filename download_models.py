@@ -62,24 +62,46 @@ def ensure_chatterbox_runtime_installed(progress_callback=None):
         return True
 
     env = os.environ.copy()
-    env.setdefault("PIP_INDEX_URL", "https://pypi.tuna.tsinghua.edu.cn/simple")
-    env.setdefault("PIP_EXTRA_INDEX_URL", "https://pypi.org/simple")
-    env.setdefault("UV_DEFAULT_INDEX", env["PIP_INDEX_URL"])
-
     uv_cmd = _find_uv_cmd()
     dep_pkgs = [p for p in CHATTERBOX_LIGHT_DEPS if p.split("=")[0].split(">")[0] in missing]
+
+    pypi_candidates = []
+    for raw_url in (
+        env.get("UV_DEFAULT_INDEX", ""),
+        env.get("PIP_INDEX_URL", ""),
+        "https://mirrors.aliyun.com/pypi/simple",
+        "https://mirrors.cloud.tencent.com/pypi/simple",
+        "https://pypi.tuna.tsinghua.edu.cn/simple",
+        "https://pypi.org/simple",
+    ):
+        clean_url = (raw_url or "").strip().rstrip("/")
+        if clean_url and clean_url not in pypi_candidates:
+            pypi_candidates.append(clean_url)
+
+    def _install_with_fallback(pip_args):
+        last_err = "依赖安装失败"
+        for index_url in pypi_candidates:
+            attempt_env = env.copy()
+            attempt_env["PIP_INDEX_URL"] = index_url
+            attempt_env["UV_DEFAULT_INDEX"] = index_url
+            for stale_key in ("UV_INDEX_URL", "UV_INDEX", "PIP_EXTRA_INDEX_URL", "UV_EXTRA_INDEX_URL"):
+                attempt_env.pop(stale_key, None)
+            if uv_cmd:
+                cmd = [uv_cmd, "pip", "install", "--python", sys.executable, "--default-index", index_url, *pip_args]
+            else:
+                cmd = [sys.executable, "-m", "pip", "install", "--index-url", index_url, *pip_args]
+            res = subprocess.run(cmd, env=attempt_env, capture_output=True, text=True)
+            if res.returncode == 0:
+                return True, ""
+            last_err = (res.stderr or res.stdout or "依赖安装失败").strip()[-300:]
+        return False, last_err
 
     try:
         if dep_pkgs:
             if progress_callback:
                 progress_callback(f"正在安装内置 VC 轻量依赖: {', '.join(dep_pkgs)}...", 20)
-            if uv_cmd:
-                cmd = [uv_cmd, "pip", "install", "--python", sys.executable, *dep_pkgs]
-            else:
-                cmd = [sys.executable, "-m", "pip", "install", *dep_pkgs]
-            res = subprocess.run(cmd, env=env, capture_output=True, text=True)
-            if res.returncode != 0:
-                msg = (res.stderr or res.stdout or "依赖安装失败").strip()[-300:]
+            ok_dep, msg = _install_with_fallback(dep_pkgs)
+            if not ok_dep:
                 if progress_callback:
                     progress_callback(f"轻量依赖安装失败: {msg}", -1)
                 return False
@@ -87,13 +109,8 @@ def ensure_chatterbox_runtime_installed(progress_callback=None):
         if "chatterbox" in missing:
             if progress_callback:
                 progress_callback("正在安装 chatterbox-tts (--no-deps 保护主环境)...", 45)
-            if uv_cmd:
-                cmd = [uv_cmd, "pip", "install", "--python", sys.executable, "--no-deps", "chatterbox-tts"]
-            else:
-                cmd = [sys.executable, "-m", "pip", "install", "--no-deps", "chatterbox-tts"]
-            res = subprocess.run(cmd, env=env, capture_output=True, text=True)
-            if res.returncode != 0:
-                msg = (res.stderr or res.stdout or "chatterbox-tts 安装失败").strip()[-300:]
+            ok_cb, msg = _install_with_fallback(["--no-deps", "chatterbox-tts"])
+            if not ok_cb:
                 if progress_callback:
                     progress_callback(f"chatterbox-tts 安装失败: {msg}", -1)
                 return False

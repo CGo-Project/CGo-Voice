@@ -213,7 +213,7 @@ def _detect_hardware_cached() -> Dict[str, Any]:
         cuda_ver = torch.version.cuda or "N/A"
         return {
             "device": "cuda",
-            "device_name": f"{gpu_name} (NVIDIA CUDA 加速)",
+            "device_name": f"{gpu_name} · CUDA 加速",
             "short_name": gpu_name,
             "acceleration": f"CUDA {cuda_ver} · {vram_gb}GB 显存",
             "precision": "fp16",
@@ -233,7 +233,7 @@ def _detect_hardware_cached() -> Dict[str, Any]:
             "device": "mps",
             "device_name": f"{chip_desc} · Metal 加速",
             "short_name": chip_desc,
-            "acceleration": "Apple Metal MPS 硬件加速",
+            "acceleration": "Apple Metal 加速",
             "precision": "fp16",
             "is_gpu": True
         }
@@ -243,9 +243,9 @@ def _detect_hardware_cached() -> Dict[str, Any]:
     cpu_count = os.cpu_count() or 4
     return {
         "device": "cpu",
-        "device_name": f"{cpu_arch} 处理器 ({cpu_count} 核心 · CPU 模式)",
+        "device_name": f"{cpu_arch} CPU ({cpu_count} 核)",
         "short_name": f"CPU ({cpu_arch})",
-        "acceleration": f"多核 CPU 线程加速 ({cpu_count} 线程)",
+        "acceleration": f"CPU 多核运行 ({cpu_count} 核)",
         "precision": "fp32",
         "is_gpu": False
     }
@@ -759,7 +759,7 @@ async def security_and_private_network_middleware(request: Request, call_next):
                 headers["Access-Control-Allow-Private-Network"] = "true"
             return JSONResponse(
                 status_code=401,
-                content={"detail": "需要有效的访问口令 (X-CGo-Token)"},
+                content={"detail": "需要有效的访问口令"},
                 headers=headers,
             )
 
@@ -822,6 +822,7 @@ _STATIC_ENTRY_ROUTES = [
     ("/favicon.ico", "favicon.ico", "image/x-icon"),
     ("/app.js", "app.js", "application/javascript"),
     ("/graph.js", "graph.js", "application/javascript"),
+    ("/template-builder.js", "template-builder.js", "application/javascript"),
     ("/mobile.js", "mobile.js", "application/javascript"),
     ("/vc.js", "vc.js", "application/javascript"),
     ("/cgovoice.png", "cgovoice.png", "image/png"),
@@ -893,7 +894,7 @@ async def get_status(request: Request):
         "acceleration": hw["acceleration"],
         "precision": hw["precision"],
         "is_gpu": hw["is_gpu"],
-        "engine": "F5-TTS (Flow Matching 连续流匹配扩散大模型)",
+        "engine": "F5-TTS 语音合成引擎",
         "realtime_api": True,
         "models_ready": model_st["all_ready"],
         "vc_ready": bool(model_st.get("vc_ready", False)),
@@ -906,7 +907,7 @@ async def get_status(request: Request):
             "lan_urls": [f"http://{ip}:{bind_port}" for ip in lan_ips],
             "auth_required": bool((SERVER_RUNTIME.get("token") or "").strip()),
         },
-        "status_msg": "全系统与声学底模已就绪" if model_st["all_ready"] else "声学底模尚未全部就绪",
+        "status_msg": "语音模型已就绪" if model_st["all_ready"] else "语音模型尚未下载完成",
         "requestId": request_id,
     }
 
@@ -921,11 +922,11 @@ async def start_models_download(background_tasks: BackgroundTasks, mirror: Optio
     global MODEL_DOWNLOAD_STATE
     clean_mirror = (mirror or "").strip().rstrip("/")
     if clean_mirror not in ALLOWED_MODEL_MIRRORS:
-        raise HTTPException(status_code=400, detail="不支持的模型镜像地址")
+        raise HTTPException(status_code=400, detail="不支持该下载地址")
     with model_download_lock:
         if MODEL_DOWNLOAD_STATE["status"] == "downloading":
-            return {"status": "already_downloading", "message": "模型下载任务已在后台运行中"}
-        MODEL_DOWNLOAD_STATE = {"status": "downloading", "message": "正在连接模型镜像仓库...", "progress": 5}
+            return {"status": "already_downloading", "message": "模型正在下载中，请稍候"}
+        MODEL_DOWNLOAD_STATE = {"status": "downloading", "message": "正在连接下载源...", "progress": 5}
 
     def run_download():
         global MODEL_DOWNLOAD_STATE
@@ -940,18 +941,18 @@ async def start_models_download(background_tasks: BackgroundTasks, mirror: Optio
             with model_download_lock:
                 if ok:
                     MODEL_DOWNLOAD_STATE["status"] = "success"
-                    MODEL_DOWNLOAD_STATE["message"] = "所有模型已下载并就绪！"
+                    MODEL_DOWNLOAD_STATE["message"] = "所有模型已下载完成"
                     MODEL_DOWNLOAD_STATE["progress"] = 100
                 else:
                     MODEL_DOWNLOAD_STATE["status"] = "failed"
-                    MODEL_DOWNLOAD_STATE["message"] = "模型下载中断或失败，请查看控制台日志"
+                    MODEL_DOWNLOAD_STATE["message"] = "模型下载失败，请检查网络或切换线路后重试"
         except Exception as e:
             with model_download_lock:
                 MODEL_DOWNLOAD_STATE["status"] = "failed"
-                MODEL_DOWNLOAD_STATE["message"] = f"下载异常: {e}"
+                MODEL_DOWNLOAD_STATE["message"] = f"下载失败：{e}"
 
     background_tasks.add_task(run_download)
-    return {"status": "started", "message": "模型下载任务已在后台启动"}
+    return {"status": "started", "message": "已开始下载模型"}
 
 @app.get("/api/models/progress")
 async def get_download_progress():
@@ -1008,7 +1009,7 @@ async def _read_upload_limited(upload: UploadFile, max_bytes: Optional[int] = No
             break
         total += len(chunk)
         if total > limit:
-            raise HTTPException(status_code=413, detail="上传音频文件过大（最大支持 25MB）")
+            raise HTTPException(status_code=413, detail=f"音频文件不能超过 {limit // (1024 * 1024)}MB")
         chunks.append(chunk)
     return b"".join(chunks)
 
@@ -1066,7 +1067,7 @@ def _transcode_to_wav_sync(src_path: Path, dst_path: Path) -> None:
         shutil.copy2(src_path, dst_path)
         return
     dst_path.unlink(missing_ok=True)
-    raise RuntimeError("音频转码失败，请确认上传有效音频并已配置 ffmpeg")
+    raise RuntimeError("无法解析该音频文件，请确认格式正确后重试")
 
 def _sanitize_voice_upload_filename(raw_filename: Optional[str]) -> str:
     tail = re.split(r"[\\/]+", str(raw_filename or ""))[-1]
@@ -1622,7 +1623,7 @@ def synthesize_sentence_with_calibration(
     if calibration_audio_id:
         node_wav = resolve_calibration_wav(calibration_audio_id)
         if node_wav is None or not node_wav.is_file():
-            return False, "node_cal", f"GUIDE_NOT_FOUND: 未找到绑定的节点实录矫正音频 ({calibration_audio_id})，请重新上传或清除绑定"
+            return False, "node_cal", "GUIDE_NOT_FOUND: 找不到该短语的矫正录音，请重新录制或取消矫正"
         try:
             _run_vc_locked(
                 source_wav=node_wav,
@@ -1632,16 +1633,16 @@ def synthesize_sentence_with_calibration(
             )
             if output_path.exists() and output_path.stat().st_size > 1024:
                 return True, "node_cal", ""
-            return False, "node_cal", "节点级声线重配未生成有效音频，请检查 VC 底模/外挂状态"
+            return False, "node_cal", "短语录音矫正未生成有效音频，请检查换声模型是否已就绪"
         except Exception as e:
             print(f"[CGo Voice · 节点级实录矫正失败] {e}")
-            return False, "node_cal", f"节点级实录矫正失败: {e}"
+            return False, "node_cal", f"短语录音矫正失败：{e}"
 
     # 分支 1.5: 按格位样板学习矫正（绝不静默退回 standard）
     if prosody_guide_id:
         slot_guide_wav = resolve_calibration_wav(prosody_guide_id)
         if slot_guide_wav is None or not slot_guide_wav.is_file():
-            return False, "slot_guide_cal", f"GUIDE_NOT_FOUND: 未找到格位学习样板音频 ({prosody_guide_id})"
+            return False, "slot_guide_cal", "GUIDE_NOT_FOUND: 找不到对应的参考样板音频"
         guide_prompt = (prosody_guide_text or "").strip() or " "
         tmp_stage1 = OUTPUTS_DIR / f".cal_slot_s1_{uuid.uuid4().hex[:8]}.wav"
         try:
@@ -1655,7 +1656,7 @@ def synthesize_sentence_with_calibration(
                 **f5_kwargs,
             )
             if not ok_s1 or not tmp_stage1.exists():
-                return False, "slot_guide_cal", "格位样板学习 Stage 1（F5-TTS 韵律生成）失败"
+                return False, "slot_guide_cal", "参考样板语气生成失败，请重试"
             _run_vc_locked(
                 source_wav=tmp_stage1,
                 target_wav=ref_audio,
@@ -1664,10 +1665,10 @@ def synthesize_sentence_with_calibration(
             )
             if output_path.exists() and output_path.stat().st_size > 1024:
                 return True, "slot_guide_cal", ""
-            return False, "slot_guide_cal", "格位样板学习 Stage 2（VC 换声）未生成有效音频，请检查 VC 底模/外挂状态"
+            return False, "slot_guide_cal", "参考样板换声未生成有效音频，请检查换声模型是否已就绪"
         except Exception as e:
             print(f"[CGo Voice · 格位样板学习二阶段失败] {e}")
-            return False, "slot_guide_cal", f"格位样板学习失败: {e}"
+            return False, "slot_guide_cal", f"参考样板学习失败：{e}"
         finally:
             tmp_stage1.unlink(missing_ok=True)
 
@@ -1693,7 +1694,7 @@ def synthesize_sentence_with_calibration(
                 **f5_kwargs,
             )
             if not ok_s1 or not tmp_stage1.exists():
-                return False, "global_cal", "全局语气矫正 Stage 1（F5-TTS 韵律生成）失败"
+                return False, "global_cal", "全局语气矫正生成失败，请重试"
             _run_vc_locked(
                 source_wav=tmp_stage1,
                 target_wav=ref_audio,
@@ -1702,10 +1703,10 @@ def synthesize_sentence_with_calibration(
             )
             if output_path.exists() and output_path.stat().st_size > 1024:
                 return True, "global_cal", ""
-            return False, "global_cal", "全局语气矫正 Stage 2（VC 换声）未生成有效音频，请检查 VC 底模/外挂状态"
+            return False, "global_cal", "全局语气矫正换声未生成有效音频，请检查换声模型是否已就绪"
         except Exception as e:
             print(f"[CGo Voice · 全局语气矫正二阶段失败] {e}")
-            return False, "global_cal", f"全局语气矫正失败: {e}"
+            return False, "global_cal", f"全局语气矫正失败：{e}"
         finally:
             tmp_stage1.unlink(missing_ok=True)
 
@@ -1719,7 +1720,7 @@ def synthesize_sentence_with_calibration(
         speed=speed,
         **f5_kwargs,
     )
-    return ok, "standard", ("" if ok else "F5-TTS 语音合成失败")
+    return ok, "standard", ("" if ok else "语音合成失败")
 
 @app.post("/api/synthesize")
 async def synthesize_text(req: SynthesizeRequest, request: Request, background_tasks: BackgroundTasks):
@@ -2127,7 +2128,7 @@ def synthesize_realtime_wav_bytes(
                     )
                 )
         if wav is None:
-            raise RuntimeError("F5-TTS 实时推理未返回有效波形")
+            raise RuntimeError("语音合成未生成有效音频")
         trimmed = _trim_and_pad_numpy(wav, out_sr, clean_text)
         wav_bytes = _encode_wav_bytes(trimmed, out_sr)
         elapsed_ms = int(round((time.perf_counter() - t0) * 1000))
@@ -2152,7 +2153,7 @@ def synthesize_realtime_wav_bytes(
         finally:
             if tmp_path.exists():
                 tmp_path.unlink(missing_ok=True)
-        raise RuntimeError(f"实时语音合成失败: {e}")
+        raise RuntimeError(f"实时语音合成失败：{e}")
 
 
 class RealtimePhraseRequest(BaseModel):
@@ -2399,8 +2400,8 @@ async def preview_phrase(req: PhrasePreviewRequest, request: Request):
         return speed_err
 
     vc_eng = (req.vc_engine or "").strip() or None
-    if vc_eng is not None and vc_eng not in ("chatterbox", "seed_vc"):
-        return _error_response(400, "INVALID_REQUEST", f"不支持的 VC 引擎: {vc_eng}", request_id=request_id)
+    if vc_eng is not None and vc_eng not in ("chatterbox", "seed_vc", "seed-vc"):
+        return _error_response(400, "INVALID_REQUEST", f"不支持该换声引擎：{vc_eng}", request_id=request_id)
 
     cal_id = (req.calibration_audio_id or "").strip() or None
     guide_id = (req.prosody_guide_id or "").strip() or None
@@ -2603,10 +2604,10 @@ def synthesize_bilingual_vc_wav(
     返回 (ok: bool, vc_segments: int, error_msg: str)。
     """
     if not en_ref_audio.is_file():
-        return False, 0, f"英文参考音色文件不存在: {en_ref_audio.name}"
+        return False, 0, "找不到英文音色的参考音频"
     has_zh = any(seg["lang"] == "zh" for seg in segments)
     if has_zh and not zh_ref_audio.is_file():
-        return False, 0, f"中文参考音色文件不存在: {zh_ref_audio.name}"
+        return False, 0, "找不到中文音色的参考音频"
     if not has_zh:
         full_en = " ".join(seg["text"] for seg in segments).strip()
         ok = synthesize_sentence_f5(
@@ -2642,7 +2643,7 @@ def synthesize_bilingual_vc_wav(
                     pronunciation_overrides=pronunciation_overrides,
                 )
                 if not ok_zh or not tmp_raw.exists():
-                    return False, vc_count, f"双语融合中文段合成失败：{seg_text}"
+                    return False, vc_count, f"中文片段合成失败：{seg_text}"
                 if not same_voice:
                     tmp_vc = OUTPUTS_DIR / f".bivc_vc_{uuid.uuid4().hex[:8]}_{idx}.wav"
                     temp_files.append(tmp_vc)
@@ -2654,9 +2655,9 @@ def synthesize_bilingual_vc_wav(
                             engine=vc_engine_override,
                         )
                     except Exception as e:
-                        return False, vc_count, f"双语融合声线转换失败：{e}"
+                        return False, vc_count, f"中英声线转换失败：{e}"
                     if not tmp_vc.exists() or tmp_vc.stat().st_size <= 1024:
-                        return False, vc_count, "双语融合 VC 未生成有效音频，请检查 VC 底模/外挂状态"
+                        return False, vc_count, "声线转换未生成有效音频，请检查换声模型是否已就绪"
                     vc_count += 1
                     seg_audio = _load_wav_segment(tmp_vc)
                 else:
@@ -2671,7 +2672,7 @@ def synthesize_bilingual_vc_wav(
                     pronunciation_overrides=pronunciation_overrides,
                 )
                 if not ok_en or not tmp_raw.exists():
-                    return False, vc_count, f"双语融合英文段合成失败：{seg_text}"
+                    return False, vc_count, f"英文片段合成失败：{seg_text}"
                 seg_audio = _load_wav_segment(tmp_raw)
 
             seg_audio = seg_audio.set_frame_rate(24000).set_channels(1)
@@ -2728,18 +2729,18 @@ def synthesize_bilingual_vc_wav(
 @app.post("/api/phrase/bilingual-vc")
 async def bilingual_vc_phrase(req: BilingualVcRequest):
     if not req.segments or len(req.segments) > 16:
-        raise HTTPException(status_code=400, detail="segments 数量必须在 1..16 之间")
+        raise HTTPException(status_code=400, detail="双语片段数量需在 1 到 16 段之间")
     clean_segs: List[Dict[str, str]] = []
     for seg in req.segments:
         lang = (seg.lang or "").strip().lower()
         txt = (seg.text or "").strip()
         if lang not in ("en", "zh") or not txt:
-            raise HTTPException(status_code=400, detail="segment 必须包含合法 lang ('en'|'zh') 与非空 text")
+            raise HTTPException(status_code=400, detail="每段内容都需指定中文或英文，且文本不能为空")
         clean_segs.append({"lang": lang, "text": txt})
 
     vc_eng = (req.vc_engine or "").strip() or None
-    if vc_eng is not None and vc_eng not in ("chatterbox", "seed_vc"):
-        raise HTTPException(status_code=400, detail=f"不支持的 VC 引擎: {vc_eng}")
+    if vc_eng is not None and vc_eng not in ("chatterbox", "seed_vc", "seed-vc"):
+        raise HTTPException(status_code=400, detail=f"不支持该换声引擎：{vc_eng}")
 
     all_voices = voice_mgr.get_all()
     fallback_voice = all_voices[0] if all_voices else None
@@ -2768,7 +2769,7 @@ async def bilingual_vc_phrase(req: BilingualVcRequest):
         pronunciation_overrides=req.pronunciation_overrides,
     )
     if not ok or not out_path.exists():
-        raise HTTPException(status_code=500, detail=err_msg or "双语 VC 融合合成失败")
+        raise HTTPException(status_code=500, detail=err_msg or "双语语音合成失败")
     await asyncio.to_thread(_maybe_prune_old_outputs)
     return {
         "status": "success",
@@ -2981,10 +2982,9 @@ async def synthesize_graph(req: GraphSynthesizeRequest, request: Request, backgr
         return _error_response(
             400,
             "INVALID_REQUEST",
-            "未检测到任何有效的串联支路！请通过连线将短语从起点连接至终点。",
+            "未检测到有效线路，请先用连线把短语从起点连到终点",
             request_id=request_id,
         )
-
     branches = []
     for idx, p in enumerate(paths, 1):
         path_nodes = [node_map[nid] for nid in p if nid in node_map]
@@ -2994,7 +2994,7 @@ async def synthesize_graph(req: GraphSynthesizeRequest, request: Request, backgr
             return _error_response(400, "INVALID_REQUEST", "支路文本不能为空", request_id=request_id)
         branches.append({
             "id": idx,
-            "title": f"音频 {idx} ({' ➔ '.join(path_labels)})",
+            "title": f"音频 {idx} ({' → '.join(path_labels)})",
             "path_labels": path_labels,
             "path_node_ids": p,
             "full_text": combined_text,
@@ -3064,7 +3064,7 @@ async def synthesize_graph(req: GraphSynthesizeRequest, request: Request, backgr
             "voice_ids": graph_voice_ids,
             "status": "processing",
             "progress": 0.0,
-            "step_desc": "正在准备短语推理...",
+            "step_desc": "正在准备合成短语...",
             "branches": branches,
             "elapsed": 0.0,
             "start_time": now_ts,
@@ -3190,8 +3190,9 @@ async def process_graph_task_background(
                 _cleanup_task_artifacts(task_id, task)
                 return
 
+            snippet = item["text"] if len(item["text"]) <= 15 else f"{item['text'][:15]}..."
             with tasks_lock:
-                task["step_desc"] = f"正在生成短语「{item['node_label']}」: {item['text'][:15]}... ({idx}/{total_unique})"
+                task["step_desc"] = f"正在生成「{item['node_label']}」：{snippet} ({idx}/{total_unique})"
                 task["progress"] = (idx / (total_unique + 1)) * 0.85
 
             seg_hash = uuid.uuid4().hex[:8]
@@ -3241,7 +3242,7 @@ async def process_graph_task_background(
 
         # 3. 按照各支路拓扑顺序拼接音频 (无缝拼接，无标点0空隙，末尾标点决定自然停顿)
         with tasks_lock:
-            task["step_desc"] = f"短语生成完毕，正在无缝拼接 {len(paths)} 条支路音频..."
+            task["step_desc"] = f"短语已生成，正在拼接 {len(paths)} 条线路音频..."
 
         for b_idx, path in enumerate(paths):
             if _is_task_cancelled(task_id, task):
@@ -3302,12 +3303,12 @@ async def process_graph_task_background(
             if done_count == len(task["branches"]) and done_count > 0:
                 task["status"] = "completed"
                 task["progress"] = 1.0
-                task["step_desc"] = f"全部 {done_count} 条支路音频合成完成！"
+                task["step_desc"] = f"全部 {done_count} 条线路合成完成"
             elif done_count > 0:
                 task["status"] = "completed"
                 task["progress"] = 1.0
                 fail_count = len(task["branches"]) - done_count
-                task["step_desc"] = f"已合成 {done_count} 条支路，{fail_count} 条支路因短语失败已跳过"
+                task["step_desc"] = f"已完成 {done_count} 条，另有 {fail_count} 条因部分短语失败已跳过"
             else:
                 first_err = next(iter(phrase_errors.values()), "")
                 task["status"] = "error"
@@ -3332,11 +3333,10 @@ async def process_graph_task_background(
             if not task.get("cancelled") and task.get("status") != "cancelled":
                 task["status"] = "error"
                 task["error_code"] = "SYNTHESIS_FAILED"
-                task["step_desc"] = f"合成异常: {str(e)}"
+                task["step_desc"] = f"合成失败：{str(e)}"
                 task["error"] = str(e)
                 task["elapsed"] = f"{time.time() - start_time:.2f}"
         _cleanup_task_artifacts(task_id, task)
-
 
 def _build_branches_zip_sync(branches: List[dict], zip_path: Path) -> int:
     outputs_root = OUTPUTS_DIR.resolve()
@@ -3446,7 +3446,7 @@ async def create_mobile_path_draft(req: MobilePathDraftRequest):
     if not req.nodes:
         raise HTTPException(status_code=400, detail="路径节点不能为空")
     draft_id = f"draft_{uuid.uuid4().hex[:8]}"
-    clean_title = (req.title or "").strip() or "移动端简易路径"
+    clean_title = (req.title or "").strip() or "手机端快捷路径"
     clean_summary = (req.summary or "").strip()
     if not clean_summary:
         clean_summary = "".join(str(n.get("text", "")).strip() for n in req.nodes)
@@ -3468,7 +3468,7 @@ async def create_mobile_path_draft(req: MobilePathDraftRequest):
 
 @app.post("/api/mobile/drafts/take")
 async def create_mobile_take_draft(
-    title: str = Form("移动端补录干声"),
+    title: str = Form("手机端录音"),
     transcript: str = Form(""),
     phrase_label: str = Form(""),
     audio_file: UploadFile = File(...),
@@ -3496,7 +3496,7 @@ async def create_mobile_take_draft(
     item: Dict[str, Any] = {
         "id": draft_id,
         "type": "take",
-        "title": (title or "").strip() or "移动端补录干声",
+        "title": (title or "").strip() or "手机端录音",
         "phrase_label": (phrase_label or "").strip(),
         "transcript": (transcript or "").strip(),
         "audio_url": f"/outputs/{wav_filename}",
@@ -3545,8 +3545,8 @@ def _build_vc_status_payload() -> Dict[str, Any]:
         "hardware": hw,
         "config": cfg,
         "chatterbox": {
-            "name": "Chatterbox-VC (S3Gen)",
-            "license": "MIT / Apache-2.0 (内置)",
+            "name": "Chatterbox-VC",
+            "license": "MIT / Apache-2.0",
             "runtime_ready": cb_runtime_ok,
             "missing_packages": cb_missing,
             "model_ready": bool(cb_info.get("ready", False)),
@@ -3602,12 +3602,12 @@ async def start_chatterbox_setup(
     global CHATTERBOX_SETUP_STATE
     clean_mirror = (mirror or "").strip().rstrip("/")
     if clean_mirror not in ALLOWED_MODEL_MIRRORS:
-        raise HTTPException(status_code=400, detail="不支持的模型镜像地址")
+        raise HTTPException(status_code=400, detail="不支持该下载地址")
 
     with chatterbox_setup_lock:
         if CHATTERBOX_SETUP_STATE["status"] == "running":
-            return {"status": "already_running", "message": "内置 Chatterbox-VC 部署任务正在运行中"}
-        CHATTERBOX_SETUP_STATE = {"status": "running", "message": "正在准备部署内置 Chatterbox-VC...", "progress": 5}
+            return {"status": "already_running", "message": "Chatterbox-VC 模型正在下载中，请稍候"}
+        CHATTERBOX_SETUP_STATE = {"status": "running", "message": "正在准备下载 Chatterbox-VC 模型...", "progress": 5}
 
     def run_setup():
         global CHATTERBOX_SETUP_STATE
@@ -3622,15 +3622,15 @@ async def start_chatterbox_setup(
             ok = download_chatterbox_vc_model(mirror=clean_mirror or None, progress_callback=cb, install_runtime=True)
             with chatterbox_setup_lock:
                 if ok:
-                    CHATTERBOX_SETUP_STATE = {"status": "success", "message": "内置 Chatterbox-VC 底模与运行时已就绪！", "progress": 100}
+                    CHATTERBOX_SETUP_STATE = {"status": "success", "message": "Chatterbox-VC 模型已就绪", "progress": 100}
                 else:
                     CHATTERBOX_SETUP_STATE["status"] = "failed"
         except Exception as e:
             with chatterbox_setup_lock:
-                CHATTERBOX_SETUP_STATE = {"status": "failed", "message": f"部署失败: {e}", "progress": 0}
+                CHATTERBOX_SETUP_STATE = {"status": "failed", "message": f"下载失败：{e}", "progress": 0}
 
     background_tasks.add_task(run_setup)
-    return {"status": "started", "message": "内置 Chatterbox-VC 部署任务已启动"}
+    return {"status": "started", "message": "已开始下载 Chatterbox-VC 模型"}
 
 
 @app.get("/api/vc/chatterbox/setup-progress")
@@ -3648,15 +3648,15 @@ async def start_seed_vc_install(
     global SEED_VC_INSTALL_STATE
     clean_mirror = (mirror or "").strip().rstrip("/")
     if clean_mirror not in ALLOWED_MODEL_MIRRORS:
-        raise HTTPException(status_code=400, detail="不支持的镜像地址")
+        raise HTTPException(status_code=400, detail="不支持该下载地址")
     clean_repo = (repo_url or "").strip()
     if clean_repo not in ALLOWED_SEED_VC_REPOS:
-        raise HTTPException(status_code=400, detail="不支持的 Seed-VC 仓库地址（仅允许官方或受信任镜像）")
+        raise HTTPException(status_code=400, detail="不支持该下载地址，请选择内置的官方源或加速镜像")
 
     with seed_vc_install_lock:
         if SEED_VC_INSTALL_STATE["status"] == "running":
-            return {"status": "already_running", "message": "Seed-VC 外挂安装任务正在运行中"}
-        SEED_VC_INSTALL_STATE = {"status": "running", "message": "正在准备隔离安装 Seed-VC 外挂...", "progress": 5}
+            return {"status": "already_running", "message": "Seed-VC 插件正在安装中，请稍候"}
+        SEED_VC_INSTALL_STATE = {"status": "running", "message": "正在准备安装 Seed-VC 插件...", "progress": 5}
 
     def run_install():
         global SEED_VC_INSTALL_STATE
@@ -3676,19 +3676,19 @@ async def start_seed_vc_install(
             with seed_vc_install_lock:
                 SEED_VC_INSTALL_STATE = {
                     "status": "success",
-                    "message": "Seed-VC 外挂安装成功！",
+                    "message": "Seed-VC 插件安装完成",
                     "progress": 100,
                 }
         except Exception as e:
             with seed_vc_install_lock:
                 SEED_VC_INSTALL_STATE = {
                     "status": "failed",
-                    "message": f"安装失败: {e}",
+                    "message": f"安装失败：{e}",
                     "progress": 0,
                 }
 
     background_tasks.add_task(run_install)
-    return {"status": "started", "message": "Seed-VC 外挂隔离安装任务已启动"}
+    return {"status": "started", "message": "已开始安装 Seed-VC 插件"}
 
 
 @app.get("/api/vc/plugins/seed-vc/install-progress")
@@ -3710,14 +3710,14 @@ async def configure_seed_vc_plugin(req: SeedVCConfigureRequest):
     if clean_dir and not probe["installed"]:
         raise HTTPException(
             status_code=400,
-            detail="指定目录中未检测到 inference_v2.py 或 inference.py，请确认是否为有效的 Seed-VC 仓库目录",
+            detail="该目录不是有效的 Seed-VC 插件目录（缺少主程序文件）",
         )
     if clean_py:
         py_path = Path(clean_py).expanduser()
         if not is_valid_python_executable(py_path, verify_version=True):
             raise HTTPException(
                 status_code=400,
-                detail="指定的 Python 解释器路径无效、不可执行，或不是有效的 Python 3 解释器",
+                detail="指定的 Python 路径无效，请选择可用的 Python 3 可执行文件",
             )
     cfg = update_vc_config({
         "seed_vc_plugin_dir": clean_dir,
@@ -3749,10 +3749,10 @@ async def convert_voice_endpoint(
     seed_vc_semi_tone_shift: Optional[int] = Form(None),
 ):
     if source_audio is None and not (mobile_draft_id and mobile_draft_id.strip()):
-        raise HTTPException(status_code=400, detail="请上传或录制待转换的源音频（或选择移动端补录干声）")
+        raise HTTPException(status_code=400, detail="请先上传、录制或选择一段源音频")
 
     if target_audio is None and not (target_voice_id and target_voice_id.strip()):
-        raise HTTPException(status_code=400, detail="请选择音色库中的目标音色，或临时上传目标音色参考音频")
+        raise HTTPException(status_code=400, detail="请先选择目标音色，或上传一段参考音频")
 
     task_id = f"vc_{uuid.uuid4().hex[:8]}"
     src_raw_path: Optional[Path] = None
@@ -3774,7 +3774,7 @@ async def convert_voice_endpoint(
         else:
             draft_wav = _find_mobile_draft_wav(mobile_draft_id or "")
             if draft_wav is None:
-                raise HTTPException(status_code=404, detail="未找到对应的移动端补录干声文件")
+                raise HTTPException(status_code=404, detail="找不到对应的手机端录音文件")
             shutil.copy2(draft_wav, src_wav_path)
 
         # 2. 处理目标音色
@@ -3791,7 +3791,7 @@ async def convert_voice_endpoint(
             target_label = (target_voice_name or "").strip() or (target_audio.filename or "临时参考音色")
 
             if save_target_as_voice:
-                v_name = (target_voice_name or "").strip() or f"重配参考_{uuid.uuid4().hex[:4]}"
+                v_name = (target_voice_name or "").strip() or f"换声参考_{uuid.uuid4().hex[:4]}"
                 try:
                     prompt_guess = await asyncio.to_thread(_transcribe_file_sync, tgt_wav_path)
                 except Exception:
@@ -3864,7 +3864,7 @@ async def convert_voice_endpoint(
         "target_name": target_label,
         "status": "processing",
         "progress": 0.05,
-        "step_desc": "正在初始化声线重配引擎...",
+        "step_desc": "正在准备转换声线...",
         "source_audio_url": f"/outputs/{src_wav_path.name}",
         "audio_url": None,
         "duration": src_duration,
@@ -3925,14 +3925,16 @@ async def _process_vc_task_background(
         task["duration"] = result.get("duration", task["duration"])
         task["chunks"] = result.get("chunks", 1)
         task["device"] = result.get("device", "")
-        task["step_desc"] = f"转换完成（{result.get('chunks', 1)} 段，{result.get('duration', 0)} 秒）"
+        _chunks = result.get("chunks", 1)
+        _dur = result.get("duration", 0)
+        task["step_desc"] = f"转换完成（共 {_chunks} 段，时长 {_dur} 秒）" if _chunks > 1 else f"转换完成（时长 {_dur} 秒）"
         task["elapsed"] = f"{time.time() - task['start_time']:.2f}"
     except Exception as e:
         import traceback
         traceback.print_exc()
         task["status"] = "error"
         task["error"] = str(e)
-        task["step_desc"] = f"转换失败: {e}"
+        task["step_desc"] = f"转换失败：{e}"
         task["elapsed"] = f"{time.time() - task['start_time']:.2f}"
     finally:
         if cleanup_tgt and tgt_wav.exists():
@@ -3961,19 +3963,19 @@ async def upload_global_calibration(
             tmp_raw = CALIBRATIONS_DIR / f".global_raw_{uuid.uuid4().hex[:8]}{ext}"
             size = await _save_upload_streamed(audio_file, tmp_raw, MAX_AUDIO_UPLOAD_BYTES)
             if size == 0:
-                raise HTTPException(status_code=400, detail="范本音频不能为空")
+                raise HTTPException(status_code=400, detail="示范音频不能为空")
             await asyncio.to_thread(_transcode_to_wav_sync, tmp_raw, tmp_wav)
         elif mobile_draft_id and mobile_draft_id.strip():
             draft_wav = _find_mobile_draft_wav(mobile_draft_id)
             if draft_wav is None:
-                raise HTTPException(status_code=404, detail="未找到对应的移动端补录干声")
+                raise HTTPException(status_code=404, detail="找不到对应的手机端录音")
             shutil.copy2(draft_wav, tmp_wav)
         elif output_task_id and output_task_id.strip():
             tid = output_task_id.strip()
             t = TASKS_DB.get(tid)
             src_url = (t or {}).get("source_audio_url") or ""
             if not src_url.startswith("/outputs/"):
-                raise HTTPException(status_code=404, detail="未找到对应任务源音频")
+                raise HTTPException(status_code=404, detail="找不到该任务的原始音频")
             fn = src_url.replace("/outputs/", "", 1)
             if ".." in fn or "/" in fn:
                 raise HTTPException(status_code=400, detail="无效的源音频文件名")
@@ -4018,7 +4020,7 @@ class CalibrationToggleRequest(BaseModel):
 async def toggle_global_calibration(req: CalibrationToggleRequest):
     cfg = get_vc_config()
     if req.enabled and not cfg.get("global_audio_filename"):
-        raise HTTPException(status_code=400, detail="尚未上传全局语气示范音频，请先录制或上传示范录音")
+        raise HTTPException(status_code=400, detail="请先录制或上传一段全局示范音频")
     update_vc_config({"global_enabled": bool(req.enabled)})
     return {"status": "success", "calibration": _build_calibration_payload()}
 
@@ -4039,10 +4041,10 @@ class CalibrationCompareRequest(BaseModel):
 async def compare_calibration_effect(req: CalibrationCompareRequest):
     clean_text = req.text.strip()
     if not clean_text:
-        raise HTTPException(status_code=400, detail="对比测试句不能为空")
+        raise HTTPException(status_code=400, detail="请输入用于对比试听的文本")
     guide_wav = resolve_calibration_wav(GLOBAL_GUIDE_ID)
     if guide_wav is None or not guide_wav.is_file():
-        raise HTTPException(status_code=400, detail="请先录制或上传全局语气示范音频后再进行效果对比")
+        raise HTTPException(status_code=400, detail="请先上传全局示范音频，再进行对比试听")
 
     voice = voice_mgr.get_by_id(req.voice_id) if req.voice_id else None
     if not voice:
@@ -4079,7 +4081,7 @@ async def compare_calibration_effect(req: CalibrationCompareRequest):
         use_global_calibration=True,
     )
     if not ok_raw or not ok_cal:
-        detail = err_cal or err_raw or "对比试听生成失败，请检查模型与底模状态"
+        detail = err_cal or err_raw or "对比试听生成失败，请检查模型是否已下载就绪"
         raise HTTPException(status_code=500, detail=detail)
 
     await asyncio.to_thread(optimize_phrase_segment_audio, raw_path, clean_text, True)
@@ -4108,15 +4110,15 @@ async def upload_node_calibration(
             tmp_raw = CALIBRATIONS_DIR / f".node_raw_{uuid.uuid4().hex[:8]}{ext}"
             size = await _save_upload_streamed(audio_file, tmp_raw, MAX_AUDIO_UPLOAD_BYTES)
             if size == 0:
-                raise HTTPException(status_code=400, detail="实录矫正音频不能为空")
+                raise HTTPException(status_code=400, detail="矫正录音不能为空")
             await asyncio.to_thread(_transcode_to_wav_sync, tmp_raw, tmp_wav)
         elif mobile_draft_id and mobile_draft_id.strip():
             draft_wav = _find_mobile_draft_wav(mobile_draft_id)
             if draft_wav is None:
-                raise HTTPException(status_code=404, detail="未找到对应的移动端补录干声")
+                raise HTTPException(status_code=404, detail="找不到对应的手机端录音")
             shutil.copy2(draft_wav, tmp_wav)
         else:
-            raise HTTPException(status_code=400, detail="请录制或上传节点实录矫正音频")
+            raise HTTPException(status_code=400, detail="请先录制或上传矫正录音")
 
         final_prompt_text = (prompt_text or "").strip()
         if not final_prompt_text and auto_transcribe:
@@ -4143,7 +4145,7 @@ async def upload_node_calibration(
 @app.delete("/api/calibration/node/{cal_id}")
 async def remove_node_calibration(cal_id: str):
     if not re.fullmatch(r"node_cal_[A-Za-z0-9]+", cal_id):
-        raise HTTPException(status_code=400, detail="无效的节点矫正音频 ID")
+        raise HTTPException(status_code=400, detail="矫正录音标识无效")
     delete_node_calibration_audio(cal_id)
     return {"status": "success"}
 

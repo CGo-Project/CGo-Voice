@@ -14,7 +14,7 @@ VOICES_JSON = VOICES_DIR / "voices.json"
 DEFAULT_VOICES = [
     {
         "id": "preset_gentle_female",
-        "name": "知性温婉·若澜 (示例)",
+        "name": "知性温婉·若澜",
         "category": "female",
         "prompt_text": "这是一个测试音频，用于克隆出自然温和的中文声音。",
         "audio_filename": "sample_female.wav",
@@ -23,7 +23,7 @@ DEFAULT_VOICES = [
     },
     {
         "id": "preset_calm_male",
-        "name": "沉稳故事·泽宇 (示例)",
+        "name": "沉稳故事·泽宇",
         "category": "male",
         "prompt_text": "夜色渐深，城市的霓虹依然闪烁着温暖的光芒。",
         "audio_filename": "sample_male.wav",

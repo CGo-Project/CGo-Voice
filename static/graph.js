@@ -681,7 +681,7 @@ function getGraphJsonData() {
 // 将连接的模块和电线保存为 JSON 文件
 function saveGraphToJson(fileName) {
   if (!graphState.nodes || graphState.nodes.length === 0) {
-    showToast('当前画布上没有短语模块可保存！', 'warning');
+    showToast('画布上还没有短语，无法保存', 'warning');
     return;
   }
   const data = getGraphJsonData();
@@ -700,29 +700,29 @@ function saveGraphToJson(fileName) {
   URL.revokeObjectURL(url);
 }
 
-// 复制拓扑结构 JSON 到剪贴板 (复用统一 copyText)
+// 复制连线方案 JSON 到剪贴板 (复用统一 copyText)
 async function copyGraphJsonToClipboard() {
   if (!graphState.nodes || graphState.nodes.length === 0) {
-    showToast('当前画布上没有短语模块！', 'warning');
+    showToast('画布上还没有短语可复制', 'warning');
     return;
   }
   const data = getGraphJsonData();
   const jsonStr = JSON.stringify(data, null, 2);
-  await copyText(jsonStr, '拓扑结构 JSON 已成功复制到剪贴板！');
+  await copyText(jsonStr, '已复制连线方案 JSON');
 }
 
-// 载入拓扑 JSON 数据 (支持标准 nodes 与 voicelines 强绑定结构，兼容 edges)
-function loadGraphFromJson(data) {
+// 载入连线方案 JSON 数据 (支持标准 nodes 与 voicelines 强绑定结构，兼容 edges)
+function loadGraphFromJson(data, options = {}) {
   if (typeof data === 'string') {
     try {
       data = JSON.parse(data);
     } catch (e) {
-      showToast('JSON 格式解析失败：' + e.message, 'danger');
+      showToast('JSON 格式有误：' + e.message, 'danger');
       return false;
     }
   }
   if (!data || !Array.isArray(data.nodes) || (!data.voicelines && !Array.isArray(data.edges))) {
-    showToast('JSON 格式不符合规范：必须包含 nodes 数组，以及 voicelines 或 edges', 'danger');
+    showToast('文件内容不完整，缺少短语或连线信息', 'danger');
     return false;
   }
 
@@ -749,7 +749,7 @@ function loadGraphFromJson(data) {
 
     return {
       id: safeId,
-      label: String(n.label || 'Node'),
+      label: String(n.label || `P${idx + 1}`),
       text: n.text || '',
       voiceId: n.voiceId || null,
       speed: (typeof n.speed === 'number' && n.speed > 0) ? n.speed : null,
@@ -797,7 +797,9 @@ function loadGraphFromJson(data) {
   setTimeout(() => zoomToFit(), 60);
 
   const vCount = graphState.voicelines ? Object.keys(graphState.voicelines).length : graphState.branches.length;
-  showToast(`成功载入拓扑结构：共 ${graphState.nodes.length} 个短语模块，${vCount} 条绑定支路（共 ${graphState.edges.length} 条物理连线）！`, "success");
+  if (!options.silent) {
+    showToast(`已载入 ${graphState.nodes.length} 个短语、${vCount} 条支路`, "success");
+  }
   return true;
 }
 
@@ -937,11 +939,9 @@ function deleteWire(fromId, toId) {
   if (graphState.spotlightBranchId && matchingBranches.some(b => b.id === graphState.spotlightBranchId) && matchingBranches.length > 1) {
     const currentBranchId = graphState.spotlightBranchId;
     const isSingleDisconnect = confirm(
-      `【智能防误删保护】\n\n` +
-      `检测到当前连线被多条支路（轨道 ${matchingBranches.map(b => b.id).join('、')}）共享使用。\n` +
-      `您当前正在查看/编辑【轨道 ${currentBranchId}】。\n\n` +
-      `• 点击【确定】：仅从当前【轨道 ${currentBranchId}】中切断该连接（推荐，保留其他轨道不受影响）\n` +
-      `• 点击【取消】：彻底从全网删除此物理电线（所有经过的支路都会被断开）`
+      `这条连线被多条支路共用（支路 ${matchingBranches.map(b => b.id).join('、')}）。\n\n` +
+      `确定：仅从当前「支路 ${currentBranchId}」断开，不影响其他支路\n` +
+      `取消：删除整条连线（所有共用支路都会断开）`
     );
 
     if (isSingleDisconnect) {
@@ -1054,7 +1054,7 @@ function updateRibbonMetrics() {
   if (drawerBranchBadge) drawerBranchBadge.innerText = `${branchLen} 条支路`;
   if (floatBadge) floatBadge.innerText = `${branchLen} 条支路`;
 
-  if (tablePhraseBadge) tablePhraseBadge.innerText = `${nodeLen} 条`;
+  if (tablePhraseBadge) tablePhraseBadge.innerText = `${nodeLen} 个`;
   if (tableWireBadge) tableWireBadge.innerText = `${edgeLen} 条`;
   if (tableBranchBadge) tableBranchBadge.innerText = `${branchLen} 条`;
   if (voiceTotalBadge && state.voices) voiceTotalBadge.innerText = `${state.voices.length} 种`;
@@ -1088,26 +1088,26 @@ function renderCanvasNodes() {
     const relayPill = isRelay ? `
       <span class="node-relay-pill ${graphState.passThroughMode ? '' : 'cross-product'}" 
             onclick="togglePassThroughMode()" 
-            title="${graphState.passThroughMode ? '当前为智能1对1中继透传模式（防组合爆炸），点击可切换' : '当前为笛卡尔积全排列组合模式，点击可切换'}">
+            title="${graphState.passThroughMode ? '当前按顺序一一对应下游，点击切换为全部组合' : '当前会将上下游两两全部组合，点击切换为按序对应'}">
         <cgo-icon name="train" size="10"></cgo-icon>
-        ${graphState.passThroughMode ? `中继透传: ${Math.min(inDeg, outDeg)}通道` : '全组合模式'}
+        ${graphState.passThroughMode ? `按序对应 · ${Math.min(inDeg, outDeg)}路` : '全部组合'}
       </span>
     ` : '';
 
     const voiceOpts = `
-      <option value="default" ${!n.voiceId ? 'selected' : ''}>全局音色</option>
+      <option value="default" ${!n.voiceId ? 'selected' : ''}>默认音色</option>
       ${state.voices.map(v => `<option value="${v.id}" ${v.id === n.voiceId ? 'selected' : ''}>${escapeHtml(v.name)}</option>`).join('')}
     `;
 
     return `
       <div class="cgo-node-card" id="canvas-node-${n.id}" style="left: ${n.x}px; top: ${n.y}px;" data-node-id="${n.id}">
-        <!-- 接入插孔 (左侧纯净几何端点) -->
-        <div class="port input-port" id="port-in-${n.id}" data-node-id="${n.id}" data-port-type="in" title="接入端"></div>
+        <!-- 连线入口 (左侧纯净几何端点) -->
+        <div class="port input-port" id="port-in-${n.id}" data-node-id="${n.id}" data-port-type="in" title="连线入口"></div>
 
         <div class="node-header-handle" onpointerdown="startDragNode(event, '${n.id}')">
           <div class="node-badge-title">
             <cgo-badge variant="info">${escapeHtml(n.label)}</cgo-badge>
-            <span class="node-title-text">短语 ${escapeHtml(n.label)}</span>
+            <span class="node-title-text">短语</span>
             ${relayPill}
           </div>
           <button class="node-delete-x" onclick="deletePhraseNode('${n.id}')" title="删除短语">
@@ -1116,14 +1116,14 @@ function renderCanvasNodes() {
         </div>
 
         <textarea class="node-phrase-textarea" id="node-textarea-${n.id}" 
-                  placeholder="在此输入短语文本..." 
+                  placeholder="输入播报短语..." 
                   oninput="onPhraseNodeTextChange('${n.id}', this.value)">${escapeHtml(n.text)}</textarea>
 
         <div class="node-footer-row">
-          <select class="node-voice-select" id="node-voice-sel-${n.id}" onchange="onPhraseNodeVoiceChange('${n.id}', this.value)" title="选择独立音色">
+          <select class="node-voice-select" id="node-voice-sel-${n.id}" onchange="onPhraseNodeVoiceChange('${n.id}', this.value)" title="单独指定音色">
             ${voiceOpts}
           </select>
-          <button class="node-cal-btn ${n.calibrationAudioId ? 'is-calibrated' : ''}" onclick="openNodeCalibrationModal('${n.id}')" title="${n.calibrationAudioId ? '已绑定实录精确矫正（点击查看/更换）' : '录制或上传本人实录，精确矫正该短语停顿与语气'}">
+          <button class="node-cal-btn ${n.calibrationAudioId ? 'is-calibrated' : ''}" onclick="openNodeCalibrationModal('${n.id}')" title="${n.calibrationAudioId ? '已设置录音矫正，点击查看或更换' : '录制或上传人声参考，调整语气与停顿'}">
             <cgo-icon name="${n.calibrationAudioId ? 'check-circle' : 'preset'}" size="11"></cgo-icon> ${n.calibrationAudioId ? '已矫正' : '矫正'}
           </button>
           <button class="node-listen-btn" id="node-listen-btn-${n.id}" onclick="previewSinglePhrase('${n.id}')" title="单独试听">
@@ -1131,9 +1131,9 @@ function renderCanvasNodes() {
           </button>
         </div>
 
-        <!-- 串联导出插孔 (右侧纯净几何端点) -->
+        <!-- 拖出连线插孔 (右侧纯净几何端点) -->
         <div class="port output-port" id="port-out-${n.id}" data-node-id="${n.id}" data-port-type="out"
-             onpointerdown="startConnectWire(event, '${n.id}')" title="导出端 (拖拽出电线)"></div>
+             onpointerdown="startConnectWire(event, '${n.id}')" title="拖出连线"></div>
       </div>
     `;
   }).join('');
@@ -1145,7 +1145,7 @@ function updateAllNodeVoiceSelects() {
     const sel = document.getElementById(`node-voice-sel-${n.id}`);
     if (sel) {
       sel.innerHTML = `
-        <option value="default" ${!n.voiceId ? 'selected' : ''}>全局音色</option>
+        <option value="default" ${!n.voiceId ? 'selected' : ''}>默认音色</option>
         ${state.voices.map(v => `<option value="${v.id}" ${v.id === n.voiceId ? 'selected' : ''}>${escapeHtml(v.name)}</option>`).join('')}
       `;
     }
@@ -1261,7 +1261,7 @@ function renderWires() {
     }
     const badgeTitle = matchingBranches.length > 0
       ? matchingBranches.map(b => `${b.title}\n“${b.full_text}”`).join('\n\n')
-      : '点击剪断电线';
+      : '点击断开连线';
 
     const badgeWidth = badgeLabel ? (badgeLabel.length <= 1 ? 20 : Math.max(20, badgeLabel.length * 6.5 + 8)) : 0;
     const deleteOffset = badgeLabel ? (badgeWidth / 2 + 10) : 0;
@@ -1285,7 +1285,7 @@ function renderWires() {
           </g>
         ` : ''}
 
-        <g class="wire-delete-badge" transform="translate(${midX + deleteOffset}, ${midY})" onclick="deleteWire('${e.from}', '${e.to}')" title="点击剪断电线">
+        <g class="wire-delete-badge" transform="translate(${midX + deleteOffset}, ${midY})" onclick="deleteWire('${e.from}', '${e.to}')" title="点击断开连线">
           <circle cx="0" cy="0" r="8" />
           <text x="0" y="0">×</text>
         </g>
@@ -1364,14 +1364,14 @@ function onPhraseNodeVoiceChange(nodeId, voiceId) {
 async function previewSinglePhrase(nodeId, triggerBtn = null) {
   const node = graphState.nodes.find(n => n.id === nodeId);
   if (!node || !node.text.trim()) {
-    showToast('请先输入短语内容！', 'warning');
+    showToast('请先输入短语内容', 'warning');
     return;
   }
 
   const btn = document.getElementById(`node-listen-btn-${nodeId}`);
   if (btn) {
     btn.disabled = true;
-    btn.innerHTML = `<cgo-icon name="sparkle" size="11"></cgo-icon> 稍候`;
+    btn.innerHTML = `<cgo-icon name="sparkle" size="11"></cgo-icon> 生成中`;
   }
   if (triggerBtn && triggerBtn !== btn) {
     triggerBtn.disabled = true;
@@ -1403,7 +1403,7 @@ async function previewSinglePhrase(nodeId, triggerBtn = null) {
       throw new Error(data.error || data.detail || '生成失败');
     }
   } catch (err) {
-    showToast('试听生成失败：' + err.message, 'danger');
+    showToast('试听失败：' + err.message, 'danger');
   } finally {
     if (btn) {
       btn.disabled = false;
@@ -1585,7 +1585,7 @@ function resolveGraphBranches() {
 
     return {
       id: idx + 1,
-      title: `支路 ${idx + 1} (${pathLabels.join(' ➔ ')})`,
+      title: `支路 ${idx + 1}（${pathLabels.join(' → ')}）`,
       path_labels: pathLabels,
       path_node_ids: p,
       full_text: combinedText,
@@ -1641,7 +1641,7 @@ function renderBranchCards() {
   if (!container) return;
 
   if (graphState.branches.length === 0) {
-    container.innerHTML = `<div class="empty-hint">在左侧搭好电线后，系统将在此列出所有自动检测到的支路</div>`;
+    container.innerHTML = `<div class="empty-hint">在左侧连好短语后，这里会自动列出所有支路</div>`;
     return;
   }
 
@@ -1665,7 +1665,7 @@ function renderBranchCards() {
   }
 
   if (list.length === 0) {
-    container.innerHTML = `<div class="empty-hint">未找到匹配“${escapeHtml(graphState.filterKeyword)}”的支路，请尝试其他关键词</div>`;
+    container.innerHTML = `<div class="empty-hint">没有找到包含“${escapeHtml(graphState.filterKeyword)}”的支路</div>`;
     return;
   }
 
@@ -1684,15 +1684,15 @@ function renderBranchCards() {
         const forkNode = nodeMap[nid];
         forkSectionHtml += `
           <div class="branch-fork-toolbar" onclick="event.stopPropagation()">
-            <span class="fork-indicator-label">分支/开门走向:</span>
-            <select class="branch-fork-select" onchange="setBranchForkTarget(${b.id}, '${nid}', this.value)" title="为此支路独立指定开门方向或下游短语，不影响其他支路">
+            <span class="fork-indicator-label">后续走向：</span>
+            <select class="branch-fork-select" onchange="setBranchForkTarget(${b.id}, '${nid}', this.value)" title="仅调整当前支路的下一句，不影响其他支路">
               ${outs.map(toId => {
           const toN = nodeMap[toId];
           if (!toN) return '';
           const isCurrent = nextInPath === toId;
           return `<option value="${toId}" ${isCurrent ? 'selected' : ''}>${escapeHtml(toN.label)}: ${escapeHtml(toN.text.slice(0, 12))}</option>`;
         }).join('')}
-              <option value="__none__" ${!nextInPath ? 'selected' : ''}>不连接 (在此截断)</option>
+              <option value="__none__" ${!nextInPath ? 'selected' : ''}>到此结束</option>
             </select>
           </div>
         `;
@@ -1704,12 +1704,12 @@ function renderBranchCards() {
            id="branch-item-${b.id}"
            style="--branch-card-color: ${color};"
            onclick="toggleSelectBranch(${b.id})"
-           title="点击在画布上高亮该支路，点击工作区空白处退出高亮">
+           title="点击高亮此支路，点空白处取消">
         
-        <!-- 左侧彩虹轨道色块指示条 -->
+        <!-- 左侧彩虹色块指示条 -->
         <div class="branch-track-indicator" style="background: ${color};"></div>
 
-        <!-- 顶部行：播放按钮、轨道信息、标题与下载操作 -->
+        <!-- 顶部行：播放按钮、支路编号、路径与下载操作 -->
         <div class="branch-card-header-row">
           <div class="branch-card-left-group">
             <button class="branch-quick-play-btn ${!b.audio_url ? 'btn-unready' : ''}" 
@@ -1719,15 +1719,15 @@ function renderBranchCards() {
               <cgo-icon name="play" size="14"></cgo-icon>
             </button>
             <div style="display: flex; align-items: center; gap: 6px; overflow: hidden;">
-              <span class="branch-channel-badge-pill" style="font-size: var(--font-size-base-sub, 12px); font-weight: 700; color: #fff; background: ${color}; padding: 1px 7px; border-radius: 10px; flex-shrink: 0;">轨道 ${b.id}</span>
-              <strong class="branch-title-text" title="${escapeHtml(b.title)}">${escapeHtml(b.title)}</strong>
-              ${isSelected ? `<span style="font-size: 10px; color: ${color}; font-weight: 700; flex-shrink: 0;">● 高亮</span>` : ''}
+              <span class="branch-channel-badge-pill" style="font-size: var(--font-size-base-sub, 12px); font-weight: 700; color: #fff; background: ${color}; padding: 1px 7px; border-radius: 10px; flex-shrink: 0;">支路 ${b.id}</span>
+              <strong class="branch-title-text" title="${escapeHtml(b.title)}">${escapeHtml((b.path_labels || []).join(' → '))}</strong>
+              ${isSelected ? `<span style="font-size: 10px; color: ${color}; font-weight: 700; flex-shrink: 0;">已高亮</span>` : ''}
             </div>
           </div>
 
           <div class="branch-card-actions" onclick="event.stopPropagation()">
-            <button class="branch-tail-cut-btn" onclick="event.stopPropagation(); disconnectBranchTail(${b.id})" title="仅从当前支路断开末尾节点（不影响全网其他支路）">
-              <cgo-icon name="close" size="11"></cgo-icon> 仅断开当前
+            <button class="branch-tail-cut-btn" onclick="event.stopPropagation(); disconnectBranchTail(${b.id})" title="仅从此支路移除最后一句，不影响其他支路">
+              <cgo-icon name="close" size="11"></cgo-icon> 断开末句
             </button>
             ${b.audio_url && b.audio_url !== 'null' ? `
               <a class="cgo-native-dl-btn" href="${apiMediaUrl(b.audio_url)}" download="${escapeHtml(b.title)}.wav">下载</a>
@@ -1804,16 +1804,15 @@ function clearBranchHighlight() {
   renderWires();
 }
 
-// 切换公共短语中继透传模式
+// 切换公共短语配对模式
 function togglePassThroughMode() {
   graphState.passThroughMode = !graphState.passThroughMode;
   const ribbonBtn = document.getElementById('ribbonPassThroughText');
   const drawerBtn = document.getElementById('drawerPassThroughText');
-  const statusText = graphState.passThroughMode ? '中继透传: 开启' : '全组合模式';
-  const drawerStatusText = graphState.passThroughMode ? '中继透传: 已启用 (防组合爆炸)' : '全组合模式 (笛卡尔积组合)';
+  const statusText = graphState.passThroughMode ? '按序对应：开' : '全部组合';
 
   if (ribbonBtn) ribbonBtn.innerText = statusText;
-  if (drawerBtn) drawerBtn.innerText = drawerStatusText;
+  if (drawerBtn) drawerBtn.innerText = statusText;
 
   resolveGraphBranches();
   renderWires();
@@ -1857,7 +1856,7 @@ async function startGraphSynthesis() {
     return;
   }
   if (graphState.branches.length === 0) {
-    showToast('未检测到任何完整的起点到终点支路！请在画布上使用电线连接短语。', 'warning');
+    showToast('还没有可合成的支路，请先在画布上连接短语', 'warning');
     return;
   }
 
@@ -1874,9 +1873,9 @@ async function startGraphSynthesis() {
   const drawerExportBtn = document.getElementById('drawerExportZipBtn');
 
   if (btn) btn.disabled = true;
-  if (btnText) btnText.innerText = '正在批量合成...';
+  if (btnText) btnText.innerText = '合成中...';
   if (progressWrap) progressWrap.classList.remove('hidden');
-  if (progressStep) progressStep.innerText = '正在提交声学拓扑...';
+  if (progressStep) progressStep.innerText = '正在提交合成任务...';
   if (progressPct) progressPct.innerText = '0%';
   if (progressFill) progressFill.style.width = '0%';
   if (exportBtn) exportBtn.disabled = true;
@@ -1913,7 +1912,7 @@ async function startGraphSynthesis() {
 
     const data = await res.json();
     if (!res.ok) {
-      let errMsg = '合成发起失败';
+      let errMsg = '无法开始合成';
       if (typeof data.detail === 'string') {
         errMsg = data.detail;
       } else if (Array.isArray(data.detail)) {
@@ -1948,7 +1947,7 @@ function pollTaskStatus(taskId, { intervalMs = 400, onTick, onCompleted, onError
         failCount++;
         if (failCount >= 8) {
           clearInterval(timer);
-          if (onAbort) onAbort(`状态查询失败 (HTTP ${res.status})`, timer);
+          if (onAbort) onAbort(`查询进度失败（${res.status}）`, timer);
         }
         return;
       }
@@ -2008,7 +2007,7 @@ function pollGraphTask(taskId) {
     },
     onError: (task) => {
       graphState.pollTimer = null;
-      showToast('合成遇到错误：' + (task.error || '未知异常'), 'danger');
+      showToast('合成失败：' + (task.error || '未知错误'), 'danger');
       resetGraphUi(true);
     },
     onAbort: (reason) => {
@@ -2051,7 +2050,7 @@ function playBranchById(branchId) {
   const branch = graphState.branches.find(b => b.id === branchId);
   if (!branch) return;
   if (!branch.audio_url || branch.audio_url === 'null' || branch.audio_url === 'undefined') {
-    showToast(`轨道 ${branchId} 尚未生成音频，请先点击右上角「批量合成支路」按钮完成推理！`, "warning");
+    showToast(`支路 ${branchId} 尚未合成，请先点击「批量合成支路」`, "warning");
     return;
   }
   loadMasterAudio(branch.audio_url, branch.title);
@@ -2061,7 +2060,7 @@ window.playBranchById = playBranchById;
 // 播放支路音频
 function playBranchAudio(audioUrl, title) {
   if (!audioUrl || audioUrl === 'null' || audioUrl === 'undefined' || !audioUrl.trim()) {
-    showToast('该支路尚未合成音频，请先点击「批量合成支路」完成生成！', 'warning');
+    showToast('这条支路尚未合成，请先点击「批量合成支路」', 'warning');
     return;
   }
   loadMasterAudio(audioUrl, title);
@@ -2070,7 +2069,7 @@ function playBranchAudio(audioUrl, title) {
 // 导出所有支路为 ZIP
 function exportGraphZip() {
   if (!graphState.activeTaskId) {
-    showToast('请先完成一次批量支路合成！', 'warning');
+    showToast('请先合成支路音频后再导出', 'warning');
     return;
   }
   const zipUrl = apiMediaUrl(`/api/graph/export-zip/${graphState.activeTaskId}`);
@@ -2091,7 +2090,7 @@ function renderPhrasesTable() {
   if (!tbody) return;
 
   if (graphState.nodes.length === 0) {
-    tbody.innerHTML = `<tr><td colspan="6" style="text-align: center; color: var(--text-light); padding: 30px;">暂无短语数据</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="6" style="text-align: center; color: var(--text-light); padding: 30px;">暂无短语</td></tr>`;
     return;
   }
 

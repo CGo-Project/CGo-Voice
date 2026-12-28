@@ -9,10 +9,12 @@ import importlib.util
 import os
 import re
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
 import threading
+import time
 import types
 import wave
 from pathlib import Path
@@ -23,11 +25,19 @@ import numpy as np
 from vc_config import PLUGINS_DIR
 
 DEFAULT_SEED_VC_DIR = PLUGINS_DIR / "seed-vc"
-ALLOWED_SEED_VC_REPOS = {
+SEED_VC_REPO_CANDIDATES: Tuple[str, ...] = (
     "https://github.com/Plachtaa/seed-vc.git",
-    "https://ghfast.top/https://github.com/Plachtaa/seed-vc.git",
     "https://gh-proxy.com/https://github.com/Plachtaa/seed-vc.git",
-}
+    "https://ghproxy.net/https://github.com/Plachtaa/seed-vc.git",
+    "https://ghfast.top/https://github.com/Plachtaa/seed-vc.git",
+)
+ALLOWED_SEED_VC_REPOS = set(SEED_VC_REPO_CANDIDATES)
+PYPI_INDEX_CANDIDATES: Tuple[str, ...] = (
+    "https://mirrors.aliyun.com/pypi/simple",
+    "https://mirrors.cloud.tencent.com/pypi/simple",
+    "https://pypi.tuna.tsinghua.edu.cn/simple",
+    "https://pypi.org/simple",
+)
 
 _PYTHON_EXE_NAME_RE = re.compile(r"^python(?:\d+(?:\.\d+)*)?(?:\.exe)?$", re.IGNORECASE)
 _SEED_VC_FILTERED_PKGS = {
@@ -189,7 +199,7 @@ def _import_chatterbox_s3gen():
 
     spec = importlib.util.find_spec("chatterbox")
     if spec is None or not spec.submodule_search_locations:
-        raise ImportError("尚未安装内置 Chatterbox-VC 运行时，请在底模管理中心点击一键安装")
+        raise ImportError("Chatterbox-VC 模型尚未安装，请先在「模型管理」中下载")
 
     cb_root = Path(list(spec.submodule_search_locations)[0])
     if "chatterbox" not in sys.modules:
@@ -290,7 +300,7 @@ class ChatterboxVCEngine:
 
         resolved = target_wav.resolve()
         if not resolved.exists():
-            raise FileNotFoundError(f"目标音色参考音频不存在: {resolved}")
+            raise FileNotFoundError("找不到目标音色的参考音频")
         key = (str(resolved), resolved.stat().st_mtime_ns, device)
         if key in self._ref_cache:
             return self._ref_cache[key]
@@ -324,7 +334,7 @@ class ChatterboxVCEngine:
 
         spans = split_audio_chunks(source_wav_16k, self._s3_sr, max_chunk_sec=max_chunk_sec)
         if not spans:
-            raise ValueError("源音频为空，无法执行声线重配")
+            raise ValueError("源音频为空，无法转换")
 
         total = len(spans)
         out_chunks: List[np.ndarray] = []
@@ -335,7 +345,8 @@ class ChatterboxVCEngine:
             for idx, (start, end) in enumerate(spans):
                 if progress_cb:
                     pct = int(10 + (idx / total) * 80)
-                    progress_cb(f"Chatterbox-VC 正在转换第 {idx + 1}/{total} 段...", pct)
+                    msg = f"正在转换第 {idx + 1}/{total} 段..." if total > 1 else "正在转换声线..."
+                    progress_cb(msg, pct)
 
                 seg = np.ascontiguousarray(source_wav_16k[start:end], dtype=np.float32)
                 audio_t = torch.from_numpy(seg).float().to(actual_dev).unsqueeze(0)
@@ -357,7 +368,7 @@ class ChatterboxVCEngine:
                     overlaps_out.append(int(round(ov_in * ratio)))
 
         if progress_cb:
-            progress_cb("正在进行等功率交叉淡化拼接...", 93)
+            progress_cb("正在拼接分段音频..." if total > 1 else "正在导出音频...", 93)
         stitched = stitch_audio_chunks(out_chunks, overlaps_out)
         return stitched, self._s3gen_sr, total
 
@@ -374,15 +385,15 @@ class ChatterboxVCEngine:
         import librosa
 
         if not source_wav.exists():
-            raise FileNotFoundError(f"源音频不存在: {source_wav}")
+            raise FileNotFoundError("找不到源音频文件")
         if not target_wav.exists():
-            raise FileNotFoundError(f"目标音色音频不存在: {target_wav}")
+            raise FileNotFoundError("找不到目标音色音频文件")
 
         if progress_cb:
-            progress_cb("正在读取并重采样源音频...", 5)
+            progress_cb("正在准备音频...", 5)
         source_16k, _ = librosa.load(str(source_wav), sr=self._s3_sr, mono=True)
         if source_16k.size == 0:
-            raise ValueError("源音频为空或无法解码")
+            raise ValueError("源音频为空或格式不受支持")
 
         steps = max(4, min(30, int(n_cfm_timesteps)))
         chunk_sec = max(10.0, min(28.0, float(max_chunk_sec)))
@@ -483,7 +494,7 @@ def get_seed_vc_status(config: Optional[Dict[str, Any]] = None) -> Dict[str, Any
         "ready": installed and python_ready,
         "plugin_dir": str(plugin_dir),
         "python_path": str(py_exe),
-        "license": "GPL-3.0 (外部独立进程隔离)",
+        "license": "GPL-3.0 (独立插件)",
     }
 
 
@@ -524,6 +535,186 @@ def _build_filtered_seed_vc_requirements(plugin_dir: Path) -> Path:
     return filtered_path
 
 
+_RECV_OBJ_RE = re.compile(r"Receiving objects:\s*(\d+)%(?:\s*\([^)]+\))?(?:,\s*([^,\r\n]+))?")
+_RESOLVE_DELTA_RE = re.compile(r"Resolving deltas:\s*(\d+)%")
+
+
+def _run_git_clone_with_progress(
+    repo_url: str,
+    dest_dir: Path,
+    env: Dict[str, str],
+    progress_cb: ProgressCb = None,
+    timeout: int = 360,
+) -> None:
+    """带实时进度解析、低速中断保护与进程组超时的 git clone。"""
+    cmd = [
+        "git",
+        "-c", "http.lowSpeedLimit=1024",
+        "-c", "http.lowSpeedTime=45",
+        "clone",
+        "--depth", "1",
+        "--single-branch",
+        "--progress",
+        repo_url,
+        str(dest_dir),
+    ]
+    proc = subprocess.Popen(
+        cmd,
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.PIPE,
+        env=env,
+        start_new_session=(os.name != "nt"),
+    )
+    timed_out = threading.Event()
+
+    def _on_timeout() -> None:
+        timed_out.set()
+        try:
+            if os.name != "nt":
+                os.killpg(proc.pid, signal.SIGKILL)
+            else:
+                proc.kill()
+        except OSError:
+            pass
+
+    timer = threading.Timer(timeout, _on_timeout)
+    timer.daemon = True
+    timer.start()
+
+    buf = b""
+    tail_lines: List[str] = []
+    last_pct = -1
+    last_emit = 0.0
+
+    def _handle_line(raw_line: bytes) -> None:
+        nonlocal last_pct, last_emit
+        text = raw_line.decode("utf-8", errors="ignore").strip()
+        if not text:
+            return
+        tail_lines.append(text)
+        if len(tail_lines) > 20:
+            del tail_lines[:-20]
+        if not progress_cb:
+            return
+        m_recv = _RECV_OBJ_RE.search(text)
+        if m_recv:
+            raw_pct = max(0, min(100, int(m_recv.group(1))))
+            mapped_pct = 12 + int(round(raw_pct * 0.15))
+            now = time.monotonic()
+            if mapped_pct != last_pct or (now - last_emit) >= 0.8:
+                size_info = (m_recv.group(2) or "").strip()
+                suffix = f" ({size_info})" if size_info else ""
+                progress_cb(f"正在下载 Seed-VC 插件 ({raw_pct}%){suffix}", mapped_pct)
+                last_pct = mapped_pct
+                last_emit = now
+            return
+        m_res = _RESOLVE_DELTA_RE.search(text)
+        if m_res:
+            raw_pct = max(0, min(100, int(m_res.group(1))))
+            mapped_pct = 27 + int(round(raw_pct * 0.03))
+            now = time.monotonic()
+            if mapped_pct != last_pct or (now - last_emit) >= 0.8:
+                progress_cb(f"正在解压 Seed-VC 插件 ({raw_pct}%)", mapped_pct)
+                last_pct = mapped_pct
+                last_emit = now
+
+    try:
+        assert proc.stderr is not None
+        while True:
+            chunk = proc.stderr.read(256)
+            if not chunk:
+                break
+            buf += chunk
+            parts = re.split(rb"[\r\n]+", buf)
+            buf = parts[-1]
+            for part in parts[:-1]:
+                _handle_line(part)
+        if buf:
+            _handle_line(buf)
+        proc.wait()
+    finally:
+        timer.cancel()
+        if proc.stderr is not None:
+            proc.stderr.close()
+        if proc.poll() is None:
+            try:
+                proc.kill()
+            except OSError:
+                pass
+            proc.wait()
+
+    if timed_out.is_set():
+        raise RuntimeError(f"下载超时（已超过 {timeout} 秒），请检查网络或切换镜像源")
+    if proc.returncode != 0:
+        err_tail = " | ".join(tail_lines)[-300:].strip()
+        raise RuntimeError(err_tail or "插件下载失败")
+
+
+def _resolve_pypi_index_candidates(env: Dict[str, str]) -> List[str]:
+    """构建去重后的 PyPI 镜像候选列表：优先用户自定义源，随后依次回退国内外稳定镜像。"""
+    candidates: List[str] = []
+    seen = set()
+
+    def _add(url: str) -> None:
+        clean = (url or "").strip().rstrip("/")
+        if clean and clean not in seen:
+            seen.add(clean)
+            candidates.append(clean)
+
+    for key in ("UV_DEFAULT_INDEX", "PIP_INDEX_URL"):
+        val = (env.get(key) or "").strip()
+        if val:
+            _add(val)
+    for url in PYPI_INDEX_CANDIDATES:
+        _add(url)
+    return candidates
+
+
+def _run_pip_install_with_fallback(
+    py_exe: Path,
+    uv_cmd: Optional[str],
+    pip_args: List[str],
+    env: Dict[str, str],
+    label: str,
+    progress_cb: ProgressCb = None,
+    progress_pct: int = -1,
+    timeout: int = 900,
+) -> None:
+    """使用多镜像自动回退执行 pip / uv pip 安装，避免单个镜像 403/限流导致中断。"""
+    index_candidates = _resolve_pypi_index_candidates(env)
+    last_err = f"{label}失败"
+    for idx, index_url in enumerate(index_candidates):
+        attempt_env = env.copy()
+        attempt_env["PIP_INDEX_URL"] = index_url
+        attempt_env["UV_DEFAULT_INDEX"] = index_url
+        for stale_key in ("UV_INDEX_URL", "UV_INDEX", "PIP_EXTRA_INDEX_URL", "UV_EXTRA_INDEX_URL"):
+            attempt_env.pop(stale_key, None)
+
+        if idx > 0 and progress_cb:
+            host = re.sub(r"^https?://", "", index_url).split("/", 1)[0]
+            progress_cb(f"当前下载源受限，正在切换备用源 ({host})...", progress_pct)
+
+        if uv_cmd:
+            cmd = [uv_cmd, "pip", "install", "--python", str(py_exe), "--default-index", index_url, *pip_args]
+        else:
+            cmd = [str(py_exe), "-m", "pip", "install", "--index-url", index_url, *pip_args]
+
+        res = subprocess.run(
+            cmd,
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            text=True,
+            timeout=timeout,
+            env=attempt_env,
+        )
+        if res.returncode == 0:
+            return
+        last_err = (res.stderr or res.stdout or f"{label}失败").strip()[-300:]
+
+    raise RuntimeError(f"{label}失败：{last_err}")
+
+
 def install_seed_vc_plugin(
     mirror: str = "https://hf-mirror.com",
     repo_url: str = "https://github.com/Plachtaa/seed-vc.git",
@@ -535,7 +726,7 @@ def install_seed_vc_plugin(
     """
     clean_repo = (repo_url or "").strip()
     if clean_repo not in ALLOWED_SEED_VC_REPOS:
-        raise ValueError("不支持的 Seed-VC 仓库地址（仅允许官方或受信任镜像）")
+        raise ValueError("不支持该下载地址，请选择内置的官方源或加速镜像")
 
     PLUGINS_DIR.mkdir(parents=True, exist_ok=True)
     plugin_dir = DEFAULT_SEED_VC_DIR
@@ -543,76 +734,100 @@ def install_seed_vc_plugin(
     uv_cmd = _find_uv_cmd()
 
     env = os.environ.copy()
-    env.setdefault("PIP_INDEX_URL", "https://pypi.tuna.tsinghua.edu.cn/simple")
-    env.setdefault("PIP_EXTRA_INDEX_URL", "https://pypi.org/simple")
+    env.setdefault("PIP_INDEX_URL", PYPI_INDEX_CANDIDATES[0])
     env.setdefault("UV_DEFAULT_INDEX", env["PIP_INDEX_URL"])
     env["GIT_TERMINAL_PROMPT"] = "0"
     env["HF_HUB_DISABLE_TELEMETRY"] = "1"
     if mirror and str(mirror).strip():
         env["HF_ENDPOINT"] = str(mirror).strip()
 
-    # 1. git clone
+    # 1. git clone（使用临时目录并在失败后自动切换镜像重试，避免残留半截 .git 锁死后续安装）
     if not ((plugin_dir / "inference_v2.py").is_file() or (plugin_dir / "inference.py").is_file()):
         if not shutil.which("git"):
-            raise RuntimeError("未检测到 git 命令，请先安装 git 后重试")
-        if progress_cb:
-            progress_cb("正在从仓库拉取 Seed-VC 外挂源码 (plugins/seed-vc)...", 12)
-        if plugin_dir.exists() and not any(plugin_dir.iterdir()):
-            shutil.rmtree(plugin_dir, ignore_errors=True)
-        res = subprocess.run(
-            ["git", "clone", "--depth", "1", clean_repo, str(plugin_dir)],
-            stdin=subprocess.DEVNULL,
-            capture_output=True,
-            text=True,
-            timeout=300,
-            env=env,
-        )
-        if res.returncode != 0:
-            err = (res.stderr or res.stdout or "git clone 失败").strip()[-300:]
-            raise RuntimeError(f"Seed-VC 拉取失败: {err}")
+            raise RuntimeError("未检测到 Git，请先安装 Git 后再重试")
+        candidates = [clean_repo] + [u for u in SEED_VC_REPO_CANDIDATES if u != clean_repo]
+        staging_dir = PLUGINS_DIR / ".seed-vc-installing"
+        last_err = "插件下载失败"
+        cloned_ok = False
+        try:
+            for idx, cand_url in enumerate(candidates):
+                shutil.rmtree(staging_dir, ignore_errors=True)
+                if progress_cb:
+                    if idx == 0:
+                        progress_cb("正在下载 Seed-VC 插件...", 12)
+                    else:
+                        progress_cb("默认线路下载失败，正在切换加速镜像重试...", 12)
+                try:
+                    _run_git_clone_with_progress(
+                        cand_url,
+                        staging_dir,
+                        env=env,
+                        progress_cb=progress_cb,
+                        timeout=360,
+                    )
+                    if not ((staging_dir / "inference_v2.py").is_file() or (staging_dir / "inference.py").is_file()):
+                        raise RuntimeError("下载的插件文件不完整，请重试")
+                    if plugin_dir.exists():
+                        shutil.rmtree(plugin_dir, ignore_errors=True)
+                    shutil.move(str(staging_dir), str(plugin_dir))
+                    cloned_ok = True
+                    break
+                except Exception as exc:
+                    last_err = str(exc).strip()[-300:] or "插件下载失败"
+                    shutil.rmtree(staging_dir, ignore_errors=True)
+        finally:
+            if not cloned_ok:
+                shutil.rmtree(staging_dir, ignore_errors=True)
+        if not cloned_ok:
+            raise RuntimeError(f"Seed-VC 下载失败：{last_err}")
 
-    # 2. 创建独立隔离虚拟环境
+    # 2. 创建独立虚拟环境
     if not py_exe.is_file():
         if progress_cb:
-            progress_cb("正在创建独立隔离环境 (plugins/seed-vc/.venv)...", 32)
+            progress_cb("正在创建独立运行环境...", 32)
         venv_dir = plugin_dir / ".venv"
         if uv_cmd:
-            cmd = [uv_cmd, "venv", "--python", "3.10", str(venv_dir)]
+            py_target = sys.executable if sys.version_info[:2] == (3, 10) else "3.10"
+            cmd = [uv_cmd, "venv", "--python", py_target, str(venv_dir)]
         else:
             cmd = [sys.executable, "-m", "venv", str(venv_dir)]
         res = subprocess.run(cmd, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=180, env=env)
         if res.returncode != 0:
-            err = (res.stderr or res.stdout or "venv 创建失败").strip()[-300:]
-            raise RuntimeError(f"Seed-VC 隔离环境创建失败: {err}")
+            err = (res.stderr or res.stdout or "运行环境创建失败").strip()[-300:]
+            raise RuntimeError(f"创建运行环境失败：{err}")
 
-    # 3. 安装 PyTorch（不锁死版本，兼容 CUDA / MPS / CPU）
+    # 3. 安装 PyTorch（不锁死版本，兼容 CUDA / MPS / CPU；支持镜像 403 自动回退）
     if progress_cb:
-        progress_cb("正在为外挂环境安装 PyTorch 计算底座...", 48)
-    if uv_cmd:
-        torch_cmd = [uv_cmd, "pip", "install", "--python", str(py_exe), "torch", "torchaudio"]
-    else:
-        torch_cmd = [str(py_exe), "-m", "pip", "install", "torch", "torchaudio"]
-    res_torch = subprocess.run(torch_cmd, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=900, env=env)
-    if res_torch.returncode != 0:
-        err = (res_torch.stderr or res_torch.stdout or "PyTorch 安装失败").strip()[-300:]
-        raise RuntimeError(f"Seed-VC PyTorch 安装失败: {err}")
+        progress_cb("正在安装核心计算组件 (PyTorch)...", 48)
+    _run_pip_install_with_fallback(
+        py_exe=py_exe,
+        uv_cmd=uv_cmd,
+        pip_args=["torch", "torchaudio"],
+        env=env,
+        label="Seed-VC PyTorch 安装",
+        progress_cb=progress_cb,
+        progress_pct=48,
+        timeout=900,
+    )
 
-    # 4. 安装过滤后的推理依赖
+    # 4. 安装过滤后的插件依赖
     if progress_cb:
-        progress_cb("正在安装 Seed-VC 推理依赖...", 72)
+        progress_cb("正在安装插件所需组件...", 72)
     req_file = _build_filtered_seed_vc_requirements(plugin_dir)
-    if uv_cmd:
-        dep_cmd = [uv_cmd, "pip", "install", "--python", str(py_exe), "-r", str(req_file)]
-    else:
-        dep_cmd = [str(py_exe), "-m", "pip", "install", "-r", str(req_file)]
-    res_dep = subprocess.run(dep_cmd, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=900, env=env)
-    if res_dep.returncode != 0:
-        err = (res_dep.stderr or res_dep.stdout or "依赖安装失败").strip()[-300:]
-        raise RuntimeError(f"Seed-VC 依赖安装失败: {err}")
+    _run_pip_install_with_fallback(
+        py_exe=py_exe,
+        uv_cmd=uv_cmd,
+        pip_args=["-r", str(req_file)],
+        env=env,
+        label="Seed-VC 依赖安装",
+        progress_cb=progress_cb,
+        progress_pct=72,
+        timeout=900,
+    )
 
     # 5. 验证核心依赖可导入
     if progress_cb:
-        progress_cb("正在校验外挂环境可用性...", 92)
+        progress_cb("正在检查运行环境...", 92)
     chk = subprocess.run(
         [str(py_exe), "-c", "import torch, torchaudio, yaml, soundfile, hydra"],
         stdin=subprocess.DEVNULL,
@@ -622,12 +837,12 @@ def install_seed_vc_plugin(
         env=env,
     )
     if chk.returncode != 0:
-        err = (chk.stderr or chk.stdout or "环境校验失败").strip()[-300:]
-        raise RuntimeError(f"Seed-VC 环境校验未通过: {err}")
+        err = (chk.stderr or chk.stdout or "环境检查失败").strip()[-300:]
+        raise RuntimeError(f"Seed-VC 环境检查未通过：{err}")
 
     status = get_seed_vc_status({"seed_vc_plugin_dir": str(plugin_dir), "seed_vc_python": str(py_exe)})
     if progress_cb:
-        progress_cb("Seed-VC 外挂插件安装完成（首次转换时将自动下载模型权重）！", 100)
+        progress_cb("Seed-VC 插件安装完成，首次使用时将自动下载模型", 100)
     return status
 
 
@@ -671,7 +886,7 @@ def build_seed_vc_command(
         ]
 
     if not has_v1:
-        raise FileNotFoundError(f"Seed-VC 目录中未找到 inference_v2.py 或 inference.py: {plugin_dir}")
+        raise FileNotFoundError("Seed-VC 插件目录不完整，缺少主程序文件")
 
     return [
         str(py_exe),
@@ -689,6 +904,34 @@ def build_seed_vc_command(
     ]
 
 
+_HF_ENDPOINT_ERROR_MARKERS = (
+    "couldn't connect to",
+    "localentrynotfounderror",
+    "offline mode",
+    "maxretryerror",
+    "connectionerror",
+    "connecttimeout",
+    "readtimeout",
+    "proxyerror",
+    "sslerror",
+    "308 permanent redirect",
+    "huggingface_hub.errors",
+    "failed to resolve",
+)
+
+
+def _is_hf_endpoint_error(text: str) -> bool:
+    low = (text or "").lower()
+    return any(marker in low for marker in _HF_ENDPOINT_ERROR_MARKERS)
+
+
+def _resolve_hf_endpoint_candidates(primary_endpoint: str) -> List[str]:
+    clean = (primary_endpoint or "").strip().rstrip("/")
+    if not clean or clean == "https://huggingface.co":
+        return ["https://huggingface.co", "https://hf-mirror.com"]
+    return [clean, "https://huggingface.co"]
+
+
 def convert_seed_vc(
     source_wav: Path,
     target_wav: Path,
@@ -701,7 +944,7 @@ def convert_seed_vc(
     """通过独立子进程调用外部 Seed-VC 插件执行声线重配。"""
     status = get_seed_vc_status(config)
     if not status["ready"]:
-        raise RuntimeError("Seed-VC 外挂尚未就绪，请先在「外挂配置」中一键安装或绑定本地环境")
+        raise RuntimeError("Seed-VC 插件尚未就绪，请先在插件设置中安装或指定本地路径")
 
     plugin_dir = Path(status["plugin_dir"])
     py_exe = Path(status["python_path"])
@@ -709,16 +952,20 @@ def convert_seed_vc(
     env = os.environ.copy()
     env.setdefault("HF_ENDPOINT", os.environ.get("HF_ENDPOINT", "https://hf-mirror.com"))
     env["PYTORCH_ENABLE_MPS_FALLBACK"] = "1"
+    env.setdefault("TORCH_FORCE_NO_WEIGHTS_ONLY_LOAD", "1")
     env["GIT_TERMINAL_PROMPT"] = "0"
     env["HF_HUB_DISABLE_TELEMETRY"] = "1"
     if ffmpeg_dir:
         env["PATH"] = str(ffmpeg_dir) + os.pathsep + env.get("PATH", "")
 
-    def _run_cmd(cmd: List[str]) -> subprocess.CompletedProcess:
+    hf_candidates = _resolve_hf_endpoint_candidates(env.get("HF_ENDPOINT", "https://hf-mirror.com"))
+    active_env = dict(env, HF_ENDPOINT=hf_candidates[0])
+
+    def _run_cmd(cmd: List[str], run_env: Dict[str, str]) -> subprocess.CompletedProcess:
         return subprocess.run(
             cmd,
             cwd=str(plugin_dir),
-            env=env,
+            env=run_env,
             stdin=subprocess.DEVNULL,
             shell=False,
             capture_output=True,
@@ -731,10 +978,22 @@ def convert_seed_vc(
         cmd = build_seed_vc_command(plugin_dir, py_exe, source_wav, target_wav, out_dir, config, hw)
         is_v2_cmd = "inference_v2.py" in cmd[1]
         if progress_cb:
-            mode_label = "Seed-VC v2" if is_v2_cmd else "Seed-VC v1 (F0)"
-            progress_cb(f"正在调用外挂子进程 ({mode_label}) 转换声线...", 30)
+            mode_label = "Seed-VC v2" if is_v2_cmd else "Seed-VC v1"
+            progress_cb(f"正在使用 {mode_label} 转换声线...", 30)
 
-        res = _run_cmd(cmd)
+        res = _run_cmd(cmd, active_env)
+        if (
+            res.returncode != 0
+            and len(hf_candidates) > 1
+            and _is_hf_endpoint_error(f"{res.stderr}\n{res.stdout}")
+        ):
+            prev_ep, next_ep = hf_candidates[0], hf_candidates[1]
+            active_env = dict(env, HF_ENDPOINT=next_ep)
+            print(f"[CGo Voice · Seed-VC] HF 端点 {prev_ep} 连接异常，自动切换至 {next_ep} 重试...")
+            if progress_cb:
+                progress_cb(f"HF 镜像节点暂不可用，正在自动切换至 {next_ep} 下载模型并重试...", 35)
+            res = _run_cmd(cmd, active_env)
+
         # CPU 环境上 inference_v2.py 上游硬编码 float16，若失败且存在 inference.py 则自动回退 --fp16 False
         if (
             res.returncode != 0
@@ -746,20 +1005,20 @@ def convert_seed_vc(
             if any(k in combined_err for k in ("half", "float16", "fp16", "not implemented for 'half'")):
                 print("[CGo Voice · Seed-VC] CPU 不支持 v2 float16，自动回退至 v1 --fp16 False")
                 if progress_cb:
-                    progress_cb("CPU 不支持 v2 FP16，正在自动回退至 Seed-VC v1 (FP32)...", 45)
+                    progress_cb("当前 CPU 不支持 v2 模式，已自动切换至兼容模式继续转换...", 45)
                 fb_params = dict(config)
                 fb_params["seed_vc_mode"] = "v1_f0"
                 cmd = build_seed_vc_command(plugin_dir, py_exe, source_wav, target_wav, out_dir, fb_params, hw)
-                res = _run_cmd(cmd)
+                res = _run_cmd(cmd, active_env)
                 is_v2_cmd = False
 
         if res.returncode != 0:
             tail = ((res.stderr or "") + "\n" + (res.stdout or "")).strip()[-600:]
-            raise RuntimeError(f"Seed-VC 外挂推理失败 (code={res.returncode}): {tail}")
+            raise RuntimeError(f"Seed-VC 转换失败：{tail}")
 
         wavs = sorted(out_dir.glob("*.wav"), key=lambda p: p.stat().st_mtime, reverse=True)
         if not wavs:
-            raise RuntimeError("Seed-VC 外挂执行完成，但未生成输出 WAV 文件")
+            raise RuntimeError("Seed-VC 未生成音频文件，请检查插件配置后重试")
 
         output_wav.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(wavs[0], output_wav)
@@ -774,7 +1033,7 @@ def convert_seed_vc(
         pass
 
     if progress_cb:
-        progress_cb("Seed-VC 外挂声线重配完成", 100)
+        progress_cb("声线转换完成", 100)
     return {
         "engine": "seed-vc",
         "mode": "v2" if is_v2_cmd else "v1_f0",

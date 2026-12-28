@@ -28,25 +28,25 @@
 
   const TEMPLATE_VARIABLES = Object.freeze([
     { key: 'next.cn', label: '下一站名（中文）', shortLabel: '下一站名', lang: 'zh', sample: '草桥' },
-    { key: 'next.en', label: '下一站名（英文）', shortLabel: 'Next Station', lang: 'en', sample: 'Caoqiao' },
+    { key: 'next.en', label: '下一站名（英文）', shortLabel: '下一站（英）', lang: 'en', sample: 'Caoqiao' },
     { key: 'current.cn', label: '当前站名（中文）', shortLabel: '当前站名', lang: 'zh', sample: '大兴新城' },
-    { key: 'current.en', label: '当前站名（英文）', shortLabel: 'Current Station', lang: 'en', sample: 'Daxing Xincheng' },
+    { key: 'current.en', label: '当前站名（英文）', shortLabel: '当前站（英）', lang: 'en', sample: 'Daxing Xincheng' },
     { key: 'next.transfers', label: '下一站换乘线路（中文）', shortLabel: '下站换乘', lang: 'zh', sample: '10号线、19号线' },
-    { key: 'next.transfersEn', label: '下一站换乘线路（英文）', shortLabel: 'Next Transfers', lang: 'en', sample: 'Line 10, Line 19' },
-    { key: 'current.transfers', label: '本站换乘线路（中文）', shortLabel: '本站换乘', lang: 'zh', sample: '10号线' },
-    { key: 'current.transfersEn', label: '本站换乘线路（英文）', shortLabel: 'Curr Transfers', lang: 'en', sample: 'Line 10' },
+    { key: 'next.transfersEn', label: '下一站换乘线路（英文）', shortLabel: '下站换乘（英）', lang: 'en', sample: 'Line 10, Line 19' },
+    { key: 'current.transfers', label: '当前站换乘线路（中文）', shortLabel: '本站换乘', lang: 'zh', sample: '10号线' },
+    { key: 'current.transfersEn', label: '当前站换乘线路（英文）', shortLabel: '本站换乘（英）', lang: 'en', sample: 'Line 10' },
     { key: 'doorSideCn', label: '开门侧（中文）', shortLabel: '开门侧', lang: 'zh', sample: '左侧车门' },
-    { key: 'doorSideEn', label: '开门侧（英文）', shortLabel: 'Door Side', lang: 'en', sample: 'left side' },
+    { key: 'doorSideEn', label: '开门侧（英文）', shortLabel: '开门侧（英）', lang: 'en', sample: 'left side' },
     { key: 'terminus.cn', label: '终点站名（中文）', shortLabel: '终点站', lang: 'zh', sample: '大兴机场' },
-    { key: 'terminus.en', label: '终点站名（英文）', shortLabel: 'Terminus', lang: 'en', sample: 'Daxing Airport' },
+    { key: 'terminus.en', label: '终点站名（英文）', shortLabel: '终点站（英）', lang: 'en', sample: 'Daxing Airport' },
     { key: 'line.cn', label: '线路名称（中文）', shortLabel: '线路名', lang: 'zh', sample: '大兴机场线' },
-    { key: 'line.en', label: '线路名称（英文）', shortLabel: 'Line Name', lang: 'en', sample: 'Daxing Airport Express' },
+    { key: 'line.en', label: '线路名称（英文）', shortLabel: '线路名（英）', lang: 'en', sample: 'Daxing Airport Express' },
   ]);
 
   const TEMPLATE_CONDITIONS = Object.freeze([
     {
       key: 'next.transfers',
-      label: '下一站可换乘',
+      label: '下一站有换乘',
       defaultThen: [
         { type: 'text', value: '换乘 ' },
         { type: 'var', key: 'next.transfers' },
@@ -60,7 +60,7 @@
     },
     {
       key: 'next.transfersEn',
-      label: '下一站可换乘（英文）',
+      label: '下一站有换乘（英文）',
       defaultThen: [
         { type: 'text', value: ' Change here for ' },
         { type: 'var', key: 'next.transfersEn' },
@@ -69,7 +69,7 @@
     },
     {
       key: 'current.transfers',
-      label: '本站可换乘',
+      label: '本站有换乘',
       defaultThen: [
         { type: 'text', value: '换乘 ' },
         { type: 'var', key: 'current.transfers' },
@@ -80,7 +80,7 @@
     },
     {
       key: 'current.transfersEn',
-      label: '本站可换乘（英文）',
+      label: '本站有换乘（英文）',
       defaultThen: [
         { type: 'text', value: ' Transfer to ' },
         { type: 'var', key: 'current.transfersEn' },
@@ -95,19 +95,19 @@
     },
     {
       key: 'isDoorLeft',
-      label: '左侧车门开启',
+      label: '开左侧车门',
       defaultThen: [{ type: 'text', value: '请从左侧车门下车。' }],
       defaultThenEn: [{ type: 'text', value: ' Doors will open on the left.' }],
     },
     {
       key: 'isDoorRight',
-      label: '右侧车门开启',
+      label: '开右侧车门',
       defaultThen: [{ type: 'text', value: '请从右侧车门下车。' }],
       defaultThenEn: [{ type: 'text', value: ' Doors will open on the right.' }],
     },
     {
       key: 'isDoorBoth',
-      label: '双侧车门开启',
+      label: '开双侧车门',
       defaultThen: [{ type: 'text', value: '两侧车门将打开，请注意安全。' }],
       defaultThenEn: [{ type: 'text', value: ' Doors will open on both sides.' }],
     },
@@ -263,15 +263,15 @@
         depth += 1;
         if (!knownKeys.has(canonicalizeKey(m[2]))) warnings.push(`未知条件：${m[2]}`);
       } else if (head === 'else') {
-        if (depth === 0) warnings.push('存在孤立的 {{else}}');
+        if (depth === 0) warnings.push('{{else}} 缺少对应的 {{#if}}');
       } else if (head === '/if') {
-        if (depth === 0) warnings.push('存在多余的 {{/if}}');
+        if (depth === 0) warnings.push('多余的结束标记 {{/if}}');
         else depth -= 1;
       } else if (m[3] && !knownKeys.has(canonicalizeKey(m[3]))) {
         warnings.push(`未知变量：${m[3]}`);
       }
     }
-    if (depth > 0) warnings.push(`有 ${depth} 个条件块缺少 {{/if}}`);
+    if (depth > 0) warnings.push(`有 ${depth} 个条件未闭合，缺少 {{/if}}`);
     return { valid: warnings.length === 0, warnings };
   }
 
@@ -412,7 +412,7 @@
       const id = `tpl_${kind}_${sharedTextNodeMap.size + 1}`;
       const node = {
         id,
-        label: kind === 'static' ? `固定段: ${clean.slice(0, 10)}` : `变量: ${clean.slice(0, 12)}`,
+        label: kind === 'static' ? `固定${sharedTextNodeMap.size + 1}` : clean.slice(0, 8),
         text: clean,
         voiceId,
         speed: null,
@@ -568,7 +568,7 @@
     const varLabel = (k) => TEMPLATE_VARIABLES.find((v) => v.key === k)?.shortLabel || k;
     const list = Array.isArray(nodes) ? nodes : [];
     if (!list.length) {
-      return '<span class="tpl-builder-empty">空，点击下方按钮拼装积木</span>';
+      return '<span class="tpl-builder-empty">暂无内容，点击下方按钮添加片段</span>';
     }
     return list.map((node, idx) => {
       const p = pathPrefix ? `${pathPrefix}.${idx}` : `${idx}`;
@@ -576,8 +576,8 @@
       if (node.type === 'text') {
         const sz = Math.max(5, Math.min(28, String(node.value || '').length + 2));
         return `<span class="tpl-chip is-text">
-          <input type="text" class="tpl-chip-input" data-tb-text="${p}" value="${escHtml(node.value || '')}" size="${sz}" aria-label="文本段">
-          <button type="button" class="tpl-chip-del" data-tb-del="${p}" title="删除文本段" aria-label="删除文本段"><cgo-icon name="close" size="11"></cgo-icon></button>
+          <input type="text" class="tpl-chip-input" data-tb-text="${p}" value="${escHtml(node.value || '')}" size="${sz}" aria-label="文本">
+          <button type="button" class="tpl-chip-del" data-tb-del="${p}" title="删除文本" aria-label="删除文本"><cgo-icon name="close" size="11"></cgo-icon></button>
         </span>`;
       }
       if (node.type === 'var') {
@@ -597,8 +597,8 @@
               <select class="cgo-native-input tpl-cond-select" data-tb-cond="${p}" aria-label="选择条件">${condOpts}</select>
             </span>
             <span class="tpl-cond-actions">
-              <button type="button" class="tpl-add-btn" data-tb-toggle-else="${p}">${hasElse ? '删否则' : '加否则'}</button>
-              <button type="button" class="tpl-chip-del" data-tb-del="${p}" title="删除条件块" aria-label="删除条件块"><cgo-icon name="close" size="12"></cgo-icon></button>
+              <button type="button" class="tpl-add-btn" data-tb-toggle-else="${p}">${hasElse ? '移除否则' : '添加否则'}</button>
+              <button type="button" class="tpl-chip-del" data-tb-del="${p}" title="删除此条件" aria-label="删除此条件"><cgo-icon name="close" size="12"></cgo-icon></button>
             </span>
           </div>
           <div class="tpl-branch-lbl">满足条件时播报：</div>
@@ -650,7 +650,7 @@
 
     const varBtns = TEMPLATE_VARIABLES
       .filter((v) => v.lang === (isEnSlot ? 'en' : 'zh'))
-      .map((v) => `<button type="button" class="tpl-add-btn" data-tb-add-var="" data-var-key="${escHtml(v.key)}" title="插入 {{${escHtml(v.key)}}}"><cgo-icon name="tag" size="11"></cgo-icon><span>${escHtml(v.shortLabel)}</span></button>`)
+      .map((v) => `<button type="button" class="tpl-add-btn" data-tb-add-var="" data-var-key="${escHtml(v.key)}" title="插入${escHtml(v.label)}"><cgo-icon name="tag" size="11"></cgo-icon><span>${escHtml(v.shortLabel)}</span></button>`)
       .join('');
     const transferCondKey = slotKey.startsWith('arrived')
       ? (isEnSlot ? 'current.transfersEn' : 'current.transfers')
@@ -669,21 +669,21 @@
               <select id="tbPresetSelect" class="cgo-native-input tpl-preset-select" aria-label="选择话术预设">
                 ${TEMPLATE_PRESETS.map((p) => `<option value="${escHtml(p.id)}">${escHtml(p.label)}</option>`).join('')}
               </select>
-              <button type="button" class="tpl-add-btn" id="tbApplyPresetBtn">套用预设</button>
+              <button type="button" class="tpl-add-btn" id="tbApplyPresetBtn">应用预设</button>
             </div>
             <div class="tpl-mode-seg" role="group" aria-label="编辑模式">
-              <button type="button" class="tpl-mode-btn${builderState.mode === 'visual' ? ' is-active' : ''}" data-tb-mode="visual" aria-pressed="${builderState.mode === 'visual'}">可视化拼装</button>
-              <button type="button" class="tpl-mode-btn${builderState.mode === 'source' ? ' is-active' : ''}" data-tb-mode="source" aria-pressed="${builderState.mode === 'source'}">源码</button>
+              <button type="button" class="tpl-mode-btn${builderState.mode === 'visual' ? ' is-active' : ''}" data-tb-mode="visual" aria-pressed="${builderState.mode === 'visual'}">可视化编辑</button>
+              <button type="button" class="tpl-mode-btn${builderState.mode === 'source' ? ' is-active' : ''}" data-tb-mode="source" aria-pressed="${builderState.mode === 'source'}">模板源码</button>
             </div>
           </div>
 
           ${builderState.mode === 'visual' ? `
             <div class="tpl-flow tpl-flow-root">${renderBlockFlowHtml(ast, '', isEnSlot)}</div>
-            <div class="tpl-palette" role="toolbar" aria-label="点击按钮插入积木">
+            <div class="tpl-palette" role="toolbar" aria-label="插入播报片段">
               <button type="button" class="tpl-add-btn" data-tb-add-text=""><cgo-icon name="add" size="11"></cgo-icon><span>文本</span></button>
               ${varBtns}
-              <button type="button" class="tpl-add-btn is-cond" data-tb-add-cond="${transferCondKey}"><cgo-icon name="puzzle" size="11"></cgo-icon><span>若有换乘</span></button>
-              <button type="button" class="tpl-add-btn is-cond" data-tb-add-cond="isTerminus"><cgo-icon name="puzzle" size="11"></cgo-icon><span>若为终点</span></button>
+              <button type="button" class="tpl-add-btn is-cond" data-tb-add-cond="${transferCondKey}"><cgo-icon name="puzzle" size="11"></cgo-icon><span>有换乘时</span></button>
+              <button type="button" class="tpl-add-btn is-cond" data-tb-add-cond="isTerminus"><cgo-icon name="puzzle" size="11"></cgo-icon><span>终点站时</span></button>
               <button type="button" class="tpl-add-btn is-cond" data-tb-add-cond="isDoorLeft"><cgo-icon name="puzzle" size="11"></cgo-icon><span>按开门侧</span></button>
             </div>
           ` : `
@@ -692,9 +692,9 @@
 
           <div class="tpl-preview-box">
             <div class="tpl-preview-head">
-              <strong>实时成句预览</strong>
+              <strong>播报预览</strong>
               <span class="tpl-sim-switches">
-                <button type="button" class="tpl-add-btn${builderState.simTransfer === 'auto' ? ' is-cond' : ''}" data-tb-sim-tsf="auto">按真实站</button>
+                <button type="button" class="tpl-add-btn${builderState.simTransfer === 'auto' ? ' is-cond' : ''}" data-tb-sim-tsf="auto">按站点清单</button>
                 <button type="button" class="tpl-add-btn${builderState.simTransfer === 'with' ? ' is-cond' : ''}" data-tb-sim-tsf="with">有换乘</button>
                 <button type="button" class="tpl-add-btn${builderState.simTransfer === 'without' ? ' is-cond' : ''}" data-tb-sim-tsf="without">无换乘</button>
                 <button type="button" class="tpl-add-btn${builderState.simTerminus ? ' is-cond' : ''}" id="tbSimTermBtn">终点站</button>
@@ -707,20 +707,20 @@
 
         <div class="tpl-builder-col">
           <div class="tpl-builder-bar">
-            <strong>线路站点清单（每行：站名, 英文, 换乘, 开门侧）</strong>
+            <strong>线路站点清单</strong>
             <span class="tpl-cond-actions">
-              <button type="button" class="tpl-add-btn" id="tbLoadSampleStations">样例线路</button>
-              ${builderState.importedMeta ? '<button type="button" class="tpl-add-btn is-cond" id="tbLoadImportedStations">载入 TrainLCD 数据</button>' : ''}
+              <button type="button" class="tpl-add-btn" id="tbLoadSampleStations">填入示例</button>
+              ${builderState.importedMeta ? '<button type="button" class="tpl-add-btn is-cond" id="tbLoadImportedStations">载入 TrainLCD 站点</button>' : ''}
             </span>
           </div>
-          <textarea id="tbStationsTextarea" class="cgo-native-input tpl-stations-ta" rows="10" placeholder="站名, 英文名, 换乘线路(顿号分隔), left/right/both">${escHtml(builderState.stationsText)}</textarea>
+          <textarea id="tbStationsTextarea" class="cgo-native-input tpl-stations-ta" rows="10" placeholder="每行一站：站名, 英文名, 换乘线路（顿号隔开）, 开门侧（left/right/both）">${escHtml(builderState.stationsText)}</textarea>
           <div class="tpl-builder-hint">
             <cgo-icon name="sparkle" size="13"></cgo-icon>
-            <span>生成后将自动复用相同的固定播报短语节点，并仅在满足条件（如有换乘）时连接对应分支。</span>
+            <span>相同的固定播报会自动合并复用，条件分支只连给符合条件的车站。</span>
           </div>
           <div class="tpl-builder-footer">
             <cgo-button variant="secondary" size="sm" onclick="closeTemplateBuilderModal()">取消</cgo-button>
-            <cgo-button variant="primary" size="sm" icon="route" id="tbGenerateGraphBtn">一键生成连线拓扑到画布</cgo-button>
+            <cgo-button variant="primary" size="sm" icon="route" id="tbGenerateGraphBtn">生成到画布</cgo-button>
           </div>
         </div>
       </div>
@@ -906,14 +906,14 @@
         slotKey: builderState.activeSlot,
       });
       if (typeof global.loadGraphFromJson === 'function') {
-        global.loadGraphFromJson(compiled);
+        global.loadGraphFromJson(compiled, { silent: true });
         if (typeof global.autoLayoutNodes === 'function') global.autoLayoutNodes();
         if (typeof global.resolveGraphBranches === 'function') global.resolveGraphBranches();
         if (typeof global.renderPhrasesTable === 'function') global.renderPhrasesTable();
       }
       closeTemplateBuilderModal();
       const bCount = Object.keys(compiled.voicelines || {}).length;
-      global.showToast?.(`已按条件模板生成 ${compiled.nodes.length} 个短语节点与 ${bCount} 条播报支路`, 'success');
+      global.showToast?.(`已生成 ${compiled.nodes.length} 个短语、${bCount} 条支路`, 'success');
     });
   }
 

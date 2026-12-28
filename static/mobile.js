@@ -132,7 +132,7 @@ function _bindDelegatedClickHandlers() {
       const id = btn.dataset.draftId;
       const action = btn.dataset.draftAction;
       if (action === 'import') importMobilePathDraft(id);
-      else if (action === 'play') loadMasterAudio(btn.dataset.audioUrl, btn.dataset.draftTitle || '补录干声');
+      else if (action === 'play') loadMasterAudio(btn.dataset.audioUrl, btn.dataset.draftTitle || '补录录音');
       else if (action === 'send-vc') sendMobileDraftToVc(id);
       else if (action === 'delete') deleteMobileDraft(id);
     });
@@ -260,7 +260,7 @@ const mobileRecorder = createRecorderController({
   canStart: () => {
     if (!window.isSecureContext || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
       document.getElementById('mobileMicFallbackTip')?.classList.remove('hidden');
-      showToast('当前非 HTTPS 环境无法网页录音，请点下方「系统录音」', 'warning');
+      showToast('当前页面不支持网页直接录音，请点击下方「系统录音」', 'warning');
       return false;
     }
     return true;
@@ -268,7 +268,7 @@ const mobileRecorder = createRecorderController({
   onStart: () => {
     document.getElementById('mobileRecordBtn')?.classList.add('recording');
     const hint = document.getElementById('mobileRecordHint');
-    if (hint) hint.innerText = '正在采音中，建议录制 3~10 秒后点击停止';
+    if (hint) hint.innerText = '正在录音，建议录 3~10 秒后点击停止';
   },
   onStop: () => {
     document.getElementById('mobileRecordBtn')?.classList.remove('recording');
@@ -280,7 +280,7 @@ const mobileRecorder = createRecorderController({
   onCaptured: (blob) => {
     _setMobileCaptureBlob(blob);
     const hint = document.getElementById('mobileRecordHint');
-    if (hint) hint.innerText = '采音已完成，可下方试听或识词后上传';
+    if (hint) hint.innerText = '录音完成，可在下方试听或识别台词后上传';
   },
   onError: (e) => showToast('麦克风启动失败：' + e.message, 'danger')
 });
@@ -306,11 +306,11 @@ async function mobileAutoTranscribe(mode) {
     return;
   }
   if (!window.systemHardwareInfo) {
-    showToast('AI 识词需要连接算力计算机', 'warning');
+    showToast('自动识别台词需要先连接电脑端服务', 'warning');
     return;
   }
   const targetEl = document.getElementById(mode === 'redub' ? 'mobileRedubTranscript' : 'mobileClonePrompt');
-  if (targetEl) targetEl.placeholder = '正在调用 FunASR 识别台词...';
+  if (targetEl) targetEl.placeholder = '正在识别语音内容…';
   try {
     const fd = new FormData();
     const ext = _getBlobExtension(mobileState.capturedBlob);
@@ -321,15 +321,15 @@ async function mobileAutoTranscribe(mode) {
       if (targetEl) targetEl.value = data.text;
       showToast('台词识别完成', 'success');
     } else {
-      showToast(data.detail || data.error || '未能识别出有效台词', 'warning');
+      showToast(data.detail || data.error || '未识别出文字内容', 'warning');
     }
   } catch (e) {
-    showToast('识别请求失败：' + e.message, 'danger');
+    showToast('识别失败：' + e.message, 'danger');
   }
 }
 window.mobileAutoTranscribe = mobileAutoTranscribe;
 
-// IndexedDB 离线采音暂存队列（连接复用缓存）
+// IndexedDB 本地离线暂存（连接复用缓存）
 const mobileQueueDB = {
   _dbPromise: null,
   open() {
@@ -337,7 +337,7 @@ const mobileQueueDB = {
     this._dbPromise = new Promise((resolve, reject) => {
       if (!window.indexedDB) {
         this._dbPromise = null;
-        reject(new Error('当前浏览器不支持 IndexedDB'));
+        reject(new Error('当前浏览器不支持本地离线存储'));
         return;
       }
       const req = indexedDB.open('cgo_voice_companion', 1);
@@ -408,9 +408,9 @@ async function renderMobileQueue() {
         <div class="mobile-voice-item-main">
           <div class="mobile-voice-item-name">
             <span>${escapeHtml(item.title)}</span>
-            <cgo-badge variant="${item.mode === 'clone' ? 'info' : 'warning'}">${item.mode === 'clone' ? '克隆音色' : '补录干声'}</cgo-badge>
+            <cgo-badge variant="${item.mode === 'clone' ? 'info' : 'warning'}">${item.mode === 'clone' ? '克隆音色' : '补录录音'}</cgo-badge>
           </div>
-          <div class="mobile-voice-item-prompt">${escapeHtml(item.text || '暂无台词备注')}</div>
+          <div class="mobile-voice-item-prompt">${escapeHtml(item.text || '未填写台词')}</div>
         </div>
         <div class="mobile-path-block-actions">
           <button type="button" class="mobile-icon-btn" data-queue-action="play" data-id="${escapeHtml(item.id)}" aria-label="试听暂存录音">
@@ -456,7 +456,7 @@ async function _uploadCapturePayload(item) {
       }
     }
     if (!promptText) {
-      throw new Error('克隆音色缺少参考台词且自动识词未识别出内容，请删除重录或补填台词');
+      throw new Error('缺少参考台词，且未能自动识别出文字，请删除后重新录制');
     }
     const fd = new FormData();
     fd.append('name', item.title);
@@ -485,7 +485,7 @@ async function _uploadCapturePayload(item) {
 
 async function submitMobileCapture(forceQueue) {
   if (!mobileState.capturedBlob) {
-    showToast('请先录制或导入参考音频', 'warning');
+    showToast('请先录音或导入音频', 'warning');
     return;
   }
   const isClone = mobileState.captureMode === 'clone';
@@ -501,7 +501,7 @@ async function submitMobileCapture(forceQueue) {
       return;
     }
     if (!forceQueue && !text) {
-      showToast('请输入参考台词或点击 AI 识词', 'warning');
+      showToast('请填写参考台词，或点击自动识别', 'warning');
       return;
     }
   } else {
@@ -509,7 +509,7 @@ async function submitMobileCapture(forceQueue) {
     const node = (graphState.nodes || []).find(n => n.id === selVal);
     phraseLabel = node ? (node.label || node.id) : '';
     const customTitle = (document.getElementById('mobileRedubTitle')?.value || '').trim();
-    title = node ? `补录 ${node.label}: ${(node.text || '').slice(0, 12)}` : (customTitle || '移动端补录干声');
+    title = node ? `补录 ${node.label}：${(node.text || '').slice(0, 12)}` : (customTitle || '手机补录录音');
     text = (document.getElementById('mobileRedubTranscript')?.value || '').trim();
   }
 
@@ -528,9 +528,9 @@ async function submitMobileCapture(forceQueue) {
       await mobileQueueDB.add(item);
       await renderMobileQueue();
       clearMobileCapturedAudio();
-      showToast(forceQueue ? '已暂存到本机离线队列' : '未连接算力计算机，已自动暂存到本机队列', 'info');
+      showToast(forceQueue ? '已暂存到本机' : '未连接电脑端，已自动暂存到本机', 'info');
     } catch (e) {
-      showToast('离线暂存失败：' + e.message, 'danger');
+      showToast('暂存失败：' + e.message, 'danger');
     }
     return;
   }
@@ -545,11 +545,11 @@ async function submitMobileCapture(forceQueue) {
       if (document.getElementById('mobileClonePrompt')) document.getElementById('mobileClonePrompt').value = '';
       await loadVoices();
       if (res && res.id) selectVoice(res.id);
-      showToast(`音色「${title}」已克隆并设为全局音色`, 'success');
+      showToast(`已创建音色「${title}」，并设为当前音色`, 'success');
     } else {
       if (document.getElementById('mobileRedubTitle')) document.getElementById('mobileRedubTitle').value = '';
       if (document.getElementById('mobileRedubTranscript')) document.getElementById('mobileRedubTranscript').value = '';
-      showToast('补录干声已推送至电脑端收件箱', 'success');
+      showToast('补录录音已发送到电脑端', 'success');
     }
   } catch (e) {
     showToast('上传失败：' + e.message, 'danger');
@@ -561,7 +561,7 @@ window.submitMobileCapture = submitMobileCapture;
 
 async function syncMobileQueueToCompute() {
   if (!window.systemHardwareInfo) {
-    showToast('请先在「算力」页连接算力计算机', 'warning');
+    showToast('请先到「连接」页连接电脑端', 'warning');
     switchMobileTab('compute');
     return;
   }
@@ -581,7 +581,7 @@ async function syncMobileQueueToCompute() {
   await renderMobileQueue();
   if (okCount > 0) {
     await loadVoices();
-    showToast(`已成功同步 ${okCount} 条采音到算力计算机`, 'success');
+    showToast(`已同步 ${okCount} 条录音到电脑端`, 'success');
   }
 }
 window.syncMobileQueueToCompute = syncMobileQueueToCompute;
@@ -590,12 +590,12 @@ window.syncMobileQueueToCompute = syncMobileQueueToCompute;
 function syncMobileVoiceUI() {
   const active = (state.voices || []).find(v => v.id === state.selectedVoiceId) || state.voices?.[0] || null;
   document.querySelectorAll('.mobileCurrentVoiceName').forEach(el => {
-    el.innerText = active ? active.name : '未加载音色';
+    el.innerText = active ? active.name : '暂无音色';
   });
 
   const renderItems = () => {
     if (!state.voices || state.voices.length === 0) {
-      return '<div class="mobile-empty-note">连接算力计算机后自动加载音色库</div>';
+      return '<div class="mobile-empty-note">连接电脑端后将自动加载音色</div>';
     }
     return state.voices.map(v => {
       const isSel = v.id === state.selectedVoiceId;
@@ -660,7 +660,7 @@ function _updateMobilePathPreviewOnly() {
   if (countBadge) countBadge.innerText = `${nodes.length} 段`;
   if (preview) {
     const full = nodes.map(n => (n.text || '').trim()).filter(Boolean).join('');
-    preview.innerText = full || '请从上方添加或拖动短语积木组成简易播报路径';
+    preview.innerText = full || '在上方添加短语，即可组合成完整播报';
   }
 }
 
@@ -676,7 +676,7 @@ function renderMobilePathTrack() {
 
   const nodes = graphState.nodes || [];
   if (nodes.length === 0) {
-    track.innerHTML = '<div class="mobile-empty-note">当前路径为空，可输入短语或点击上方常用积木快速拼装</div>';
+    track.innerHTML = '<div class="mobile-empty-note">还没有短语，可在上方输入或点选常用短语添加</div>';
     return;
   }
 
@@ -828,7 +828,7 @@ function addMobilePhraseFromInput() {
   const input = document.getElementById('mobileNewPhraseInput');
   const val = input ? input.value.trim() : '';
   if (!val) {
-    showToast('请先输入短语文字', 'warning');
+    showToast('请输入短语内容', 'warning');
     return;
   }
   addMobileQuickPhrase(val);
@@ -858,7 +858,7 @@ function loadMobileDemoPath(silent = false) {
   ];
   _syncLinearPathEdges();
   _refreshGraphAfterMobileEdit();
-  if (!silent) showToast('已载入移动端单线地铁示例路径', 'success');
+  if (!silent) showToast('已载入地铁播报示例', 'success');
 }
 window.loadMobileDemoPath = loadMobileDemoPath;
 
@@ -874,13 +874,13 @@ window.clearMobilePath = clearMobilePath;
 async function synthesizeMobilePath() {
   if (mobileState.isSynthesizingPath) return;
   if (!window.systemHardwareInfo) {
-    showToast('请先在「算力」页连接算力计算机', 'warning');
+    showToast('请先到「连接」页连接电脑端', 'warning');
     switchMobileTab('compute');
     return;
   }
   const activeNodes = (graphState.nodes || []).filter(n => (n.text || '').trim());
   if (activeNodes.length === 0) {
-    showToast('请先添加至少一段有效短语', 'warning');
+    showToast('请至少添加一段短语', 'warning');
     return;
   }
   const btn = document.getElementById('mobilePathSynthBtn');
@@ -913,7 +913,7 @@ async function synthesizeMobilePath() {
           speed: (typeof n.speed === 'number' && n.speed > 0) ? n.speed : null
         })),
         edges,
-        branches: [{ id: 1, title: '移动端简易路径', path_labels: branchLabels, path_node_ids: branchIds, full_text: activeNodes.map(n => n.text.trim()).join('') }],
+        branches: [{ id: 1, title: '播报路径', path_labels: branchLabels, path_node_ids: branchIds, full_text: activeNodes.map(n => n.text.trim()).join('') }],
         pass_through_mode: true,
         global_voice_id: state.selectedVoiceId || '',
         global_speed: getGlobalSpeed()
@@ -929,10 +929,10 @@ async function synthesizeMobilePath() {
         resetPathBtn();
         const b = task.branches && task.branches[0];
         if (b && b.audio_url) {
-          loadMasterAudio(b.audio_url, '移动端简易路径');
-          showToast('路径合成完成', 'success');
+          loadMasterAudio(b.audio_url, '播报路径');
+          showToast('合成完成', 'success');
         } else {
-          showToast('合成已完成但未返回音频', 'warning');
+          showToast('合成完成，但未获取到音频', 'warning');
         }
       },
       onError: (task) => {
@@ -941,25 +941,25 @@ async function synthesizeMobilePath() {
       },
       onAbort: (reason) => {
         resetPathBtn();
-        showToast('合成轮询已中断：' + reason, 'warning');
+        showToast('获取合成进度中断：' + reason, 'warning');
       }
     });
   } catch (e) {
     resetPathBtn();
-    showToast('合成发起失败：' + e.message, 'danger');
+    showToast('合成失败：' + e.message, 'danger');
   }
 }
 window.synthesizeMobilePath = synthesizeMobilePath;
 
 async function pushMobilePathToDesktop() {
   if (!window.systemHardwareInfo) {
-    showToast('请先在「算力」页连接算力计算机', 'warning');
+    showToast('请先到「连接」页连接电脑端', 'warning');
     switchMobileTab('compute');
     return;
   }
   const activeNodes = (graphState.nodes || []).filter(n => (n.text || '').trim());
   if (activeNodes.length === 0) {
-    showToast('请先添加至少一段有效短语', 'warning');
+    showToast('请至少添加一段短语', 'warning');
     return;
   }
   const nodesPayload = activeNodes.map((n, i) => ({
@@ -983,7 +983,7 @@ async function pushMobilePathToDesktop() {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        title: `移动端路径 (${nodesPayload.length}段)`,
+        title: `手机端路径 · ${nodesPayload.length} 段`,
         nodes: nodesPayload,
         edges: edgesPayload,
         summary
@@ -991,10 +991,10 @@ async function pushMobilePathToDesktop() {
     });
     const data = await res.json();
     if (!res.ok) throw new Error(data.detail || `HTTP ${res.status}`);
-    showToast('已推送路径草稿，可在电脑端「移动端协同」一键载入画布', 'success');
+    showToast('已发送到电脑端，可在「手机协同」中载入画布', 'success');
     refreshDesktopMobileInbox(false);
   } catch (e) {
-    showToast('推送失败：' + e.message, 'danger');
+    showToast('发送失败：' + e.message, 'danger');
   } finally {
     if (btn) btn.disabled = false;
   }
@@ -1046,10 +1046,10 @@ function updateMobileComputeUI() {
       const rtt = window.systemComputeLatencyMs ? `${window.systemComputeLatencyMs} ms` : '正常';
       const endpointLabel = API_BASE || window.location.origin;
       metaBody.innerHTML = `
-        <div><strong>算力主机：</strong>${escapeHtml(hw.device_name || hw.device)}</div>
-        <div><strong>加速架构：</strong>${escapeHtml(hw.acceleration || '')} · 精度 ${escapeHtml((hw.precision || 'fp32').toUpperCase())}</div>
-        <div><strong>连接节点：</strong><code>${escapeHtml(endpointLabel)}</code>（延迟 ${rtt}）</div>
-        <div><strong>声学底模：</strong>${hw.models_ready ? '全部就绪' : '部分未就绪（可点击下方底模状态下载）'}</div>
+        <div><strong>运行设备：</strong>${escapeHtml(hw.device_name || hw.device)}</div>
+        <div><strong>加速方式：</strong>${escapeHtml(hw.acceleration || '')}</div>
+        <div><strong>服务地址：</strong><code>${escapeHtml(endpointLabel)}</code> · 延迟 ${rtt}</div>
+        <div><strong>语音模型：</strong>${hw.models_ready ? '已就绪' : '尚未全部下载，可点下方模型状态获取'}</div>
       `;
     }
   } else {
@@ -1057,16 +1057,16 @@ function updateMobileComputeUI() {
       pill.classList.remove('connected');
       pill.classList.add('offline');
     }
-    if (pillLabel) pillLabel.innerText = '未连接算力';
+    if (pillLabel) pillLabel.innerText = '未连接';
     if (banner) banner.classList.remove('hidden');
     if (badge) {
       badge.setAttribute('variant', 'danger');
       badge.innerText = '未连接';
     }
     if (metaBody) {
-      const endpointLabel = API_BASE || (isLocalOriginHost() ? window.location.origin : '未配置算力地址');
+      const endpointLabel = API_BASE || (isLocalOriginHost() ? window.location.origin : '尚未填写');
       metaBody.innerHTML = `
-        <p>当前未连接到算力计算机（当前节点：<code>${escapeHtml(endpointLabel)}</code>）。请参照下方配对指南在电脑端启动服务后连接。</p>
+        <p>尚未连接到电脑端服务（地址：<code>${escapeHtml(endpointLabel)}</code>）。请按下方指引在电脑上启动服务后再连接。</p>
       `;
     }
   }
@@ -1085,7 +1085,7 @@ window.checkMobileMixedContentHint = checkMobileMixedContentHint;
 function openLanUrlDirectly() {
   const raw = (document.getElementById('mobileEndpointInput')?.value || '').trim().replace(/\/+$/, '');
   if (!/^https?:\/\//i.test(raw)) {
-    showToast('请先输入有效的局域网地址（如 http://192.168.1.20:7860）', 'warning');
+    showToast('请先输入局域网地址，例如 http://192.168.1.20:7860', 'warning');
     return;
   }
   window.location.href = raw;
@@ -1098,9 +1098,9 @@ async function pingMobileCompute() {
   await initSystemStatus();
   await loadVoices();
   if (window.systemHardwareInfo) {
-    showToast(`算力正常，延迟 ${window.systemComputeLatencyMs || '-'} ms`, 'success');
+    showToast(`连接正常，延迟 ${window.systemComputeLatencyMs || '-'} ms`, 'success');
   } else {
-    showToast('算力服务未响应，请检查地址与端口', 'danger');
+    showToast('连不上电脑端服务，请检查地址或确认服务已启动', 'danger');
   }
 }
 window.pingMobileCompute = pingMobileCompute;
@@ -1120,14 +1120,14 @@ async function connectMobileEndpoint(customUrl = null) {
     return;
   }
   if (!/^https?:\/\//i.test(trimmed)) {
-    showToast('请输入以 http:// 或 https:// 开头的地址', 'warning');
+    showToast('请输入以 http:// 或 https:// 开头的服务地址', 'warning');
     return;
   }
   await applyLocalComputeEndpoint(trimmed);
   if (window.systemHardwareInfo) {
-    showToast(`已连接算力：${window.systemHardwareInfo.short_name || window.systemHardwareInfo.device}`, 'success');
+    showToast(`已连接：${window.systemHardwareInfo.short_name || window.systemHardwareInfo.device}`, 'success');
   } else {
-    showToast('未能连上该算力地址，请确认电脑服务与端口已放行', 'danger');
+    showToast('连接失败，请确认电脑已启动服务，且手机与电脑在同一网络下', 'danger');
   }
 }
 window.connectMobileEndpoint = connectMobileEndpoint;
@@ -1200,12 +1200,12 @@ function _renderDesktopSyncLanBox() {
   if (!box) return;
   const net = window.systemHardwareInfo?.network;
   if (!net) {
-    box.innerHTML = '<div>尚未连接到算力后端服务，连接后可查看本机局域网配对地址。</div>';
+    box.innerHTML = '<div>尚未连接到本地服务，连接后可查看手机访问地址。</div>';
     return;
   }
   if (net.lan_accessible && Array.isArray(net.lan_urls) && net.lan_urls.length > 0) {
     box.innerHTML = `
-      <div><strong>局域网服务已开启：</strong>用手机浏览器打开下方任意同 Wi-Fi 地址，即可进入移动端伴侣版：</div>
+      <div><strong>局域网访问已开启：</strong>手机连接同一 Wi-Fi 后，用浏览器打开下方任一地址即可使用手机版：</div>
       ${net.lan_urls.map(u => `
         <div class="desktop-sync-url-row">
           <code>${escapeHtml(u)}</code>
@@ -1217,7 +1217,7 @@ function _renderDesktopSyncLanBox() {
     `;
   } else {
     box.innerHTML = `
-      <div><strong>当前仅限本机访问 (${escapeHtml(net.bind_host || '127.0.0.1')}:${net.bind_port || 7860})：</strong>如需手机在同 Wi-Fi 下直连，请重启服务时加上 <code>--lan</code> 参数：</div>
+      <div><strong>当前仅限本机访问：</strong>如需同 Wi-Fi 下的手机连接，请使用下方命令重启服务：</div>
       <div class="desktop-sync-url-row">
         <code>./start.sh --lan</code>
         <button type="button" class="nav-btn" data-copy-val="./start.sh --lan" data-copy-tip="已复制 macOS/Linux 启动命令">
@@ -1251,19 +1251,19 @@ async function refreshDesktopMobileInbox(showFeedback = false) {
 
     if (!listEl) return;
     if (drafts.length === 0) {
-      listEl.innerHTML = '<div class="empty-hint">暂无来自移动端的路径草稿或补录干声</div>';
+      listEl.innerHTML = '<div class="empty-hint">还没有收到手机发来的路径草稿或补录录音</div>';
       return;
     }
 
     listEl.innerHTML = drafts.map(d => {
       const isPath = d.type === 'path';
-      const detail = isPath ? (d.summary || '') : (d.transcript || '未填写台词备注');
+      const detail = isPath ? (d.summary || '') : (d.transcript || '未填写台词');
       const resolvedAudio = isPath ? '' : apiMediaUrl(d.audio_url || '');
       return `
         <div class="desktop-inbox-item">
           <div class="desktop-inbox-item-top">
             <div class="desktop-inbox-item-meta">
-              <cgo-badge variant="${isPath ? 'info' : 'warning'}">${isPath ? '路径草稿' : '补录干声'}</cgo-badge>
+              <cgo-badge variant="${isPath ? 'info' : 'warning'}">${isPath ? '路径草稿' : '补录录音'}</cgo-badge>
               <strong>${escapeHtml(d.title || '未命名')}</strong>
             </div>
             <div class="desktop-inbox-item-actions">
@@ -1272,7 +1272,7 @@ async function refreshDesktopMobileInbox(showFeedback = false) {
                   <cgo-icon name="upload" size="13" aria-hidden="true"></cgo-icon> 载入画布
                 </button>
               ` : `
-                <button type="button" class="nav-btn" data-draft-action="play" data-audio-url="${escapeHtml(d.audio_url || '')}" data-draft-title="${escapeHtml(d.title || '补录干声')}">
+                <button type="button" class="nav-btn" data-draft-action="play" data-audio-url="${escapeHtml(d.audio_url || '')}" data-draft-title="${escapeHtml(d.title || '补录录音')}">
                   <cgo-icon name="play" size="13" aria-hidden="true"></cgo-icon> 试听
                 </button>
                 <button type="button" class="nav-btn" data-draft-action="send-vc" data-draft-id="${escapeHtml(d.id)}">
@@ -1332,7 +1332,7 @@ async function deleteMobileDraft(draftId) {
     const res = await apiFetch(`/api/mobile/drafts/${encodeURIComponent(draftId)}`, { method: 'DELETE' });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     await refreshDesktopMobileInbox(false);
-    showToast('已删除该条协同记录', 'info');
+    showToast('已删除', 'info');
   } catch (e) {
     showToast('删除失败：' + e.message, 'danger');
   }

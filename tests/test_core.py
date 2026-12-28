@@ -1,5 +1,6 @@
 import asyncio
 import os
+import re
 import tempfile
 import unittest
 import wave
@@ -275,12 +276,30 @@ class ServerApiAndSecurityTests(unittest.TestCase):
             "/index.html",
             "/readme.html",
             "/privacy.html",
+            "/app.js",
+            "/graph.js",
+            "/template-builder.js",
+            "/mobile.js",
+            "/vc.js",
+            "/style.css",
             "/api/status",
             "/api/models/status",
             "/api/voices",
         ]:
             res = self.client.get(path)
             self.assertEqual(res.status_code, 200, f"{path} returned {res.status_code}")
+
+        index_html = (server.STATIC_DIR / "index.html").read_text(encoding="utf-8")
+        local_assets = sorted(
+            {
+                m.split("?", 1)[0].split("#", 1)[0]
+                for m in re.findall(r'(?:src|href)="\./([^"]+)"', index_html)
+            }
+        )
+        self.assertIn("template-builder.js", local_assets)
+        for asset in local_assets:
+            res = self.client.get(f"/{asset}")
+            self.assertEqual(res.status_code, 200, f"/{asset} returned {res.status_code}")
 
     def test_voices_route_blocks_json_and_traversal(self):
         ok = self.client.get("/voices/sample_female.wav")
@@ -793,6 +812,173 @@ class VcEngineTests(unittest.TestCase):
             self.assertEqual(info["engine"], "seed-vc")
             self.assertEqual(info["mode"], "v2")
 
+    def test_install_seed_vc_recovers_dirty_dir_and_falls_back_mirror(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            plugins_dir = Path(tmp) / "plugins"
+            plugin_dir = plugins_dir / "seed-vc"
+            dirty_git = plugin_dir / ".git"
+            dirty_git.mkdir(parents=True)
+            (dirty_git / "HEAD").write_text("ref: refs/heads/main\n", encoding="utf-8")
+
+            attempts = []
+            progress_events = []
+
+            def fake_clone(repo_url, dest_dir, env, progress_cb=None, timeout=360):
+                attempts.append(repo_url)
+                if len(attempts) == 1:
+                    raise RuntimeError("拉取超时")
+                dest_dir.mkdir(parents=True, exist_ok=True)
+                (dest_dir / "inference_v2.py").write_text("# v2\n", encoding="utf-8")
+                (dest_dir / "requirements.txt").write_text("einx\n", encoding="utf-8")
+                if progress_cb:
+                    progress_cb("正在拉取 Seed-VC 源码: 接收对象 100%", 27)
+
+            def fake_run(cmd, **kwargs):
+                if len(cmd) >= 4 and cmd[1:3] == ["-m", "venv"]:
+                    venv_dir = Path(cmd[3])
+                    py_path = vc_engine._default_venv_python(venv_dir.parent)
+                    py_path.parent.mkdir(parents=True, exist_ok=True)
+                    py_path.write_text("#!/bin/sh\n", encoding="utf-8")
+                    os.chmod(py_path, 0o755)
+
+                class _Res:
+                    returncode = 0
+                    stdout = "ok"
+                    stderr = ""
+                return _Res()
+
+            with (
+                mock.patch.object(vc_engine, "PLUGINS_DIR", plugins_dir),
+                mock.patch.object(vc_engine, "DEFAULT_SEED_VC_DIR", plugin_dir),
+                mock.patch.object(vc_engine.shutil, "which", side_effect=lambda name: "/usr/bin/git" if name == "git" else None),
+                mock.patch.object(vc_engine, "_find_uv_cmd", return_value=None),
+                mock.patch.object(vc_engine, "_run_git_clone_with_progress", side_effect=fake_clone),
+                mock.patch.object(vc_engine.subprocess, "run", side_effect=fake_run),
+            ):
+                status = vc_engine.install_seed_vc_plugin(
+                    repo_url="https://github.com/Plachtaa/seed-vc.git",
+                    progress_cb=lambda msg, pct: progress_events.append((msg, pct)),
+                )
+
+            self.assertTrue(status["ready"])
+            self.assertEqual(len(attempts), 2)
+            self.assertEqual(attempts[0], "https://github.com/Plachtaa/seed-vc.git")
+            self.assertNotEqual(attempts[1], attempts[0])
+            self.assertIn(attempts[1], vc_engine.ALLOWED_SEED_VC_REPOS)
+            self.assertTrue((plugin_dir / "inference_v2.py").is_file())
+            self.assertFalse((plugins_dir / ".seed-vc-installing").exists())
+            self.assertEqual(progress_events[-1][1], 100)
+
+    def test_install_seed_vc_pypi_403_falls_back_to_next_mirror(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            plugins_dir = Path(tmp) / "plugins"
+            plugin_dir = plugins_dir / "seed-vc"
+            plugin_dir.mkdir(parents=True)
+            (plugin_dir / "inference_v2.py").write_text("# v2\n", encoding="utf-8")
+            (plugin_dir / "requirements.txt").write_text("einx\n", encoding="utf-8")
+            py_path = vc_engine._default_venv_python(plugin_dir)
+            py_path.parent.mkdir(parents=True)
+            py_path.write_text("#!/bin/sh\n", encoding="utf-8")
+            os.chmod(py_path, 0o755)
+
+            pip_indexes_tried = []
+
+            def fake_run(cmd, **kwargs):
+                class _Res:
+                    returncode = 0
+                    stdout = "ok"
+                    stderr = ""
+
+                if "--default-index" in cmd:
+                    idx_url = cmd[cmd.index("--default-index") + 1]
+                    pip_indexes_tried.append(idx_url)
+                    if "tuna.tsinghua.edu.cn" in idx_url:
+                        res = _Res()
+                        res.returncode = 1
+                        res.stderr = "An index (https://pypi.tuna.tsinghua.edu.cn/simple) returned a 403 Forbidden error."
+                        return res
+                return _Res()
+
+            with (
+                mock.patch.dict(
+                    os.environ,
+                    {
+                        "PIP_INDEX_URL": "https://pypi.tuna.tsinghua.edu.cn/simple",
+                        "UV_DEFAULT_INDEX": "https://pypi.tuna.tsinghua.edu.cn/simple",
+                    },
+                    clear=False,
+                ),
+                mock.patch.object(vc_engine, "PLUGINS_DIR", plugins_dir),
+                mock.patch.object(vc_engine, "DEFAULT_SEED_VC_DIR", plugin_dir),
+                mock.patch.object(vc_engine, "_find_uv_cmd", return_value="/usr/local/bin/uv"),
+                mock.patch.object(vc_engine.subprocess, "run", side_effect=fake_run),
+            ):
+                status = vc_engine.install_seed_vc_plugin()
+
+            self.assertTrue(status["ready"])
+            self.assertIn("https://pypi.tuna.tsinghua.edu.cn/simple", pip_indexes_tried)
+            self.assertIn("https://mirrors.aliyun.com/pypi/simple", pip_indexes_tried)
+
+    def test_convert_seed_vc_hf_endpoint_fallback_and_torch_env(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            plugin_dir = Path(tmp) / "seed-vc"
+            plugin_dir.mkdir()
+            (plugin_dir / "inference_v2.py").write_text("# v2\n", encoding="utf-8")
+            py_exe = Path(tmp) / "python3"
+            py_exe.write_text("#!/bin/sh\n", encoding="utf-8")
+            os.chmod(py_exe, 0o755)
+            src = Path(tmp) / "src.wav"
+            tgt = Path(tmp) / "tgt.wav"
+            final_out = Path(tmp) / "final.wav"
+            _write_test_wav(src)
+            _write_test_wav(tgt)
+
+            tried_endpoints = []
+            progress_events = []
+
+            def fake_run(cmd, **kwargs):
+                run_env = kwargs.get("env", {})
+                ep = run_env.get("HF_ENDPOINT")
+                tried_endpoints.append(ep)
+                self.assertEqual(run_env.get("TORCH_FORCE_NO_WEIGHTS_ONLY_LOAD"), "1")
+
+                class _Res:
+                    returncode = 0
+                    stdout = ""
+                    stderr = ""
+
+                if ep == "https://hf-mirror.com":
+                    res = _Res()
+                    res.returncode = 1
+                    res.stderr = (
+                        'OSError("We couldn\'t connect to \'https://hf-mirror.com\' '
+                        'to load this file, couldn\'t find it in the cached files")'
+                    )
+                    return res
+
+                real_out_dir = Path(cmd[cmd.index("--output") + 1])
+                _write_test_wav(real_out_dir / "vc_v2_src_tgt.wav", duration_sec=0.3)
+                return _Res()
+
+            with (
+                mock.patch.dict(os.environ, {"HF_ENDPOINT": "https://hf-mirror.com"}, clear=False),
+                mock.patch.object(vc_engine, "subprocess") as mock_sub,
+            ):
+                mock_sub.run.side_effect = fake_run
+                info = vc_engine.convert_seed_vc(
+                    src,
+                    tgt,
+                    final_out,
+                    {"seed_vc_plugin_dir": str(plugin_dir), "seed_vc_python": str(py_exe), "seed_vc_mode": "v2"},
+                    {"is_gpu": True, "device": "mps"},
+                    progress_cb=lambda msg, pct: progress_events.append((msg, pct)),
+                )
+
+            self.assertTrue(final_out.exists())
+            self.assertEqual(info["engine"], "seed-vc")
+            self.assertEqual(tried_endpoints, ["https://hf-mirror.com", "https://huggingface.co"])
+            self.assertTrue(any("huggingface.co" in msg for msg, _ in progress_events))
+
 
 class VcAndCalibrationServerTests(unittest.TestCase):
     def setUp(self):
@@ -975,7 +1161,7 @@ class VcAndCalibrationServerTests(unittest.TestCase):
                 )
                 self.assertFalse(ok4)
                 self.assertEqual(mode4, "global_cal")
-                self.assertIn("Stage 1", err4)
+                self.assertIn("全局语气矫正生成失败", err4)
 
             # 5. /api/calibration/config 返回 global_audio_mtime 防缓存字段
             cal_cfg = self.client.get("/api/calibration/config").json()
@@ -1141,7 +1327,7 @@ class VcAndCalibrationServerTests(unittest.TestCase):
             )
             self.assertFalse(ok_fail)
             self.assertEqual(mode_fail, "slot_guide_cal")
-            self.assertIn("Stage 1", err_fail)
+            self.assertIn("参考样板语气生成失败", err_fail)
 
         # 清理
         self.client.delete(f"/api/calibration/node/{guide_id}")
