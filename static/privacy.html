@@ -5,7 +5,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <meta name="color-scheme" content="light dark">
-  <title>隐私政策与人声生物数据保护说明 - CGo Voice 播音工厂</title>
+  <title>隐私政策与声音数据保护说明 - CGo Voice 播音工厂</title>
 
   <link rel="icon" type="image/x-icon" href="./favicon.ico">
   <link rel="shortcut icon" href="./favicon.ico">
@@ -167,9 +167,9 @@
         <cgo-icon name="file" size="14"></cgo-icon>
         <span>功能说明</span>
       </a>
-      <a href="./index.html" class="back-btn" title="返回播音工作台" onclick="if(window.history.length > 1) { history.back(); return false; }">
+      <a href="./index.html" class="back-btn" title="返回工作台" onclick="if(window.history.length > 1) { history.back(); return false; }">
         <cgo-icon name="arrow-left" size="14"></cgo-icon>
-        <span>返回播音工作台</span>
+        <span>返回工作台</span>
       </a>
       <cgo-theme-toggle></cgo-theme-toggle>
     </div>
@@ -179,33 +179,33 @@
     <article class="article-card">
       <h1>
         <cgo-icon name="lock" size="26"></cgo-icon>
-        <span>隐私政策与人声生物数据保护说明</span>
+        <span>隐私政策与声音数据保护说明</span>
       </h1>
       <div class="meta-line">
-        最后修订版本：2026 年 12 月 17 日 · 适用范围：CGo Voice 全平台客户端与 Web 播音工作台
+        最后修订版本：2026 年 12 月 28 日 · 适用范围：CGo Voice 客户端与网页工作台
       </div>
 
       <div class="highlight-banner">
-        <strong><cgo-icon name="lock" size="14" style="vertical-align: -2px;"></cgo-icon> 核心隐私承诺（本地优先 Local-First）：</strong><br>
-        CGo Voice 是一款完全在您本地硬件设备运行的开源系统。<strong>您的所有麦克风录音、参考音频样本、克隆生成的声学模型以及导出的母带，均 100% 仅保存在您本地硬盘上，绝不向任何云端服务器或第三方接口回传任何声音生物数据！</strong>
+        <strong><cgo-icon name="lock" size="14" style="vertical-align: -2px;"></cgo-icon> 核心隐私承诺（本地优先）：</strong><br>
+        CGo Voice 是一款完全在您本地设备运行的开源工具。<strong>您的所有麦克风录音、参考音频、克隆音色以及合成音频，均 100% 仅保存在您本地硬盘上，绝不向任何云端服务器或第三方接口回传声音数据。</strong>
       </div>
 
       <h2>1. 我们如何处理您的声音数据</h2>
-      <p>在声音克隆技术中，说话人的音色、基频与音质细节属于敏感生物识别特征。CGo Voice 恪守以下数据处理准则：</p>
+      <p>在声音克隆中，说话人的音色与人声特征属于敏感信息。CGo Voice 恪守以下数据处理准则：</p>
       <ul>
-        <li><strong>本地处理</strong>：麦克风录音直接保存在用户本地 <code>voices/</code> 目录下，声学流匹配推理（F5-TTS）与语音识别对齐（FunASR）均完全在用户本机的 GPU / MPS / CPU 进程内完成；</li>
-        <li><strong>零云端上传</strong>：除初次下载开源模型权重（来自官方开源镜像站）需要网络连接外，系统在离线断网状态下亦可 100% 完整运行；系统源码中不存在任何用户声学数据遥测上报逻辑；</li>
-        <li><strong>完全受控</strong>：您可随时在“声音克隆中心”或直接进入本地文件夹删除任何不需要的参考音频与音色文件，删除后物理擦除，无任何备份残留。</li>
+        <li><strong>本地处理</strong>：麦克风录音直接保存在用户本地 <code>voices/</code> 目录下，语音合成（F5-TTS）与语音识别（FunASR）均完全在用户本机内完成；</li>
+        <li><strong>零云端上传</strong>：除初次下载开源模型文件需要网络连接外，离线断网状态下亦可完整运行；系统源码中不存在任何用户音频遥测或上报逻辑；</li>
+        <li><strong>完全受控</strong>：您可随时在「音色库」或直接进入本地文件夹删除不需要的参考音频与音色文件，删除后即彻底清除，无备份残留。</li>
       </ul>
 
-      <h2>2. 浏览器本地存储 (Local Storage) 说明</h2>
-      <p>为保障良好的使用体验，本平台仅在您的浏览器 <code>localStorage</code> 中存储必要的轻量偏好与本地连接状态：</p>
+      <h2>2. 浏览器本地存储说明</h2>
+      <p>为保障良好的使用体验，本平台仅在您的浏览器 <code>localStorage</code> 中存储必要的界面偏好与本地连接状态：</p>
       <ul>
-        <li><code>app-theme</code>：记录您偏好的界面主题（深色 Dark / 浅色 Light / 跟随系统）；</li>
-        <li><code>office_ribbon_collapsed</code>：记录桌面端 Ribbon 功能区的折叠/展开状态；</li>
-        <li><code>cgo_voice_api_base</code> / <code>cgo_voice_api_token</code> / <code>cgo_voice_hide_online_guide</code>：仅在您连接局域网/本地算力主机时，于本机浏览器保存算力地址、可选访问口令与引导弹窗偏好；</li>
-        <li><strong>移动端离线暂存队列</strong>：手机伴侣离线采集的录音与草稿仅暂存于本机浏览器存储中，待您手动点击同步后直接发送至您指定的算力电脑，不经过任何第三方服务器。</li>
-        <li>上述存储均纯属本地端状态，不包含任何遥测追踪，也不会向任何第三方上报。</li>
+        <li><code>app-theme</code>：记录您偏好的界面主题（深色 / 浅色 / 跟随系统）；</li>
+        <li><code>office_ribbon_collapsed</code>：记录桌面端工具栏的收起或展开状态；</li>
+        <li><code>cgo_voice_api_base</code> / <code>cgo_voice_api_token</code> / <code>cgo_voice_hide_online_guide</code>：仅在您连接局域网或本地服务时，于本机浏览器保存服务地址、可选访问口令与引导弹窗偏好；</li>
+        <li><strong>手机端待同步录音</strong>：手机端离线录制的音频与草稿仅暂存于本机浏览器中，待您手动点击同步后直接发送至您指定的电脑端，不经过任何第三方服务器。</li>
+        <li>上述存储均仅保存在本机，不包含任何遥测追踪，也不会向第三方上报。</li>
       </ul>
 
       <h2>3. 使用者合规责任与知情同意要求</h2>

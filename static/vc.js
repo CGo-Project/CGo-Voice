@@ -86,7 +86,7 @@ async function refreshVcStatus(showFeedback = false) {
       _renderGlobalCalibrationState();
     }
     _updateVcStatusBar();
-    if (showFeedback) showToast('声线重配引擎状态已刷新', 'info');
+    if (showFeedback) showToast('引擎状态已刷新', 'info');
   } catch (e) {
     if (showFeedback) showToast('无法获取声线重配状态：' + e.message, 'danger');
   }
@@ -163,7 +163,7 @@ function _renderVcEngineCards() {
       cbAction?.classList.add('hidden');
     } else if (st.chatterbox.runtime_ready) {
       cbBadge.setAttribute('variant', 'warning');
-      cbBadge.innerText = '缺底模 (1.0GB)';
+      cbBadge.innerText = '待下载模型 (1.0GB)';
       cbAction?.classList.remove('hidden');
     } else {
       cbBadge.setAttribute('variant', 'warning');
@@ -176,13 +176,13 @@ function _renderVcEngineCards() {
   if (svBadge && st?.seed_vc) {
     if (st.seed_vc.ready) {
       svBadge.setAttribute('variant', 'success');
-      svBadge.innerText = '已就绪 (外挂)';
+      svBadge.innerText = '已就绪';
     } else if (st.seed_vc.installed) {
       svBadge.setAttribute('variant', 'warning');
-      svBadge.innerText = '缺隔离环境';
+      svBadge.innerText = '环境未就绪';
     } else {
       svBadge.setAttribute('variant', 'info');
-      svBadge.innerText = '未安装 (可选)';
+      svBadge.innerText = '未安装';
     }
   }
 }
@@ -192,7 +192,7 @@ function _updateVcStatusBar() {
   const cbBadge = document.getElementById('vcStatusCbBadge');
   const svBadge = document.getElementById('vcStatusSeedBadge');
   if (engBadge) {
-    engBadge.innerText = vcState.engine === 'seed-vc' ? 'Seed-VC (外挂)' : 'Chatterbox-VC (内置)';
+    engBadge.innerText = vcState.engine === 'seed-vc' ? 'Seed-VC' : 'Chatterbox-VC';
   }
   if (cbBadge && vcState.status?.chatterbox) {
     const ok = vcState.status.chatterbox.ready;
@@ -275,7 +275,7 @@ function previewVcSelectedTargetVoice() {
   const sel = document.getElementById('vcTargetVoiceSelect');
   const voice = (state.voices || []).find(v => v.id === sel?.value);
   if (!voice) {
-    showToast('当前音色库暂无可试听音色', 'warning');
+    showToast('暂无可试听的音色', 'warning');
     return;
   }
   playVoiceAudio(null, voice.audio_filename);
@@ -337,7 +337,8 @@ function _setVcSourceBlob(blob, labelText = '') {
     const sizeMb = (blob.size / (1024 * 1024)).toFixed(2);
     const nameStr = labelText || blob.name || '已录制音频';
     if (metaEl) {
-      metaEl.innerText = `${nameStr} · ${sizeMb} MB${dur > 0 ? ` · ${_vcFormatDuration(dur)}（内置模式预估 ${estChunks} 段智能分块）` : ''}`;
+      const chunkNote = (estChunks > 1 && vcState.engine !== 'seed-vc') ? ` · 将分 ${estChunks} 段处理` : '';
+      metaEl.innerText = `${nameStr} · ${sizeMb} MB${dur > 0 ? ` · ${_vcFormatDuration(dur)}${chunkNote}` : ''}`;
     }
   });
 }
@@ -390,7 +391,7 @@ const vcSourceRecorder = createRecorderController({
     const btn = document.getElementById('vcSourceRecordBtn');
     if (btn) btn.innerText = '重新录制';
   },
-  onCaptured: (blob) => _setVcSourceBlob(blob, '麦克风实录音频'),
+  onCaptured: (blob) => _setVcSourceBlob(blob, '麦克风录音'),
   onError: (e) => showToast('无法访问麦克风：' + e.message, 'danger'),
 });
 
@@ -409,11 +410,11 @@ async function refreshVcMobileDraftOptions(selectId = null) {
     const takes = (data.drafts || []).filter(d => d.type === 'take');
     window._cachedMobileDrafts = data.drafts || [];
     if (takes.length === 0) {
-      sel.innerHTML = '<option value="">收件箱暂无移动端补录干声</option>';
+      sel.innerHTML = '<option value="">暂无手机端录音</option>';
       return;
     }
     sel.innerHTML = takes.map(d => (
-      `<option value="${escapeHtml(d.id)}" ${d.id === selectId ? 'selected' : ''}>${escapeHtml(d.title || '补录干声')}${d.transcript ? ` — ${escapeHtml(d.transcript.slice(0, 16))}` : ''}</option>`
+      `<option value="${escapeHtml(d.id)}" ${d.id === selectId ? 'selected' : ''}>${escapeHtml(d.title || '手机录音')}${d.transcript ? ` — ${escapeHtml(d.transcript.slice(0, 16))}` : ''}</option>`
     )).join('');
     if (selectId) onVcMobileDraftSelected(selectId);
     else if (!vcState.sourceMobileDraftId && takes.length > 0) onVcMobileDraftSelected(takes[0].id);
@@ -441,7 +442,7 @@ function onVcMobileDraftSelected(draftId) {
   const metaEl = document.getElementById('vcSourceMetaText');
   if (player && draft.audio_url) player.src = apiMediaUrl(draft.audio_url);
   wrap?.classList.remove('hidden');
-  if (metaEl) metaEl.innerText = `移动端补录干声：${draft.title || draft.id}`;
+  if (metaEl) metaEl.innerText = `手机录音：${draft.title || draft.id}`;
 }
 window.onVcMobileDraftSelected = onVcMobileDraftSelected;
 
@@ -451,7 +452,7 @@ function sendMobileDraftToVc(draftId) {
   refreshVcMobileDraftOptions(draftId);
   const dialog = document.getElementById('desktopMobileSyncDialog');
   if (dialog && dialog.open) dialog.close();
-  showToast('已将该移动端补录干声载入声线重配工坊', 'success');
+  showToast('已载入该手机录音', 'success');
 }
 window.sendMobileDraftToVc = sendMobileDraftToVc;
 
@@ -468,7 +469,7 @@ window.clearVcSourceAudio = clearVcSourceAudio;
 
 async function startVcConversion() {
   if (!vcState.sourceBlob && !vcState.sourceMobileDraftId) {
-    showToast('请先上传、录制或从移动端导入待转换的源音频！', 'warning');
+    showToast('请先上传、录制或导入源音频', 'warning');
     return;
   }
 
@@ -482,7 +483,7 @@ async function startVcConversion() {
 
   if (vcState.targetMode === 'upload') {
     if (!vcState.targetBlob) {
-      showToast('请先上传目标音色参考音频！', 'warning');
+      showToast('请先上传目标音色的参考音频', 'warning');
       return;
     }
     const tExt = _getBlobExtension(vcState.targetBlob);
@@ -496,7 +497,7 @@ async function startVcConversion() {
   } else {
     const voiceId = document.getElementById('vcTargetVoiceSelect')?.value || state.selectedVoiceId || '';
     if (!voiceId) {
-      showToast('请选择目标音色！', 'warning');
+      showToast('请先选择目标音色', 'warning');
       return;
     }
     fd.append('target_voice_id', voiceId);
@@ -532,7 +533,7 @@ async function startVcConversion() {
   const progFill = document.getElementById('vcProgressFill');
   if (btn) btn.disabled = true;
   if (progWrap) progWrap.classList.remove('hidden');
-  if (progStep) progStep.innerText = '正在上传并提交声线重配任务...';
+  if (progStep) progStep.innerText = '正在上传音频...';
   if (progPct) progPct.innerText = '5%';
   if (progFill) progFill.style.transform = 'scaleX(0.05)';
 
@@ -544,14 +545,14 @@ async function startVcConversion() {
     }
     if (data.saved_voice) {
       await loadVoices();
-      showToast(`目标参考音色「${data.saved_voice.name}」已同步保存到音色库`, 'info');
+      showToast(`已将「${data.saved_voice.name}」保存到音色库`, 'info');
     }
     vcState.activeTaskId = data.task_id;
     _pollVcTask(data.task_id);
   } catch (e) {
     if (btn) btn.disabled = false;
-    if (progStep) progStep.innerText = `启动失败: ${e.message}`;
-    showToast('启动声线重配失败：' + e.message, 'danger');
+    if (progStep) progStep.innerText = `启动失败：${e.message}`;
+    showToast('转换启动失败：' + e.message, 'danger');
   }
 }
 window.startVcConversion = startVcConversion;
@@ -580,7 +581,7 @@ function _pollVcTask(taskId) {
     intervalMs: 500,
     onTick: (task) => {
       const pct = Math.max(0, Math.min(100, Math.round((task.progress || 0) * 100)));
-      if (progStep) progStep.innerText = task.step_desc || '正在执行声线重配...';
+      if (progStep) progStep.innerText = task.step_desc || '正在转换声线...';
       if (progPct) progPct.innerText = `${pct}%`;
       if (progFill) progFill.style.transform = `scaleX(${(pct / 100).toFixed(3)})`;
     },
@@ -589,18 +590,18 @@ function _pollVcTask(taskId) {
       if (btn) btn.disabled = false;
       vcState.lastResult = task;
       _renderVcResult(task);
-      showToast(`声线重配完成（耗时 ${task.elapsed || '-'} 秒）`, 'success');
+      showToast(`声线转换完成（耗时 ${task.elapsed || '-'} 秒）`, 'success');
     },
     onError: (task) => {
       vcState.activePollTimer = null;
       if (btn) btn.disabled = false;
-      if (progStep) progStep.innerText = `失败: ${task.error || '未知错误'}`;
-      showToast('声线重配失败：' + (task.error || '未知错误'), 'danger', 5000);
+      if (progStep) progStep.innerText = `转换失败：${task.error || '未知错误'}`;
+      showToast('声线转换失败：' + (task.error || '未知错误'), 'danger', 5000);
     },
     onAbort: (reason) => {
       vcState.activePollTimer = null;
       if (btn) btn.disabled = false;
-      showToast('任务轮询中断：' + reason, 'warning');
+      showToast('进度获取中断：' + reason, 'warning');
     },
   });
 }
@@ -611,8 +612,9 @@ function _renderVcResult(task) {
   const dl = document.getElementById('vcDownloadResultLink');
   if (wrap) wrap.classList.remove('hidden');
   if (meta) {
-    const engLabel = task.engine === 'seed-vc' ? 'Seed-VC (外挂)' : 'Chatterbox-VC (内置)';
-    meta.innerText = `引擎：${engLabel} · 目标：${task.target_name || '-'} · 时长：${_vcFormatDuration(task.duration)} · 分块：${task.chunks || 1} 段 · 耗时：${task.elapsed || '-'} 秒`;
+    const engLabel = task.engine === 'seed-vc' ? 'Seed-VC' : 'Chatterbox-VC';
+    const chunkInfo = (task.chunks && task.chunks > 1) ? ` · 分 ${task.chunks} 段` : '';
+    meta.innerText = `引擎：${engLabel} · 音色：${task.target_name || '-'} · 时长：${_vcFormatDuration(task.duration)}${chunkInfo} · 耗时：${task.elapsed || '-'} 秒`;
   }
   if (dl && task.audio_url) {
     dl.href = apiMediaUrl(task.audio_url);
@@ -648,7 +650,7 @@ window.switchVcAbTrack = switchVcAbTrack;
 function loadVcResultIntoMasterPlayer() {
   const task = vcState.lastResult;
   if (!task || !task.audio_url) {
-    showToast('暂无可播放的重配结果', 'warning');
+    showToast('暂无可播放的转换结果', 'warning');
     return;
   }
   loadMasterAudio(task.audio_url, `声线重配_${task.target_name || task.task_id}`);
@@ -658,7 +660,7 @@ window.loadVcResultIntoMasterPlayer = loadVcResultIntoMasterPlayer;
 async function promoteVcSourceToGlobalCalibration() {
   const task = vcState.lastResult;
   if (!task || !task.task_id) {
-    showToast('请先完成一次声线重配，或直接打开「全局语气矫正」上传范本录音', 'warning');
+    showToast('请先完成一次声线转换，或在「全局语气矫正」中直接上传示范录音', 'warning');
     return;
   }
   const fd = new FormData();
@@ -671,9 +673,9 @@ async function promoteVcSourceToGlobalCalibration() {
     vcState.calibration = data.calibration;
     _renderTitleCalibrationIndicator();
     _renderGlobalCalibrationState();
-    showToast('已将该源录音设为全局 TTS 语气与停顿矫正范本并开启！', 'success');
+    showToast('已设为全局示范录音，并开启语气矫正', 'success');
   } catch (e) {
-    showToast('设为全局范本失败：' + e.message, 'danger');
+    showToast('设置全局示范失败：' + e.message, 'danger');
   }
 }
 window.promoteVcSourceToGlobalCalibration = promoteVcSourceToGlobalCalibration;
@@ -697,24 +699,24 @@ async function triggerChatterboxSetup() {
     const inlineText = document.getElementById('vcCbInlineProgressText');
     const inlineBar = document.getElementById('vcCbInlineProgressBar');
     if (inlineWrap) inlineWrap.classList.remove('hidden');
-    if (inlineText) inlineText.innerText = '正在连接镜像源...';
+    if (inlineText) inlineText.innerText = '正在连接下载源...';
     if (inlineBar) inlineBar.style.transform = 'scaleX(0.05)';
 
     const res = await apiFetch('/api/vc/chatterbox/setup', { method: 'POST', body: fd });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(data.detail || `HTTP ${res.status}`);
-    showToast(data.message || '已开始部署内置 Chatterbox-VC', 'info');
+    showToast(data.message || '已开始下载 Chatterbox-VC 模型', 'info');
     const progRow = document.getElementById('modelDownloadProgressRow');
     if (progRow) progRow.style.display = 'block';
     _pollChatterboxSetup();
   } catch (e) {
     if (btn) {
       btn.disabled = false;
-      btn.innerHTML = '<cgo-icon name="download" size="12"></cgo-icon> 一键下载底模 (1.0GB)';
+      btn.innerHTML = '<cgo-icon name="download" size="12"></cgo-icon> 下载模型 (1.0GB)';
     }
     if (hubBtn) hubBtn.disabled = false;
     document.getElementById('vcCbInlineProgressWrap')?.classList.add('hidden');
-    showToast('启动 Chatterbox-VC 部署失败：' + e.message, 'danger');
+    showToast('启动下载失败：' + e.message, 'danger');
   }
 }
 window.triggerChatterboxSetup = triggerChatterboxSetup;
@@ -748,11 +750,11 @@ function _pollChatterboxSetup() {
         vcState.chatterboxPollTimer = null;
         if (btn) {
           btn.disabled = false;
-          btn.innerHTML = '<cgo-icon name="download" size="12"></cgo-icon> 一键下载底模 (1.0GB)';
+          btn.innerHTML = '<cgo-icon name="download" size="12"></cgo-icon> 下载模型 (1.0GB)';
         }
         if (hubBtn) hubBtn.disabled = false;
         if (inlineWrap) inlineWrap.classList.add('hidden');
-        showToast('内置 Chatterbox-VC 底模已就绪！', 'success');
+        showToast('Chatterbox-VC 模型已就绪', 'success');
         await refreshVcStatus(false);
         if (typeof checkModelHubStatus === 'function') checkModelHubStatus(false);
       } else if (data.status === 'failed') {
@@ -760,14 +762,43 @@ function _pollChatterboxSetup() {
         vcState.chatterboxPollTimer = null;
         if (btn) {
           btn.disabled = false;
-          btn.innerHTML = '<cgo-icon name="refresh" size="12"></cgo-icon> 重试下载底模';
+          btn.innerHTML = '<cgo-icon name="refresh" size="12"></cgo-icon> 重试下载';
         }
         if (hubBtn) hubBtn.disabled = false;
-        if (inlineText) inlineText.innerText = data.message || '部署失败';
-        showToast(data.message || 'Chatterbox-VC 部署失败', 'danger', 5000);
+        if (inlineText) inlineText.innerText = data.message || '下载失败';
+        showToast(data.message || 'Chatterbox-VC 模型下载失败', 'danger', 5000);
       }
     } catch (_) { }
   }, 1000);
+}
+
+function _renderSeedVcInstallProgress(data) {
+  const progRow = document.getElementById('seedVcInstallProgressRow');
+  const textEl = document.getElementById('seedVcProgressText');
+  const pctEl = document.getElementById('seedVcProgressPct');
+  const barEl = document.getElementById('seedVcProgressBar');
+  const pct = Math.max(0, Math.min(100, Number(data?.progress) || 0));
+  if (progRow) progRow.classList.remove('hidden');
+  if (textEl) textEl.innerText = data?.message || '正在准备安装...';
+  if (pctEl) pctEl.innerText = `${pct}%`;
+  if (barEl) barEl.style.width = `${pct}%`;
+}
+
+async function _syncSeedVcInstallProgress() {
+  try {
+    const res = await apiFetch('/api/vc/plugins/seed-vc/install-progress');
+    if (!res.ok) return;
+    const data = await res.json();
+    const btn = document.getElementById('seedVcInstallBtn');
+    if (data.status === 'running') {
+      _renderSeedVcInstallProgress(data);
+      if (btn) btn.disabled = true;
+      _pollSeedVcInstall();
+    } else if (data.status === 'failed' || data.status === 'success') {
+      _renderSeedVcInstallProgress(data);
+      if (btn) btn.disabled = false;
+    }
+  } catch (_) { }
 }
 
 function openSeedVcPluginModal() {
@@ -775,6 +806,7 @@ function openSeedVcPluginModal() {
   if (!overlay) return;
   overlay.style.display = 'block';
   refreshVcStatus(false);
+  _syncSeedVcInstallProgress();
 }
 window.openSeedVcPluginModal = openSeedVcPluginModal;
 
@@ -804,17 +836,18 @@ async function triggerSeedVcInstall() {
   fd.append('mirror', mirror);
 
   const btn = document.getElementById('seedVcInstallBtn');
-  const progRow = document.getElementById('seedVcInstallProgressRow');
   if (btn) btn.disabled = true;
-  if (progRow) progRow.classList.remove('hidden');
+  _renderSeedVcInstallProgress({ message: '正在准备安装...', progress: 5 });
   try {
     const res = await apiFetch('/api/vc/plugins/seed-vc/install', { method: 'POST', body: fd });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(data.detail || `HTTP ${res.status}`);
-    showToast(data.message || 'Seed-VC 外挂隔离安装已启动', 'info');
+    showToast(data.message || '已开始安装 Seed-VC 插件', 'info');
     _pollSeedVcInstall();
   } catch (e) {
     if (btn) btn.disabled = false;
+    const textEl = document.getElementById('seedVcProgressText');
+    if (textEl) textEl.innerText = `启动安装失败：${e.message}`;
     showToast('启动安装失败：' + e.message, 'danger');
   }
 }
@@ -826,20 +859,22 @@ function _pollSeedVcInstall() {
     try {
       const res = await apiFetch('/api/vc/plugins/seed-vc/install-progress');
       const data = await res.json();
-      const textEl = document.getElementById('seedVcProgressText');
-      const pctEl = document.getElementById('seedVcProgressPct');
-      const barEl = document.getElementById('seedVcProgressBar');
       const btn = document.getElementById('seedVcInstallBtn');
 
-      if (textEl) textEl.innerText = data.message;
-      if (pctEl) pctEl.innerText = `${data.progress}%`;
-      if (barEl) barEl.style.width = `${data.progress}%`;
+      if (data.status === 'idle') {
+        clearInterval(vcState.seedVcPollTimer);
+        vcState.seedVcPollTimer = null;
+        if (btn) btn.disabled = false;
+        return;
+      }
+
+      _renderSeedVcInstallProgress(data);
 
       if (data.status === 'success') {
         clearInterval(vcState.seedVcPollTimer);
         vcState.seedVcPollTimer = null;
         if (btn) btn.disabled = false;
-        showToast('Seed-VC 外挂安装成功！', 'success');
+        showToast('Seed-VC 插件安装完成', 'success');
         await refreshVcStatus(false);
       } else if (data.status === 'failed') {
         clearInterval(vcState.seedVcPollTimer);
@@ -862,16 +897,16 @@ async function saveSeedVcLocalPaths() {
     });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(data.detail || `HTTP ${res.status}`);
-    showToast(data.seed_vc?.ready ? 'Seed-VC 外挂路径校验通过并已保存！' : '路径已保存，请确认解释器环境可用', data.seed_vc?.ready ? 'success' : 'warning');
+    showToast(data.seed_vc?.ready ? 'Seed-VC 路径已保存，环境可用' : '路径已保存，但暂未检测到可用的 Python 环境', data.seed_vc?.ready ? 'success' : 'warning');
     await refreshVcStatus(false);
   } catch (e) {
-    showToast('保存外挂路径失败：' + e.message, 'danger');
+    showToast('保存路径失败：' + e.message, 'danger');
   }
 }
 window.saveSeedVcLocalPaths = saveSeedVcLocalPaths;
 
 // ==========================================================================
-// 5. 全局 TTS 语气与停顿矫正弹窗
+// 5. 全局语气与停顿矫正弹窗
 // ==========================================================================
 
 function _renderTitleCalibrationIndicator() {
@@ -880,7 +915,7 @@ function _renderTitleCalibrationIndicator() {
   if (!btn || !txt) return;
   const enabled = Boolean(vcState.calibration?.global_enabled);
   btn.classList.toggle('cal-active', enabled);
-  txt.innerText = enabled ? '语气矫正: 已开启' : '语气矫正: 关闭';
+  txt.innerText = enabled ? '语气矫正：已开启' : '语气矫正：未开启';
 }
 
 function _renderGlobalCalibrationState() {
@@ -900,10 +935,10 @@ function _renderGlobalCalibrationState() {
       badge.innerText = `已开启 (${_vcFormatDuration(cal.global_audio_duration)})`;
     } else if (cal.global_audio_url) {
       badge.setAttribute('variant', 'warning');
-      badge.innerText = '已配置未启用';
+      badge.innerText = '已上传，未开启';
     } else {
       badge.setAttribute('variant', 'info');
-      badge.innerText = '未配置范本';
+      badge.innerText = '未上传示范';
     }
   }
   if (savedWrap && savedPlayer) {
@@ -1003,7 +1038,7 @@ async function autoTranscribeGlobalCal() {
     return;
   }
   const promptEl = document.getElementById('calPromptTextInput');
-  if (promptEl) promptEl.placeholder = '正在调用 FunASR 识别示范台词...';
+  if (promptEl) promptEl.placeholder = '正在识别音频内容…';
   try {
     const fd = new FormData();
     fd.append('audio_file', vcState.globalCalBlob, `guide.${_getBlobExtension(vcState.globalCalBlob)}`);
@@ -1013,7 +1048,7 @@ async function autoTranscribeGlobalCal() {
       if (promptEl) promptEl.value = data.text;
       showToast('示范台词识别完成', 'success');
     } else {
-      showToast(data.error || '未能识别出有效台词', 'warning');
+      showToast(data.error || '未识别出文字，请手动输入', 'warning');
     }
   } catch (e) {
     showToast('识别失败：' + e.message, 'danger');
@@ -1060,7 +1095,7 @@ async function saveGlobalCalibration() {
     _renderTitleCalibrationIndicator();
     _renderGlobalCalibrationState();
     _updateVcStatusBar();
-    showToast('全局语气与停顿矫正配置已保存', 'success');
+    showToast('全局语气矫正已保存', 'success');
   } catch (e) {
     showToast('保存失败：' + e.message, 'danger');
   }
@@ -1088,7 +1123,7 @@ async function onToggleGlobalCalibration(checked) {
     vcState.calibration = data.calibration;
     _renderTitleCalibrationIndicator();
     _renderGlobalCalibrationState();
-    showToast(checked ? '已开启全局 TTS 语气与停顿矫正' : '已关闭全局 TTS 语气与停顿矫正', 'info');
+    showToast(checked ? '已开启全局语气矫正' : '已关闭全局语气矫正', 'info');
   } catch (e) {
     showToast(e.message, 'warning');
   }
@@ -1096,7 +1131,7 @@ async function onToggleGlobalCalibration(checked) {
 window.onToggleGlobalCalibration = onToggleGlobalCalibration;
 
 async function clearGlobalCalibration() {
-  if (!confirm('确定要清除全局语气示范音频并关闭矫正吗？')) return;
+  if (!confirm('确定清除全局示范录音并关闭语气矫正吗？')) return;
   try {
     const res = await apiFetch('/api/calibration/global', { method: 'DELETE' });
     const data = await res.json();
@@ -1106,7 +1141,7 @@ async function clearGlobalCalibration() {
     if (promptEl) promptEl.value = '';
     _renderTitleCalibrationIndicator();
     _renderGlobalCalibrationState();
-    showToast('已清除全局语气范本', 'info');
+    showToast('已清除全局示范录音', 'info');
   } catch (e) {
     showToast('清除失败：' + e.message, 'danger');
   }
@@ -1116,7 +1151,7 @@ window.clearGlobalCalibration = clearGlobalCalibration;
 async function runCalibrationCompare() {
   const text = (document.getElementById('calCompareTextInput')?.value || '').trim();
   if (!text) {
-    showToast('请输入用于对比试听的测试句', 'warning');
+    showToast('请输入用于对比试听的文本', 'warning');
     return;
   }
   const btn = document.getElementById('calCompareRunBtn');
@@ -1140,7 +1175,7 @@ async function runCalibrationCompare() {
     if (rawP) rawP.src = apiMediaUrl(data.raw_audio_url);
     if (calP) calP.src = apiMediaUrl(data.calibrated_audio_url);
     wrap?.classList.remove('hidden');
-    showToast('对比试听已生成，请分别点击播放感受语气停顿差异', 'success');
+    showToast('对比音频已生成，可点击下方分别试听', 'success');
   } catch (e) {
     showToast('对比试听生成失败：' + e.message, 'danger', 4500);
   } finally {
@@ -1168,14 +1203,14 @@ async function openNodeCalibrationModal(nodeId) {
   const savedPlayer = document.getElementById('nodeCalSavedPreviewPlayer');
   const newWrap = document.getElementById('nodeCalNewPreviewWrap');
 
-  if (titleEl) titleEl.innerText = `单短语精确矫正 · ${node.label || node.id}`;
+  if (titleEl) titleEl.innerText = `短语录音矫正 · ${node.label || node.id}`;
   if (textEl) textEl.innerText = node.text || '（空文本）';
   if (newWrap) newWrap.classList.add('hidden');
 
   if (node.calibrationAudioId) {
     if (badgeEl) {
       badgeEl.setAttribute('variant', 'success');
-      badgeEl.innerText = '已绑定实录矫正';
+      badgeEl.innerText = '已设置录音矫正';
     }
     clearBtn?.classList.remove('hidden');
     if (savedWrap && savedPlayer) {
@@ -1185,21 +1220,21 @@ async function openNodeCalibrationModal(nodeId) {
   } else {
     if (badgeEl) {
       badgeEl.setAttribute('variant', 'info');
-      badgeEl.innerText = '未绑定（走文字朗读）';
+      badgeEl.innerText = '未设置（按文字朗读）';
     }
     clearBtn?.classList.add('hidden');
     savedWrap?.classList.add('hidden');
   }
 
-  // 加载移动端补录干声供选择
+  // 加载手机端录音供选择
   const mobSel = document.getElementById('nodeCalMobileDraftSelect');
   if (mobSel) {
     try {
       const res = await apiFetch('/api/mobile/drafts');
       const data = await res.json();
       const takes = (data.drafts || []).filter(d => d.type === 'take');
-      mobSel.innerHTML = `<option value="">-- 可选：从移动端补录干声选取 --</option>` + takes.map(d => (
-        `<option value="${escapeHtml(d.id)}">${escapeHtml(d.title || '补录干声')}</option>`
+      mobSel.innerHTML = `<option value="">从手机端录音选择（可选）</option>` + takes.map(d => (
+        `<option value="${escapeHtml(d.id)}">${escapeHtml(d.title || '手机录音')}</option>`
       )).join('');
     } catch (_) { }
   }
@@ -1285,7 +1320,7 @@ async function saveNodeCalibration(options = {}) {
   const node = (graphState.nodes || []).find(n => n.id === nodeId);
   if (!node) return false;
   if (!vcState.nodeCalBlob && !vcState.nodeCalMobileDraftId) {
-    showToast('请先录制、上传或选择一段移动端补录干声', 'warning');
+    showToast('请先录制、上传或选择一段手机录音', 'warning');
     return false;
   }
   const fd = new FormData();
@@ -1319,7 +1354,7 @@ async function saveNodeCalibration(options = {}) {
       const badgeEl = document.getElementById('nodeCalCurrentBadge');
       if (badgeEl) {
         badgeEl.setAttribute('variant', 'success');
-        badgeEl.innerText = '已绑定实录矫正';
+        badgeEl.innerText = '已设置录音矫正';
       }
       document.getElementById('nodeCalClearBtn')?.classList.remove('hidden');
       const savedWrap = document.getElementById('nodeCalSavedPreviewWrap');
@@ -1330,10 +1365,10 @@ async function saveNodeCalibration(options = {}) {
       }
       document.getElementById('nodeCalNewPreviewWrap')?.classList.add('hidden');
     }
-    showToast(`短语「${node.label}」已绑定实录精确矫正！合成时将直接换声并保留停顿。`, 'success');
+    showToast(`已为「${node.label}」设置录音矫正，合成时将直接换声并保留原有节奏`, 'success');
     return true;
   } catch (e) {
-    showToast('绑定实录矫正失败：' + e.message, 'danger');
+    showToast('保存录音矫正失败：' + e.message, 'danger');
     return false;
   } finally {
     if (btn) btn.disabled = false;
@@ -1354,7 +1389,7 @@ async function clearNodeCalibration() {
   renderWires();
   renderPhrasesTable();
   closeNodeCalibrationModal();
-  showToast(`已移除短语「${node.label}」的实录矫正，恢复常规文字朗读`, 'info');
+  showToast(`已取消「${node.label}」的录音矫正，恢复文字朗读`, 'info');
 }
 window.clearNodeCalibration = clearNodeCalibration;
 

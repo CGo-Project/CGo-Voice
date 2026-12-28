@@ -201,7 +201,7 @@ def save_global_calibration_audio(
     """保存全局语气与停顿矫正示范录音并原子更新配置。"""
     _ensure_dirs()
     if not wav_path.exists():
-        raise FileNotFoundError(f"示范音频文件不存在: {wav_path}")
+        raise FileNotFoundError("找不到示范音频文件")
 
     dst = CALIBRATIONS_DIR / GLOBAL_GUIDE_FILENAME
     tmp_dst = CALIBRATIONS_DIR / f".global_guide_{uuid.uuid4().hex[:8]}.tmp"
@@ -248,7 +248,7 @@ def save_node_calibration_audio(
     """保存节点/短语级实录精确矫正音频，返回唯一 ID 与访问路径。"""
     _ensure_dirs()
     if not wav_path.exists():
-        raise FileNotFoundError(f"矫正音频文件不存在: {wav_path}")
+        raise FileNotFoundError("找不到矫正音频文件")
 
     cal_id = f"node_cal_{uuid.uuid4().hex[:8]}"
     filename = f"{cal_id}.wav"

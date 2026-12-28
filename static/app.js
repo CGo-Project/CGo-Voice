@@ -100,9 +100,9 @@ async function apiFetch(path, options = {}) {
   if (res.status === 401) {
     document.getElementById('mobileTokenFieldWrap')?.classList.remove('hidden');
     if (isMobileMode()) {
-      showToast('需要算力主机访问口令，请在「算力」页填写口令后重试', 'warning', 4500);
+      showToast('电脑端已启用访问口令，请到「连接」页填写后重试', 'warning', 4500);
     } else {
-      const entered = window.prompt('该算力主机启用了访问口令 (--token)，请输入口令：', token);
+      const entered = window.prompt('本地服务已启用访问口令，请输入口令：', token);
       if (entered !== null && entered.trim()) {
         setApiToken(entered.trim());
         const retryHeaders = new Headers(options.headers || {});
@@ -123,7 +123,7 @@ async function applyLocalComputeEndpoint(rawUrl) {
     localStorage.setItem(API_BASE_STORAGE_KEY, trimmed);
     API_BASE = trimmed;
   } else {
-    showToast('请输入以 http:// 或 https:// 开头的有效本地算力地址', 'warning');
+    showToast('请输入以 http:// 或 https:// 开头的服务地址', 'warning');
     return;
   }
   window.systemHardwareInfo = null;
@@ -145,10 +145,10 @@ function updateOnlineGuideStatus() {
   if (!badge) return;
   if (window.systemHardwareInfo) {
     badge.setAttribute('variant', 'success');
-    badge.innerText = `已连接 (${window.systemHardwareInfo.short_name || window.systemHardwareInfo.device})`;
+    badge.innerText = `已连接 · ${window.systemHardwareInfo.short_name || window.systemHardwareInfo.device}`;
   } else {
     badge.setAttribute('variant', 'warning');
-    badge.innerText = '未连接本地算力';
+    badge.innerText = '未连接本地服务';
   }
 }
 
@@ -185,7 +185,7 @@ window.closeOnlineGuideModal = closeOnlineGuideModal;
 function dismissOnlineGuideAuto() {
   localStorage.setItem('cgo_voice_hide_online_guide', 'true');
   closeOnlineGuideModal();
-  showToast('已关闭自动弹出，随时可点击顶部「本地算力教程」重新打开', 'info');
+  showToast('已关闭自动提示，随时可点击顶部「本地安装教程」重新打开', 'info');
 }
 window.dismissOnlineGuideAuto = dismissOnlineGuideAuto;
 
@@ -235,7 +235,7 @@ async function copyText(text, successTip = '已复制到剪贴板') {
     if (successTip) showToast(successTip, 'success');
     return true;
   } catch (err) {
-    showToast('复制失败，请手动选择复制', 'danger');
+    showToast('复制失败，请手动复制', 'danger');
     return false;
   }
 }
@@ -326,28 +326,28 @@ async function initSystemStatus() {
     const backendBadge = document.getElementById('ribbonBackendBadge');
     if (backendBadge) {
       if (data.device === 'cuda') {
-        backendBadge.innerText = 'NVIDIA CUDA (FP16)';
+        backendBadge.innerText = 'NVIDIA 显卡加速';
       } else if (data.device === 'mps') {
-        backendBadge.innerText = 'Metal MPS';
+        backendBadge.innerText = 'Apple 芯片加速';
       } else {
-        backendBadge.innerText = '多核 CPU (16步)';
+        backendBadge.innerText = 'CPU 运行';
       }
     }
 
-    // 3. 更新底模状态角标
+    // 3. 更新模型状态角标
     const modelBadge = document.getElementById('modelStatusBadge');
     const modelItem = document.getElementById('statusModelItem');
     if (modelBadge && modelItem) {
       if (data.models_ready) {
-        modelBadge.innerText = '声学底模已就绪';
+        modelBadge.innerText = '语音模型已就绪';
         modelItem.classList.remove('warning');
       } else {
-        modelBadge.innerText = '底模未就绪 (点击获取)';
+        modelBadge.innerText = '缺少语音模型 · 点此下载';
         modelItem.classList.add('warning');
         // 首次启动若未就绪，温和提示
         if (!sessionStorage.getItem('model_hub_prompted')) {
           sessionStorage.setItem('model_hub_prompted', 'true');
-          showToast('检测到声学大模型尚未下载，点击底部状态栏可一键高速配置', 'warning');
+          showToast('语音模型尚未下载，点击底部状态栏即可下载', 'warning');
         }
       }
     }
@@ -360,15 +360,15 @@ async function initSystemStatus() {
     const deviceBadge = document.getElementById('deviceStatusBadge');
     const modelBadge = document.getElementById('modelStatusBadge');
     const modelItem = document.getElementById('statusModelItem');
-    if (deviceBadge) deviceBadge.innerText = '未连接本地算力 (点击查看教程)';
-    if (modelBadge) modelBadge.innerText = '等待本地引擎';
+    if (deviceBadge) deviceBadge.innerText = '未连接本地服务 · 查看教程';
+    if (modelBadge) modelBadge.innerText = '等待服务连接';
     if (modelItem) modelItem.classList.add('warning');
     if (!isMobileMode() && !isLocalOriginHost() && !localStorage.getItem('cgo_voice_hide_online_guide') && !sessionStorage.getItem('online_guide_auto_opened')) {
       sessionStorage.setItem('online_guide_auto_opened', 'true');
       openOnlineGuideModal();
     } else if (API_BASE && !sessionStorage.getItem('local_engine_prompted')) {
       sessionStorage.setItem('local_engine_prompted', 'true');
-      showToast(`当前未连接到算力服务 (${API_BASE})`, 'warning', 4500);
+      showToast(`未连接到本地服务：${API_BASE}`, 'warning', 4500);
     }
   }
 }
@@ -413,20 +413,20 @@ async function checkModelHubStatus(isManual = false) {
     const modelItem = document.getElementById('statusModelItem');
     if (modelBadge && modelItem) {
       if (data.all_ready) {
-        modelBadge.innerText = '声学底模已就绪';
+        modelBadge.innerText = '语音模型已就绪';
         modelItem.classList.remove('warning');
       } else {
-        modelBadge.innerText = '底模未就绪 (点击获取)';
+        modelBadge.innerText = '缺少语音模型 · 点此下载';
         modelItem.classList.add('warning');
       }
     }
 
     if (isManual) {
-      showToast(data.all_ready ? '所有声学底模均已完整就绪！' : '部分模型尚未就绪，可点击一键下载', data.all_ready ? 'success' : 'info');
+      showToast(data.all_ready ? '全部语音模型已就绪' : '还有模型未下载，可点击下方按钮下载', data.all_ready ? 'success' : 'info');
     }
   } catch (err) {
     console.error('Failed to check model status:', err);
-    if (isManual) showToast('模型状态探测失败: ' + err.message, 'danger');
+    if (isManual) showToast('检查模型状态失败：' + err.message, 'danger');
   } finally {
     if (isManual && recheckBtn && recheckIcon) {
       setTimeout(() => {
@@ -440,7 +440,7 @@ async function checkModelHubStatus(isManual = false) {
 // 辅助函数：友好缩短并美化模型缓存路径
 function formatModelPath(path) {
   if (!path) return '未就绪';
-  if (path === 'ModelScope Cache') return 'ModelScope 官方缓存 (自动就绪)';
+  if (path === 'ModelScope Cache') return 'ModelScope 本地缓存';
   // 将常见的 macOS / Linux 用户目录路径前缀缩短为 ~
   let p = path.replace(/^\/(?:Users|home)\/[^\/]+/, '~');
   // 提取长哈希快照路径中的关键信息，消除几十位十六进制的视觉噪音
@@ -478,13 +478,13 @@ function renderModelCards(data) {
             </div>
             <div class="model-spec-sub-line">
               ${m.ready ? `
-                <span class="model-spec-path-label">已缓存:</span>
+                <span class="model-spec-path-label">缓存位置：</span>
                 <span class="model-spec-path-pill" title="${escapeHtml(m.path || '本地已缓存')}">
                   <span class="path-text">${escapeHtml(formattedPath)}</span>
                 </span>
               ` : `
                 <span class="model-spec-missing-pill">
-                  <span class="missing-dot"></span> 待下载（缺少本地权重）
+                  <span class="missing-dot"></span> 尚未下载
                 </span>
               `}
             </div>
@@ -493,7 +493,7 @@ function renderModelCards(data) {
         <div class="model-spec-status-col">
           <div class="model-status-chip ${m.ready ? 'ready' : 'missing'}">
             <span class="status-chip-dot"></span>
-            <span class="status-chip-text">${m.ready ? '已就绪' : '未就绪'}</span>
+            <span class="status-chip-text">${m.ready ? '已就绪' : '待下载'}</span>
           </div>
         </div>
       </div>
@@ -513,7 +513,7 @@ async function triggerModelDownload() {
   try {
     if (btn) {
       btn.disabled = true;
-      btn.innerHTML = '<cgo-icon name="time" size="14" class="cgo-spin"></cgo-icon> <span>正在提交请求...</span>';
+      btn.innerHTML = '<cgo-icon name="time" size="14" class="cgo-spin"></cgo-icon> <span>正在开始下载…</span>';
     }
     const res = await apiFetch('/api/models/download', {
       method: 'POST',
@@ -526,10 +526,10 @@ async function triggerModelDownload() {
     if (progressRow) progressRow.style.display = 'block';
     startPollingModelDownload();
   } catch (e) {
-    showToast('启动下载任务失败: ' + e.message, 'danger');
+    showToast('开始下载失败：' + e.message, 'danger');
     if (btn) {
       btn.disabled = false;
-      btn.innerHTML = '<cgo-icon name="download" size="14"></cgo-icon> <span>一键高速下载全部底模</span>';
+      btn.innerHTML = '<cgo-icon name="download" size="14"></cgo-icon> <span>下载全部模型</span>';
     }
   }
 }
@@ -557,15 +557,15 @@ function startPollingModelDownload() {
         clearInterval(modelDownloadPollTimer);
         if (btn) {
           btn.disabled = false;
-          btn.innerHTML = '<cgo-icon name="check" size="14"></cgo-icon> <span>下载完成，已就绪</span>';
+          btn.innerHTML = '<cgo-icon name="check" size="14"></cgo-icon> <span>已全部就绪</span>';
         }
-        showToast('声学底模与 ASR 组件下载完成！', 'success');
+        showToast('全部语音模型已下载完成', 'success');
         checkModelHubStatus();
       } else if (data.status === 'failed') {
         clearInterval(modelDownloadPollTimer);
         if (btn) {
           btn.disabled = false;
-          btn.innerHTML = '<cgo-icon name="refresh" size="14"></cgo-icon> <span>重新尝试下载</span>';
+          btn.innerHTML = '<cgo-icon name="refresh" size="14"></cgo-icon> <span>重新下载</span>';
         }
         showToast('下载中断：' + data.message, 'danger');
       }
@@ -589,7 +589,7 @@ function openHardwareModal() {
   const currentEndpoint = API_BASE || window.location.origin;
   const endpointConfigHtml = (!isLocalOriginHost() || API_BASE) ? `
     <div style="background: var(--card-bg); border: 1px solid var(--office-border); border-radius: 8px; padding: 12px 14px;">
-      <div style="font-size: 12px; font-weight: 600; margin-bottom: 6px; color: var(--text-main);">本地算力服务地址 (Local Compute Endpoint)</div>
+      <div style="font-size: 12px; font-weight: 600; margin-bottom: 6px; color: var(--text-main);">本地服务地址</div>
       <div style="display: flex; gap: 8px; align-items: center;">
         <input type="text" id="localComputeEndpointInput" class="cgo-native-input" value="${escapeHtml(API_BASE || DEFAULT_LOCAL_API_BASE)}" placeholder="http://127.0.0.1:7860" style="flex: 1; font-size: 12px;" />
         <cgo-button variant="primary" size="sm" onclick="applyLocalComputeEndpoint(document.getElementById('localComputeEndpointInput')?.value)">重新连接</cgo-button>
@@ -601,11 +601,11 @@ function openHardwareModal() {
     card.innerHTML = `
       <div style="background: var(--card-bg); border: 1px solid var(--office-border); border-radius: 8px; padding: 14px;">
         <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
-          <span style="font-size: 14px; font-weight: 600;">算力连接状态:</span>
+          <span style="font-size: 14px; font-weight: 600;">连接状态</span>
           <cgo-badge variant="danger">未连接</cgo-badge>
         </div>
         <div style="font-size: 13px; color: var(--text-main); line-height: 1.6;">
-          当前无法访问本地算力接口 <code>${escapeHtml(currentEndpoint)}</code>。请确保您已在本机运行 <strong>CGo Voice</strong> 服务端（<code>./start.sh</code> 或 <code>start.bat</code>）。
+          无法连接到本地服务 <code>${escapeHtml(currentEndpoint)}</code>，请确认电脑上已启动 <strong>CGo Voice</strong>（运行 <code>./start.sh</code> 或双击 <code>start.bat</code>）。
         </div>
       </div>
       ${endpointConfigHtml}
@@ -614,7 +614,7 @@ function openHardwareModal() {
       tipBox.style.background = 'rgba(216, 59, 1, 0.08)';
       tipBox.style.border = '1px solid rgba(216, 59, 1, 0.2)';
       tipBox.style.color = 'var(--text-main)';
-      tipBox.innerHTML = '<strong><cgo-icon name="info" size="13" style="vertical-align: -2px;"></cgo-icon> 线上界面 + 本地算力指引：</strong> 需在本机下载并启动 CGo Voice 算力服务，推荐使用 Chrome / Edge 浏览器。 <a href="javascript:void(0)" onclick="closeHardwareModal(); openOnlineGuideModal();" style="color: var(--primary-color, #0078d4); font-weight: 600; text-decoration: underline;">打开完整下载与启动教程</a>';
+      tipBox.innerHTML = '<strong><cgo-icon name="info" size="13" style="vertical-align: -2px;"></cgo-icon> 使用提示：</strong> 网页版需配合本机服务运行，建议使用 Chrome 或 Edge 浏览器。 <a href="javascript:void(0)" onclick="closeHardwareModal(); openOnlineGuideModal();" style="color: var(--primary-color, #0078d4); font-weight: 600; text-decoration: underline;">查看安装与启动教程</a>';
     }
     return;
   }
@@ -625,16 +625,16 @@ function openHardwareModal() {
   card.innerHTML = `
     <div style="background: var(--card-bg); border: 1px solid var(--office-border); border-radius: 8px; padding: 14px;">
       <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
-        <span style="font-size: 14px; font-weight: 600;">当前活跃设备:</span>
+        <span style="font-size: 14px; font-weight: 600;">当前运行设备</span>
         <cgo-badge variant="${isCuda ? 'success' : isMps ? 'info' : 'warning'}">${hw.device.toUpperCase()}</cgo-badge>
       </div>
       <div style="font-size: 15px; font-weight: 700; color: var(--office-excel-primary); margin-bottom: 6px;">
         ${escapeHtml(hw.device_name)}
       </div>
       <div style="font-size: 12px; color: var(--text-light); line-height: 1.6;">
-        <div>加速架构: <strong>${escapeHtml(hw.acceleration)}</strong></div>
-        <div>计算精度: <strong>${escapeHtml(hw.precision.toUpperCase())}</strong></div>
-        <div>声学大模型: <strong>${escapeHtml(hw.engine)}</strong></div>
+        <div>加速方式：<strong>${escapeHtml(hw.acceleration)}</strong></div>
+        <div>运算精度：<strong>${escapeHtml(hw.precision.toUpperCase())}</strong></div>
+        <div>语音引擎：<strong>${escapeHtml(hw.engine)}</strong></div>
       </div>
     </div>
     ${endpointConfigHtml}
@@ -645,17 +645,17 @@ function openHardwareModal() {
       tipBox.style.background = 'rgba(16, 124, 65, 0.08)';
       tipBox.style.border = '1px solid rgba(16, 124, 65, 0.2)';
       tipBox.style.color = 'var(--text-main)';
-      tipBox.innerHTML = '<strong><cgo-icon name="sparkle" size="13" style="vertical-align: -2px;"></cgo-icon> NVIDIA CUDA 性能调优就绪：</strong> 当前处于极致高吞吐推理模式，支持原生半精度 (FP16) 连续流匹配。短语生成延迟预计 < 0.5 秒。';
+      tipBox.innerHTML = '<strong><cgo-icon name="sparkle" size="13" style="vertical-align: -2px;"></cgo-icon> 已启用 NVIDIA 显卡加速：</strong> 生成速度最快，单句语音通常不到 0.5 秒即可完成。';
     } else if (isMps) {
       tipBox.style.background = 'rgba(0, 120, 212, 0.08)';
       tipBox.style.border = '1px solid rgba(0, 120, 212, 0.2)';
       tipBox.style.color = 'var(--text-main)';
-      tipBox.innerHTML = '<strong><cgo-icon name="view-grid" size="13" style="vertical-align: -2px;"></cgo-icon> Apple Silicon Metal MPS 加速就绪：</strong> 充分利用统一内存 (Unified Memory) 架构与 Neural Engine 协处理器，秒级高保真声音复刻。';
+      tipBox.innerHTML = '<strong><cgo-icon name="view-grid" size="13" style="vertical-align: -2px;"></cgo-icon> 已启用 Apple 芯片加速：</strong> 已开启硬件加速，可快速完成声音克隆与语音合成。';
     } else {
       tipBox.style.background = 'rgba(216, 59, 1, 0.08)';
       tipBox.style.border = '1px solid rgba(216, 59, 1, 0.2)';
       tipBox.style.color = 'var(--text-main)';
-      tipBox.innerHTML = '<strong><cgo-icon name="settings" size="13" style="vertical-align: -2px;"></cgo-icon> 纯 CPU 计算模式：</strong> 未检测到可用独显。系统已自动启用 16 步高效流匹配求解算法，以确保在 Intel/AMD CPU 上保持流畅度。';
+      tipBox.innerHTML = '<strong><cgo-icon name="settings" size="13" style="vertical-align: -2px;"></cgo-icon> 当前使用 CPU 运行：</strong> 未检测到独立显卡，已自动启用轻量模式以保证流畅运行（速度会慢于显卡）。';
     }
   }
 }
@@ -890,7 +890,7 @@ function renderVoiceList() {
   if (!container) return;
 
   if (state.voices.length === 0) {
-    container.innerHTML = `<div style="color: var(--text-light);">暂无音色数据</div>`;
+    container.innerHTML = `<div style="color: var(--text-light);">暂无可用音色</div>`;
     return;
   }
 
@@ -901,8 +901,8 @@ function renderVoiceList() {
         <div style="flex: 1; min-width: 0;">
           <div style="display: flex; align-items: center; gap: 8px;">
             <strong style="font-size: 14px;">${escapeHtml(v.name)}</strong>
-            <cgo-badge variant="${v.is_preset ? 'info' : 'brand-vitool'}">${v.is_preset ? '官方预设' : '我的克隆'}</cgo-badge>
-            ${isSel ? `<cgo-badge variant="success">当前全局</cgo-badge>` : ''}
+            <cgo-badge variant="${v.is_preset ? 'info' : 'brand-vitool'}">${v.is_preset ? '预设音色' : '自定义音色'}</cgo-badge>
+            ${isSel ? `<cgo-badge variant="success">当前使用</cgo-badge>` : ''}
           </div>
           <div style="font-size: 12px; color: var(--text-light); margin-top: 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">“${escapeHtml(v.prompt_text)}”</div>
         </div>
@@ -919,11 +919,18 @@ async function handleDeleteVoice(event, voiceId) {
   if (event) event.stopPropagation();
   const targetVoice = (state.voices || []).find(v => v.id === voiceId);
   const voiceName = targetVoice ? targetVoice.name : voiceId;
-  if (!confirm(`确定要删除声音「${voiceName}」吗？`)) return;
+  if (!confirm(`确定要删除音色「${voiceName}」吗？`)) return;
   try {
     const res = await apiFetch(`/api/voices/${encodeURIComponent(voiceId)}`, { method: 'DELETE' });
-    if (!res.ok) throw new Error('删除失败');
-    showToast(`声音「${voiceName}」已删除`, 'info');
+    if (!res.ok) {
+      let detail = `服务端返回错误（${res.status}）`;
+      try {
+        const errJson = await res.json();
+        if (errJson && errJson.detail) detail = errJson.detail;
+      } catch (_) { }
+      throw new Error(detail);
+    }
+    showToast(`已删除音色「${voiceName}」`, 'info');
     await loadVoices();
   } catch (err) {
     showToast('删除失败：' + err.message, 'danger');
@@ -933,10 +940,10 @@ async function handleDeleteVoice(event, voiceId) {
 async function handleClearVoiceLibrary() {
   const customVoices = (state.voices || []).filter(v => !v.is_preset);
   if (customVoices.length === 0) {
-    showToast('当前音色库中没有自定义克隆声音需要清空', 'info');
+    showToast('没有可清空的自定义音色', 'info');
     return;
   }
-  if (!confirm(`确定要清空所有自定义克隆声音吗（共 ${customVoices.length} 个）？\n注意：此操作将删除克隆录音文件，无法恢复！`)) {
+  if (!confirm(`确定要清空全部 ${customVoices.length} 个自定义音色吗？\n对应的录音文件也会一并删除，无法恢复。`)) {
     return;
   }
 
@@ -950,7 +957,7 @@ async function handleClearVoiceLibrary() {
     const res = await apiFetch('/api/voices/clear', { method: 'POST' });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
 
-    showToast(`已成功清空 ${customVoices.length} 个克隆声音`, 'success');
+    showToast(`已清空 ${customVoices.length} 个自定义音色`, 'success');
     await loadVoices();
     if (state.voices.length > 0) {
       selectVoice(state.voices[0].id);
@@ -966,7 +973,7 @@ async function handleClearVoiceLibrary() {
 }
 
 async function handleResetVoiceLibrary() {
-  if (!confirm('确定要重置音色库为官方默认示例声音吗？\n所有自定义克隆声音将被移除，并恢复初始示例音色。')) {
+  if (!confirm('确定要重置音色库吗？\n所有自定义音色将被删除，仅保留默认预设音色。')) {
     return;
   }
 
@@ -980,7 +987,7 @@ async function handleResetVoiceLibrary() {
     const res = await apiFetch('/api/voices/reset', { method: 'POST' });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
 
-    showToast('已恢复官方默认预设音色库', 'success');
+    showToast('已恢复默认音色库', 'success');
     await loadVoices();
     if (state.voices.length > 0) {
       selectVoice(state.voices[0].id);
@@ -1120,7 +1127,7 @@ function createRecorderController(opts) {
             opts.onCaptured(blob);
           } else {
             if (opts.onEmpty) opts.onEmpty();
-            showToast('未录制到有效音频数据，请重试', 'warning');
+            showToast('没有录到声音，请重试', 'warning');
           }
         };
         ctrl.mediaRecorder.start();
@@ -1203,11 +1210,11 @@ function handleFileSelected(event) {
 
 async function autoTranscribeAudio() {
   if (!state.recordedBlob) {
-    showToast('请先完成录音或上传音频文件！', 'warning');
+    showToast('请先录音或上传音频', 'warning');
     return;
   }
   const promptEl = document.getElementById('promptText');
-  promptEl.placeholder = '正在深度声学识别台词...';
+  promptEl.placeholder = '正在识别语音内容…';
 
   try {
     const formData = new FormData();
@@ -1218,7 +1225,7 @@ async function autoTranscribeAudio() {
     if (data.status === 'success' && data.text) {
       promptEl.value = data.text;
     } else {
-      promptEl.placeholder = data.error ? `识别失败: ${data.error}` : '未识别出文字，请手动输入台词';
+      promptEl.placeholder = data.error ? `识别失败：${data.error}` : '未识别出文字，请手动输入';
     }
   } catch (err) {
     showToast('识别失败：' + err.message, 'danger');
@@ -1235,18 +1242,18 @@ async function handleCloneSubmit(event) {
   const promptText = promptInput ? promptInput.value.trim() : '';
 
   if (!name) {
-    showToast('请输入音色名称！', 'warning');
+    showToast('请输入音色名称', 'warning');
     nameInput?.focus();
     return;
   }
 
   if (!state.recordedBlob) {
-    showToast('请录制或上传参考音频！', 'warning');
+    showToast('请先录音或上传参考音频', 'warning');
     return;
   }
 
   if (!promptText) {
-    showToast('请输入或自动识别参考音频台词！', 'warning');
+    showToast('请填写参考台词，或点击自动识别', 'warning');
     promptInput?.focus();
     return;
   }
@@ -1267,7 +1274,7 @@ async function handleCloneSubmit(event) {
   try {
     const res = await apiFetch('/api/voices', { method: 'POST', body: formData });
     if (!res.ok) {
-      let detail = '克隆创建失败';
+      let detail = '创建音色失败';
       try {
         const errJson = await res.json();
         if (errJson && errJson.detail) detail = errJson.detail;
@@ -1275,7 +1282,7 @@ async function handleCloneSubmit(event) {
       throw new Error(detail);
     }
     const newVoice = await res.json();
-    showToast(`声音「${newVoice.name}」克隆成功！已设为当前全局音色。`, "success");
+    showToast(`已创建音色「${newVoice.name}」，并设为当前音色`, "success");
 
     // 重置输入表单与音频预览
     if (nameInput) nameInput.value = '';
@@ -1382,11 +1389,11 @@ async function startSynthesis() {
   const input = document.getElementById('ttsTextInput');
   const text = input ? input.value.trim() : '';
   if (!text) {
-    showToast('请输入待朗读的内容！', 'warning');
+    showToast('请输入要朗读的内容', 'warning');
     return;
   }
   if (!state.selectedVoiceId) {
-    showToast('请先选择或克隆一个音色！', 'warning');
+    showToast('请先选择一个音色', 'warning');
     return;
   }
 
@@ -1408,7 +1415,7 @@ async function startSynthesis() {
     pollClassicTask(data.task_id);
   } catch (e) {
     _setReaderSynthBusy(false);
-    showToast('启动失败：' + e.message, 'danger');
+    showToast('合成失败：' + e.message, 'danger');
   }
 }
 
@@ -1438,13 +1445,13 @@ function pollClassicTask(taskId) {
       state.classicPollTimer = null;
       _setReaderSynthBusy(false);
       if (task.audio_url && task.audio_url !== 'null' && task.audio_url !== 'undefined') {
-        loadMasterAudio(task.audio_url, '长文本朗读母带');
+        loadMasterAudio(task.audio_url, '长文本朗读');
       }
     },
     onError: (task) => {
       state.classicPollTimer = null;
       _setReaderSynthBusy(false);
-      showToast('朗读合成失败：' + (task.error || '未知异常'), 'danger');
+      showToast('朗读合成失败：' + (task.error || '未知错误'), 'danger');
     },
     onAbort: (reason) => {
       state.classicPollTimer = null;
@@ -1490,7 +1497,7 @@ function loadMasterAudio(audioUrl, title, downloadExt = 'wav') {
       console.log('Autoplay prevented:', e);
     });
   }
-  if (titleEl) titleEl.innerText = title || '音频母带';
+  if (titleEl) titleEl.innerText = title || '合成音频';
   if (dlLink) {
     dlLink.href = resolvedUrl;
     const safeExt = String(downloadExt || 'wav').replace(/[^a-z0-9]/gi, '') || 'wav';
@@ -1542,7 +1549,7 @@ function initMasterAudioEvents() {
 function toggleMasterPlay() {
   const audio = document.getElementById('masterAudioElement');
   if (!audio || !audio.getAttribute('src')) {
-    showToast('暂无可播放的母带音频', 'warning');
+    showToast('暂无可播放的音频', 'warning');
     return;
   }
   if (audio.paused) {

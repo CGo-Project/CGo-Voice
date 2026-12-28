@@ -11,7 +11,7 @@ echo "=========================================================="
 
 export PYTORCH_ENABLE_MPS_FALLBACK=1
 export HF_ENDPOINT="${HF_ENDPOINT:-https://hf-mirror.com}"
-export PIP_INDEX_URL="${PIP_INDEX_URL:-https://pypi.tuna.tsinghua.edu.cn/simple}"
+export PIP_INDEX_URL="${PIP_INDEX_URL:-https://mirrors.aliyun.com/pypi/simple}"
 export PIP_EXTRA_INDEX_URL="${PIP_EXTRA_INDEX_URL:-https://pypi.org/simple}"
 export UV_DEFAULT_INDEX="${UV_DEFAULT_INDEX:-$PIP_INDEX_URL}"
 

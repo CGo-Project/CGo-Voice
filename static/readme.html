@@ -5,7 +5,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <meta name="color-scheme" content="light dark">
-  <meta name="description" content="CGo Voice 播音工厂 - 广播级零样本声音克隆、连线搭线网络、全平台硬件加速与开源协议说明。">
+  <meta name="description" content="CGo Voice 播音工厂 - 声音克隆、播报连线、全平台硬件加速与开源协议说明。">
   <title>功能与开源说明 - CGo Voice 播音工厂</title>
 
   <link rel="icon" type="image/x-icon" href="./favicon.ico">
@@ -248,11 +248,11 @@
       <span>CGo Voice 播音工厂</span>
     </a>
     <div style="display: flex; align-items: center; gap: 12px;">
-      <a href="./privacy.html" class="nav-btn" title="查看隐私政策与生物数据保护说明">
+      <a href="./privacy.html" class="nav-btn" title="查看隐私政策与数据保护说明">
         <cgo-icon name="lock" size="14"></cgo-icon>
         <span>隐私政策</span>
       </a>
-      <a href="./index.html" class="nav-btn" title="返回播音工作台" onclick="if(window.history.length > 1) { history.back(); return false; }">
+      <a href="./index.html" class="nav-btn" title="返回工作台" onclick="if(window.history.length > 1) { history.back(); return false; }">
         <cgo-icon name="arrow-left" size="14"></cgo-icon>
         <span>返回工作台</span>
       </a>
@@ -265,34 +265,34 @@
       <div class="hero-banner">
         <img src="./cgovoice.png" alt="CGo Voice Logo" width="64" height="64">
         <div class="hero-title">
-          <h1>CGo Voice 功能架构与开源说明</h1>
-          <p>广播级零样本声音克隆 · 现代化连线拓扑播音工作台 · 全平台硬件加速</p>
+          <h1>CGo Voice 功能与开源说明</h1>
+          <p>本地声音克隆 · 可视化播报制作工作台 · 全平台硬件加速</p>
         </div>
       </div>
 
       <h2>1. 平台简介与核心定位</h2>
-      <p><strong>CGo Voice (CGo 播音工厂)</strong> 是一款专注于轨道交通广播报站、交通枢纽导向播报、多角色有声配音及高保真语音合成的现代化开源生产力工具。底层搭载 <strong>F5-TTS 连续流匹配 (Flow Matching) 扩散大模型</strong>，消除了传统自回归语音合成存在的吞字、叹气、杂音与断句失真，仅需 3~10 秒参考音频即可高保真复刻说话人的声学特征。</p>
+      <p><strong>CGo Voice 播音工厂</strong>是一款专注于轨道交通广播报站、交通枢纽导向播报、多角色配音与高质量语音合成的开源工具。底层搭载 <strong>F5-TTS</strong> 语音合成模型与 <strong>Vocos</strong> 声码器，吐字清晰自然，仅需 3~10 秒参考音频即可快速克隆出目标音色。</p>
 
       <div class="feature-grid">
         <div class="feature-item">
-          <h4><cgo-icon name="copy" size="16"></cgo-icon> 零样本声音克隆</h4>
-          <p>仅需 3~10 秒录音样本秒级提取说话人音色，达到 48kHz PCM 广播级保真度，支持中英文双语混合合成。</p>
+          <h4><cgo-icon name="copy" size="16"></cgo-icon> 快速声音克隆</h4>
+          <p>仅需 3~10 秒清晰人声录音即可快速克隆音色，输出 48kHz 高清 WAV 音频，支持中英文混合合成。</p>
         </div>
         <div class="feature-item">
-          <h4><cgo-icon name="view-grid" size="16"></cgo-icon> 全平台算力感知</h4>
-          <p>动态探测 NVIDIA GPU (CUDA FP16)、Apple Silicon (Metal MPS) 及多核 CPU，开箱即用自适应调优。</p>
+          <h4><cgo-icon name="view-grid" size="16"></cgo-icon> 全平台硬件加速</h4>
+          <p>自动识别 NVIDIA 显卡（CUDA）、Apple 芯片（Metal）与多核 CPU，开箱即用，无需手动配置。</p>
         </div>
         <div class="feature-item">
-          <h4><cgo-icon name="train" size="16"></cgo-icon> 连线搭线网络</h4>
-          <p>无边界自由画布，可视化拖拽端口连线，自动计算有向无环图 (DAG) 支路并批量生成整套广播音频。</p>
+          <h4><cgo-icon name="train" size="16"></cgo-icon> 播报连线</h4>
+          <p>自由画布可视化拖拽连线，自动识别全部支路并批量生成整套广播音频。</p>
         </div>
         <div class="feature-item">
-          <h4><cgo-icon name="view-list" size="16"></cgo-icon> 短语清单与母带</h4>
-          <p>支持行内快速试听、分段管理、多支路自动串联缝合，一键导出完整 WAV 与 ZIP 母带压缩包。</p>
+          <h4><cgo-icon name="view-list" size="16"></cgo-icon> 短语清单与音频</h4>
+          <p>支持单句试听、分组管理、多支路自动拼接，一键导出 WAV 与 ZIP 音频包。</p>
         </div>
       </div>
 
-      <h2>2. 全平台硬件算力拓扑矩阵</h2>
+      <h2>2. 硬件加速支持一览</h2>
       <table>
         <thead>
           <tr>
@@ -309,48 +309,48 @@
             <td><strong>NVIDIA 独立显卡</strong></td>
             <td>CUDA 11.8 / 12.x</td>
             <td>FP16 半精度</td>
-            <td><strong>&lt; 0.05</strong> (极速实时)</td>
-            <td>4GB+ VRAM (RTX 30/40系等)</td>
+            <td><strong>&lt; 0.05</strong>（极速）</td>
+            <td>4GB+ 显存（RTX 30/40 系等）</td>
             <td><cgo-badge variant="success">官方推荐</cgo-badge></td>
           </tr>
           <tr>
             <td><strong>Apple Silicon (Mac)</strong></td>
             <td>Metal MPS</td>
-            <td>FP16 / Fallback</td>
-            <td><strong>0.2 ~ 0.4</strong> (秒级吞吐)</td>
-            <td>8GB+ 统一系统内存</td>
+            <td>FP16 / 自动回退</td>
+            <td><strong>0.2 ~ 0.4</strong>（较快）</td>
+            <td>8GB+ 统一内存</td>
             <td><cgo-badge variant="info">原生支持</cgo-badge></td>
           </tr>
           <tr>
             <td><strong>通用 x86/ARM CPU</strong></td>
             <td>多核 OpenMP / AVX</td>
-            <td>FP32 (16 步加速)</td>
-            <td><strong>1.2 ~ 2.0</strong> (平稳可用)</td>
+            <td>FP32（轻量模式）</td>
+            <td><strong>1.2 ~ 2.0</strong>（平稳可用）</td>
             <td>8GB+ 系统内存</td>
             <td><cgo-badge variant="warning">自适应兼容</cgo-badge></td>
           </tr>
         </tbody>
       </table>
 
-      <h2>3. 连线搭线网络 (Wiring Canvas) 拓扑逻辑</h2>
+      <h2>3. 播报连线使用逻辑</h2>
       <p>在交通播音中，典型的报站由固定句式与可变站点拼接而成：</p>
       <div class="code-box">
 [ 前导广播语 (A) ] ──┬──> [ 车站 1: 天安门东 (C1) ] ──┬──> [ 尾缀换乘提示 (B) ]  ==> 支路 1
                     ├──> [ 车站 2: 王府井 (C2) ]   ──┤                          ==> 支路 2
                     └──> [ 车站 3: 东单 (C3) ]     ──┘                          ==> 支路 3
       </div>
-      <p>在搭线网络中：</p>
+      <p>在连线画布中：</p>
       <ol>
-        <li>从前导语节点右侧拉出电线分别连至各车站节点；</li>
-        <li>从各车站节点右侧连至最终的尾缀提示节点；</li>
-        <li>点击 <strong>【批量合成支路】</strong>，系统会自动去重生成短语切片并无缝拼接为各车站完整音频；</li>
-        <li>在 <strong>连线搭线网络</strong> 功能区或右侧支路管理栏中点击 <strong>【打包导出 ZIP】</strong> 即可直接下载整条线网的音频资产包。</li>
+        <li>从前导语右侧拖出连线，分别连至各车站短语；</li>
+        <li>从各车站短语右侧连至最终的尾缀提示短语；</li>
+        <li>点击 <strong>「批量合成支路」</strong>，系统会自动生成短语音频并无缝拼接为各车站完整音频；</li>
+        <li>在 <strong>播报连线</strong> 工具栏或右侧支路列表中点击 <strong>「导出 ZIP」</strong>，即可下载整条线路的音频包。</li>
       </ol>
 
-      <h2>4. AI 声音克隆安全伦理与本地隐私承诺</h2>
+      <h2>4. 使用规范与本地隐私承诺</h2>
       <div class="alert-box alert-success">
-        <strong><cgo-icon name="lock" size="14" style="vertical-align: -2px;"></cgo-icon> 本地优先隐私策略 (Local-First)：</strong><br>
-        CGo Voice 核心声学模型完全在您本地硬件设备上闭环运行。未经您的允许，系统绝不向任何第三方或云端服务器上传、存储或分析您的声音生物数据。
+        <strong><cgo-icon name="lock" size="14" style="vertical-align: -2px;"></cgo-icon> 本地优先隐私保护：</strong><br>
+        CGo Voice 核心语音模型完全在您本地设备上运行。未经您的允许，系统绝不向任何第三方或云端服务器上传、存储或分析您的声音数据。
       </div>
 
       <div class="alert-box alert-warning">
@@ -361,20 +361,22 @@
       </div>
 
       <h2>5. 开源许可协议与上游致谢</h2>
-      <p>本项目采用核心引擎、声学深度学习模型与声音资产分离的授权架构：</p>
+      <p>本项目采用核心程序、语音模型与声音资产分离的授权架构：</p>
       <ul>
-        <li><strong>核心软件引擎与 Web 代码</strong>：遵循 <strong>MIT License</strong> 开源发布；</li>
-        <li><strong>F5-TTS 声学模型</strong>：遵循 MIT License (由 SWivid 等研发开源)；</li>
-        <li><strong>Vocos 声码器</strong>：遵循 Apache 2.0 License (由 Charactr Inc. 开源)；</li>
-        <li><strong>FunASR 转录组件</strong>：遵循 Apache 2.0 License (由阿里巴巴达摩院开源)；</li>
-        <li><strong>CGoUI 设计系统</strong>：Central Go 团队统一原生 Web Components 生态。</li>
+        <li><strong>核心软件与 Web 界面</strong>：遵循 <strong>MIT License</strong> 开源发布；</li>
+        <li><strong>F5-TTS 语音合成模型</strong>：遵循 MIT License（由 SWivid 等研发开源）；</li>
+        <li><strong>Vocos 声码器</strong>：遵循 Apache 2.0 License（由 Charactr Inc. 开源）；</li>
+        <li><strong>FunASR 语音识别模型</strong>：遵循 Apache 2.0 License（由阿里巴巴达摩院开源）；</li>
+        <li><strong>Chatterbox-VC 内置换声引擎</strong>：遵循 MIT / Apache 2.0 License；</li>
+        <li><strong>Seed-VC 可选扩展插件</strong>：遵循 GPL-3.0 License（独立目录安装与运行）；</li>
+        <li><strong>CGoUI 界面组件库</strong>：Central Go 团队原生 Web Components 组件体系。</li>
       </ul>
 
-      <h2>6. 官方社区与技术交流</h2>
-      <p>欢迎访问官方开源仓库与广大开发者及播音爱好者深入交流：</p>
+      <h2>6. 开源社区与反馈</h2>
+      <p>欢迎访问官方开源仓库，参与讨论与反馈问题：</p>
       <ul>
         <li><strong>GitHub 仓库</strong>：<a href="https://github.com/CGo-Project/CGo-Voice" target="_blank" style="color: var(--primary-color);">https://github.com/CGo-Project/CGo-Voice</a></li>
-        <li><strong>问题反馈与技术讨论</strong>：<a href="https://github.com/CGo-Project/CGo-Voice/issues" target="_blank" style="color: var(--primary-color);">GitHub Issues &amp; Discussions</a></li>
+        <li><strong>问题反馈与建议</strong>：<a href="https://github.com/CGo-Project/CGo-Voice/issues" target="_blank" style="color: var(--primary-color);">GitHub Issues &amp; Discussions</a></li>
       </ul>
     </article>
   </main>
