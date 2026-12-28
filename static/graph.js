@@ -726,6 +726,11 @@ function loadGraphFromJson(data) {
     return false;
   }
 
+  // 若导入的是 TrainLCD 播音包且携带原始条件模板与站点元数据，存入模板拼装器方便二次编辑
+  if (typeof saveImportedTrainLcdTemplateContext === 'function' && (data.voiceTemplates || data.stationsMeta)) {
+    saveImportedTrainLcdTemplateContext(data);
+  }
+
   resetGraphInteractionState();
 
   const idMap = new Map();

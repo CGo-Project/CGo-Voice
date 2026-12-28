@@ -728,6 +728,12 @@
               <span class="btn-text">30站干线演示</span>
             </button>
 
+            <button class="ribbon-action-btn-lg btn-wide" onclick="openTemplateBuilderModal()"
+              title="通过可视化积木与条件分支拼装报站模板，一键批量生成连线拓扑">
+              <div class="ribbon-icon"><cgo-icon name="puzzle" size="20"></cgo-icon></div>
+              <span class="btn-text">报站模板拼装</span>
+            </button>
+
             <div class="ribbon-v-stack">
               <button class="ribbon-btn-sm" onclick="duplicateFirstSelectedNode()" title="快速复制短语">
                 <cgo-icon name="copy" size="13"></cgo-icon> <span>复制短语</span>
@@ -841,6 +847,12 @@
               title="载入30个大型车站短语">
               <div class="ribbon-icon"><cgo-icon name="sparkle" size="20"></cgo-icon></div>
               <span class="btn-text">30站干线工程</span>
+            </button>
+
+            <button class="ribbon-action-btn-lg btn-wide" onclick="openTemplateBuilderModal()"
+              title="通过可视化积木与条件分支拼装报站模板，一键批量生成连线拓扑">
+              <div class="ribbon-icon"><cgo-icon name="puzzle" size="20"></cgo-icon></div>
+              <span class="btn-text">报站模板拼装</span>
             </button>
 
             <div class="ribbon-v-stack">
@@ -2456,8 +2468,27 @@
     </div>
   </div>
 
+  <!-- 可视化报站条件模板拼装弹窗 -->
+  <div id="templateBuilderOverlay" class="modal-overlay" style="display: none;" role="dialog" aria-modal="true" aria-labelledby="templateBuilderTitle" onclick="closeTemplateBuilderModal(event)">
+    <div class="modal-dialog tpl-builder-dialog" onclick="event.stopPropagation()">
+      <button type="button" class="dialog-close-btn" onclick="closeTemplateBuilderModal()" title="关闭" aria-label="关闭">
+        <cgo-icon name="close" size="16"></cgo-icon>
+      </button>
+      <div class="help-container">
+        <div class="help-header">
+          <div style="display: flex; align-items: center; gap: 8px;">
+            <cgo-icon name="puzzle" size="18"></cgo-icon>
+            <h3 id="templateBuilderTitle" style="margin: 0;">可视化报站条件模板拼装器</h3>
+          </div>
+        </div>
+        <div id="templateBuilderBody" class="help-body tpl-builder-body"></div>
+      </div>
+    </div>
+  </div>
+
   <script src="./app.js?v=261227.120000"></script>
-  <script src="./graph.js?v=261227.120000"></script>
+  <script src="./graph.js?v=261228.111500"></script>
+  <script src="./template-builder.js?v=261228.111500"></script>
   <script src="./vc.js?v=261227.121000"></script>
   <script src="./mobile.js?v=261227.120000"></script>
 </body>
