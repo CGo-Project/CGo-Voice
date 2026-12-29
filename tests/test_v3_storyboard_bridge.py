@@ -181,5 +181,233 @@ class TestVoiceStoryboardBridge(unittest.TestCase):
         self.assertIsNotNone(tracker.get_job(j3["job_id"]))
 
 
+class TestVoiceStoryboardHttpRoutes(unittest.TestCase):
+    def setUp(self) -> None:
+        from fastapi.testclient import TestClient
+        import server as voice_server
+
+        self.server = voice_server
+        self.client = TestClient(voice_server.app)
+        self._orig_check_models = voice_server.check_models_status
+        self._orig_voice_auth_hook = voice_server.voice_auth_hook
+        self._orig_token = voice_server.SERVER_RUNTIME.get("token", "")
+        self._orig_tracker = voice_server.V3_STORYBOARD_TRACKER
+        self._orig_env = {
+            k: os.environ.get(k)
+            for k in ("CGO_VOICE_REQUIRE_AUTH", "CGO_VOICE_ENFORCE_AUTH", "CGO_VOICE_AUTH_TOKEN", "CGO_VOICE_API_KEY")
+        }
+        for k in self._orig_env:
+            os.environ.pop(k, None)
+
+        voice_server.SERVER_RUNTIME["token"] = ""
+        voice_server.voice_auth_hook = None
+        voice_server.V3_STORYBOARD_TRACKER = VoiceJobTracker(max_jobs=16, default_ttl_seconds=3600.0)
+        voice_server.check_models_status = lambda: {"all_ready": True}
+
+        self.keyframes = [
+            {
+                "timestamp_ms": 0,
+                "station_urn": "cgo:station:beijing:st-babaoshan",
+                "zh": "下一站，八宝山。",
+                "en": "Next station, Babaoshan.",
+                "duration_ms": 2600,
+            },
+            {
+                "timestamp_ms": 2000,
+                "station_urn": "cgo:station:beijing:st-guanzhuang",
+                "zh": "下一站，管庄。",
+                "en": "Next station, Guanzhuang.",
+                "duration_ms": 2400,
+            },
+        ]
+
+    def tearDown(self) -> None:
+        self.server.check_models_status = self._orig_check_models
+        self.server.voice_auth_hook = self._orig_voice_auth_hook
+        self.server.SERVER_RUNTIME["token"] = self._orig_token
+        self.server.V3_STORYBOARD_TRACKER = self._orig_tracker
+        for k, v in self._orig_env.items():
+            if v is None:
+                os.environ.pop(k, None)
+            else:
+                os.environ[k] = v
+
+    def test_storyboard_plan_ready_offline_and_validation(self) -> None:
+        resp = self.client.post(
+            "/api/v3/storyboard/plan",
+            json={"keyframes": self.keyframes, "voice_id": "bj-female-01"},
+        )
+        self.assertEqual(resp.status_code, 200)
+        data = resp.json()
+        self.assertEqual(data["status"], STATUS_READY)
+        self.assertTrue(data["synthesis_ready"])
+        self.assertEqual(data["cues"][0]["end_ms"], 2000)
+        self.assertTrue(data["cues"][0]["overlap_clamped"])
+        self.assertTrue(resp.headers.get("X-Request-Id"))
+
+        self.server.check_models_status = lambda: {"all_ready": False}
+        offline = self.client.post(
+            "/api/v3/storyboard/plan",
+            json={"keyframes": self.keyframes, "voice_id": "bj-female-01"},
+        )
+        self.assertEqual(offline.status_code, 200)
+        offline_data = offline.json()
+        self.assertEqual(offline_data["status"], STATUS_MODEL_NOT_READY)
+        self.assertFalse(offline_data["synthesis_ready"])
+        self.assertTrue(offline_data["script_sheet"]["editable"])
+        self.assertEqual(len(offline_data["script_sheet"]["lines"]), 2)
+
+        bad = self.client.post(
+            "/api/v3/storyboard/plan",
+            json={"keyframes": [], "voice_id": "bj-female-01"},
+        )
+        self.assertEqual(bad.status_code, 400)
+
+    def test_storyboard_jobs_idempotency_get_cancel_and_409(self) -> None:
+        create1 = self.client.post(
+            "/api/v3/storyboard/jobs",
+            json={"keyframes": self.keyframes, "voice_id": "bj-female-01"},
+        )
+        self.assertEqual(create1.status_code, 201)
+        job1 = create1.json()
+        self.assertEqual(job1["status"], JOB_STATUS_QUEUED)
+        self.assertFalse(job1["deduplicated"])
+
+        create2 = self.client.post(
+            "/api/v3/storyboard/jobs",
+            json={"keyframes": self.keyframes, "voice_id": "bj-female-01"},
+        )
+        self.assertEqual(create2.status_code, 200)
+        self.assertEqual(create2.headers.get("X-Idempotency-Replay"), "true")
+        self.assertEqual(create2.json()["job_id"], job1["job_id"])
+
+        listed = self.client.get("/api/v3/storyboard/jobs")
+        self.assertEqual(listed.status_code, 200)
+        self.assertEqual(listed.json()["count"], 1)
+
+        fetched = self.client.get(f"/api/v3/storyboard/jobs/{job1['job_id']}")
+        self.assertEqual(fetched.status_code, 200)
+        self.assertEqual(fetched.json()["job_id"], job1["job_id"])
+
+        missing = self.client.get("/api/v3/storyboard/jobs/vjob-missing")
+        self.assertEqual(missing.status_code, 404)
+
+        cancelled = self.client.delete(f"/api/v3/storyboard/jobs/{job1['job_id']}?reason=edited")
+        self.assertEqual(cancelled.status_code, 200)
+        self.assertEqual(cancelled.json()["status"], JOB_STATUS_CANCELLED)
+        self.assertEqual(cancelled.json()["cancel_reason"], "edited")
+
+        # Completed job cannot be cancelled -> 409
+        create3 = self.client.post(
+            "/api/v3/storyboard/jobs",
+            json={"keyframes": self.keyframes, "voice_id": "bj-female-01"},
+        )
+        self.assertEqual(create3.status_code, 201)
+        jid3 = create3.json()["job_id"]
+        self.server.V3_STORYBOARD_TRACKER.transition_job(jid3, JOB_STATUS_RUNNING)
+        self.server.V3_STORYBOARD_TRACKER.transition_job(jid3, JOB_STATUS_COMPLETED)
+        conflict = self.client.delete(f"/api/v3/storyboard/jobs/{jid3}")
+        self.assertEqual(conflict.status_code, 409)
+
+    def test_storyboard_auth_and_voice_authorization(self) -> None:
+        self.server.SERVER_RUNTIME["token"] = "secret-token"
+        unauth = self.client.post(
+            "/api/v3/storyboard/plan",
+            json={"keyframes": self.keyframes, "voice_id": "bj-female-01"},
+        )
+        self.assertEqual(unauth.status_code, 401)
+
+        self.server.voice_auth_hook = lambda request, voice_id, voice: (
+            voice_id is None or voice_id == "allowed-voice",
+            "restricted",
+        )
+        forbidden = self.client.post(
+            "/api/v3/storyboard/plan",
+            headers={"Authorization": "Bearer secret-token"},
+            json={"keyframes": self.keyframes, "voice_id": "blocked-voice"},
+        )
+        self.assertEqual(forbidden.status_code, 403)
+
+        ok = self.client.post(
+            "/api/v3/storyboard/plan",
+            headers={"Authorization": "Bearer secret-token"},
+            json={"keyframes": self.keyframes, "voice_id": "allowed-voice"},
+        )
+        self.assertEqual(ok.status_code, 200)
+        self.assertTrue(ok.json().get("requestId"))
+
+    def test_storyboard_restricted_voice_blocked_without_global_hook(self) -> None:
+        orig_get_by_id = self.server.voice_mgr.get_by_id
+        self.server.voice_mgr.get_by_id = lambda vid: (
+            {"id": "priv-voice", "restricted": True} if vid == "priv-voice" else None
+        )
+        try:
+            plan_res = self.client.post(
+                "/api/v3/storyboard/plan",
+                json={"keyframes": self.keyframes, "voice_id": "priv-voice"},
+            )
+            self.assertEqual(plan_res.status_code, 403)
+            self.assertEqual(plan_res.json().get("code"), "VOICE_UNAUTHORIZED")
+
+            job_res = self.client.post(
+                "/api/v3/storyboard/jobs",
+                json={"keyframes": self.keyframes, "voice_id": "priv-voice"},
+            )
+            self.assertEqual(job_res.status_code, 403)
+            self.assertEqual(job_res.json().get("code"), "VOICE_UNAUTHORIZED")
+
+            public_job = self.client.post(
+                "/api/v3/storyboard/jobs",
+                json={"keyframes": self.keyframes, "voice_id": "public-voice"},
+            )
+            self.assertEqual(public_job.status_code, 201)
+            body = public_job.json()
+            self.assertEqual(body.get("jobId"), body.get("job_id"))
+            self.assertEqual(body.get("requestId"), body.get("request_id"))
+        finally:
+            self.server.voice_mgr.get_by_id = orig_get_by_id
+
+    def test_storyboard_execute_and_cross_voice_replay_blocked(self) -> None:
+        orig_get_by_id = self.server.voice_mgr.get_by_id
+        orig_models_ready = self.server._are_models_ready
+        self.server.voice_mgr.get_by_id = lambda vid: (
+            {"id": "priv-voice", "restricted": True}
+            if vid == "priv-voice"
+            else {"id": vid, "restricted": False}
+        )
+        self.server._are_models_ready = lambda: True
+        try:
+            res = self.client.post(
+                "/api/v3/storyboard/jobs",
+                json={"keyframes": self.keyframes, "voice_id": "public-voice", "execute": True},
+            )
+            self.assertEqual(res.status_code, 201)
+            job_id = res.json()["job_id"]
+            # Wait briefly for daemon worker thread
+            import time
+            final_job = None
+            for _ in range(50):
+                get_res = self.client.get(f"/api/v3/storyboard/jobs/{job_id}")
+                self.assertEqual(get_res.status_code, 200)
+                final_job = get_res.json()
+                if final_job.get("status") in ("COMPLETED", "FAILED"):
+                    break
+                time.sleep(0.02)
+            self.assertEqual(final_job.get("status"), "COMPLETED")
+            self.assertTrue(len(final_job.get("artifacts") or []) > 0)
+
+            # Replaying same idempotency_key under another voice must be rejected (409)
+            plan = {
+                "idempotency_key": final_job["idempotency_key"],
+                "voice_id": "other-public-voice",
+                "cues": final_job.get("cues") or [],
+            }
+            replay = self.client.post("/api/v3/storyboard/jobs", json={"plan": plan})
+            self.assertEqual(replay.status_code, 409)
+        finally:
+            self.server.voice_mgr.get_by_id = orig_get_by_id
+            self.server._are_models_ready = orig_models_ready
+
+
 if __name__ == "__main__":
     unittest.main()

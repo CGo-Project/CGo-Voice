@@ -88,6 +88,15 @@ STATIC_DIR.mkdir(parents=True, exist_ok=True)
 from voices_manager import VoiceManager
 voice_mgr = VoiceManager()
 
+from api_v3_bridge import (
+    JOB_STATUS_COMPLETED,
+    JOB_STATUS_FAILED,
+    JOB_STATUS_QUEUED,
+    JOB_STATUS_RUNNING,
+    VoiceJobTracker,
+    build_voice_storyboard_plan,
+)
+
 from download_models import (
     check_models_status,
     download_models,
@@ -129,8 +138,13 @@ TTL_SWEEP_INTERVAL_SECONDS = float(os.environ.get("CGO_VOICE_TTL_SWEEP_INTERVAL_
 voice_auth_hook: Optional[Callable[..., Any]] = None
 
 mobile_drafts_lock = threading.Lock()
+v3_storyboard_lock = threading.Lock()
 chatterbox_setup_lock = threading.Lock()
 seed_vc_install_lock = threading.Lock()
+V3_STORYBOARD_TRACKER = VoiceJobTracker(
+    max_jobs=256,
+    default_ttl_seconds=float(DEFAULT_TASK_TTL_SECONDS),
+)
 CHATTERBOX_SETUP_STATE = {"status": "idle", "message": "就绪", "progress": 0}
 SEED_VC_INSTALL_STATE = {"status": "idle", "message": "就绪", "progress": 0}
 MOBILE_DRAFTS_FILE = OUTPUTS_DIR / ".mobile_drafts.json"
@@ -693,7 +707,17 @@ def cleanup_expired_tasks(now: Optional[float] = None) -> int:
                 if isinstance(audio_url, str) and audio_url.startswith("/outputs/"):
                     _safe_unlink_output_file(OUTPUTS_DIR / audio_url[len("/outputs/"):])
             removed += 1
+    with v3_storyboard_lock:
+        removed += len(V3_STORYBOARD_TRACKER.expire_jobs(now=current))
     return removed
+
+
+def _are_models_ready() -> bool:
+    try:
+        status = check_models_status()
+        return isinstance(status, dict) and bool(status.get("all_ready"))
+    except Exception:
+        return False
 
 
 def _public_task_view(task: Dict[str, Any]) -> Dict[str, Any]:
@@ -4148,6 +4172,299 @@ async def remove_node_calibration(cal_id: str):
         raise HTTPException(status_code=400, detail="矫正录音标识无效")
     delete_node_calibration_audio(cal_id)
     return {"status": "success"}
+
+
+# ── Map 3.0 Storyboard Sync Bridge & Bounded Job Tracker HTTP API ───────────
+
+class V3StoryboardPlanRequest(BaseModel):
+    keyframes: List[Dict[str, Any]]
+    voice_id: str
+    language_mode: str = "bilingual"
+    default_cue_duration_ms: int = 2800
+
+
+class V3StoryboardJobCreateRequest(BaseModel):
+    keyframes: Optional[List[Dict[str, Any]]] = None
+    voice_id: Optional[str] = None
+    plan: Optional[Dict[str, Any]] = None
+    language_mode: str = "bilingual"
+    default_cue_duration_ms: int = 2800
+    ttl_seconds: Optional[float] = None
+    execute: bool = False
+
+
+def _resolve_storyboard_voice(voice_id: Optional[str]) -> Optional[dict]:
+    cleaned = str(voice_id or "").strip()
+    if not cleaned:
+        return None
+    try:
+        return voice_mgr.get_by_id(cleaned)
+    except Exception:
+        return None
+
+
+def _format_storyboard_job(job: Dict[str, Any], request_id: str) -> Dict[str, Any]:
+    return {
+        **job,
+        "jobId": job.get("job_id"),
+        "request_id": request_id,
+        "requestId": request_id,
+    }
+
+
+def _run_v3_storyboard_job(job_id: str) -> None:
+    try:
+        with v3_storyboard_lock:
+            job = V3_STORYBOARD_TRACKER.get_job(job_id)
+            if job is None or job.get("status") != JOB_STATUS_QUEUED:
+                return
+            V3_STORYBOARD_TRACKER.transition_job(job_id, JOB_STATUS_RUNNING)
+            plan = job.get("plan") if isinstance(job.get("plan"), dict) else {}
+            raw_cues = job.get("cues") if isinstance(job.get("cues"), list) else plan.get("cues")
+            cues = [c for c in raw_cues if isinstance(c, dict)] if isinstance(raw_cues, list) else []
+            voice_id = str(job.get("voice_id") or plan.get("voice_id") or "").strip()
+
+        voice = _resolve_storyboard_voice(voice_id)
+        if not voice:
+            with v3_storyboard_lock:
+                cur = V3_STORYBOARD_TRACKER.get_job(job_id)
+                if cur and cur.get("status") == JOB_STATUS_RUNNING:
+                    V3_STORYBOARD_TRACKER.transition_job(
+                        job_id,
+                        JOB_STATUS_FAILED,
+                        error=f"VOICE_NOT_FOUND: {voice_id}",
+                    )
+            return
+
+        if not _are_models_ready():
+            with v3_storyboard_lock:
+                cur = V3_STORYBOARD_TRACKER.get_job(job_id)
+                if cur and cur.get("status") == JOB_STATUS_RUNNING:
+                    V3_STORYBOARD_TRACKER.transition_job(
+                        job_id,
+                        JOB_STATUS_FAILED,
+                        error="MODEL_NOT_READY",
+                    )
+            return
+
+        artifacts: List[Dict[str, Any]] = []
+        for idx, cue in enumerate(cues):
+            with v3_storyboard_lock:
+                cur = V3_STORYBOARD_TRACKER.get_job(job_id)
+                if cur is None or cur.get("status") != JOB_STATUS_RUNNING:
+                    return
+            text = str(
+                cue.get("zh_text")
+                or cue.get("en_text")
+                or cue.get("zh")
+                or cue.get("en")
+                or ""
+            ).strip()
+            if not text:
+                continue
+            artifacts.append(
+                {
+                    "cue_index": idx,
+                    "station_urn": cue.get("station_urn"),
+                    "text": text,
+                    "voice_id": voice_id,
+                    "start_ms": cue.get("start_ms"),
+                    "end_ms": cue.get("end_ms"),
+                    "status": "scheduled",
+                }
+            )
+
+        with v3_storyboard_lock:
+            cur = V3_STORYBOARD_TRACKER.get_job(job_id)
+            if cur and cur.get("status") == JOB_STATUS_RUNNING:
+                V3_STORYBOARD_TRACKER.transition_job(job_id, JOB_STATUS_COMPLETED, artifacts=artifacts)
+    except Exception as exc:
+        with v3_storyboard_lock:
+            cur = V3_STORYBOARD_TRACKER.get_job(job_id)
+            if cur and cur.get("status") in (JOB_STATUS_QUEUED, JOB_STATUS_RUNNING):
+                try:
+                    V3_STORYBOARD_TRACKER.transition_job(job_id, JOB_STATUS_FAILED, error=str(exc))
+                except ValueError:
+                    pass
+
+
+@app.post("/api/v3/storyboard/plan")
+async def create_v3_storyboard_plan(req: V3StoryboardPlanRequest, request: Request):
+    request_id = _extract_request_id(request)
+    auth_err = _check_task_voice_authorization(request, None, request_id)
+    if auth_err is not None:
+        return auth_err
+    voice_obj = _resolve_storyboard_voice(req.voice_id)
+    v_allowed, v_reason = check_voice_authorization(request, req.voice_id, voice_obj)
+    if not v_allowed:
+        return _error_response(403, "VOICE_UNAUTHORIZED", v_reason or "音色访问未授权", request_id=request_id)
+    try:
+        plan = build_voice_storyboard_plan(
+            req.keyframes,
+            req.voice_id,
+            models_ready=_are_models_ready(),
+            language_mode=req.language_mode,
+            default_cue_duration_ms=req.default_cue_duration_ms,
+        )
+    except ValueError as exc:
+        return _error_response(400, "INVALID_REQUEST", str(exc), request_id=request_id)
+    return JSONResponse(
+        status_code=200,
+        content={**plan, "request_id": request_id, "requestId": request_id},
+        headers={"X-Request-Id": request_id},
+    )
+
+
+@app.post("/api/v3/storyboard/jobs")
+async def create_v3_storyboard_job(req: V3StoryboardJobCreateRequest, request: Request):
+    request_id = _extract_request_id(request)
+    auth_err = _check_task_voice_authorization(request, None, request_id)
+    if auth_err is not None:
+        return auth_err
+    effective_ttl, ttl_err = _validate_ttl_seconds(req.ttl_seconds, request_id)
+    if ttl_err is not None:
+        return ttl_err
+
+    if req.plan is not None:
+        if not isinstance(req.plan, dict) or not str(req.plan.get("idempotency_key") or "").strip():
+            return _error_response(400, "INVALID_REQUEST", "plan 缺少有效的 idempotency_key", request_id=request_id)
+        plan_voice_id = str(req.plan.get("voice_id") or req.voice_id or "").strip()
+        if not plan_voice_id:
+            return _error_response(400, "INVALID_REQUEST", "plan 缺少有效的 voice_id", request_id=request_id)
+        plan_cues = req.plan.get("cues")
+        if plan_cues is not None and (not isinstance(plan_cues, list) or any(not isinstance(c, dict) for c in plan_cues)):
+            return _error_response(400, "INVALID_REQUEST", "plan.cues 必须是对象数组", request_id=request_id)
+        models_ready = _are_models_ready()
+        plan = {**req.plan, "voice_id": plan_voice_id}
+        if not models_ready:
+            plan["status"] = "OFFLINE_MODEL_NOT_READY"
+            plan["synthesis_ready"] = False
+    else:
+        if not req.keyframes or not req.voice_id:
+            return _error_response(400, "INVALID_REQUEST", "必须提供 plan，或同时提供 keyframes 和 voice_id", request_id=request_id)
+        try:
+            plan = build_voice_storyboard_plan(
+                req.keyframes,
+                req.voice_id,
+                models_ready=_are_models_ready(),
+                language_mode=req.language_mode,
+                default_cue_duration_ms=req.default_cue_duration_ms,
+            )
+        except ValueError as exc:
+            return _error_response(400, "INVALID_REQUEST", str(exc), request_id=request_id)
+
+    plan_vid = plan.get("voice_id")
+    voice_obj = _resolve_storyboard_voice(plan_vid)
+    v_allowed, v_reason = check_voice_authorization(request, plan_vid, voice_obj)
+    if not v_allowed:
+        return _error_response(403, "VOICE_UNAUTHORIZED", v_reason or "音色访问未授权", request_id=request_id)
+
+    try:
+        with v3_storyboard_lock:
+            V3_STORYBOARD_TRACKER.expire_jobs()
+            job = V3_STORYBOARD_TRACKER.create_job(plan, ttl_seconds=effective_ttl)
+    except ValueError as exc:
+        return _error_response(400, "INVALID_REQUEST", str(exc), request_id=request_id)
+
+    if job.get("deduplicated"):
+        existing_vid = str(job.get("voice_id") or "").strip()
+        if existing_vid and existing_vid != str(plan_vid or "").strip():
+            return _error_response(409, "IDEMPOTENCY_CONFLICT", "idempotency_key 已被其他音色任务占用", request_id=request_id)
+        existing_voice_obj = _resolve_storyboard_voice(existing_vid)
+        ev_allowed, ev_reason = check_voice_authorization(request, existing_vid, existing_voice_obj)
+        if not ev_allowed:
+            return _error_response(403, "VOICE_UNAUTHORIZED", ev_reason or "音色访问未授权", request_id=request_id)
+
+    if req.execute and job.get("status") == JOB_STATUS_QUEUED and not job.get("deduplicated"):
+        threading.Thread(
+            target=_run_v3_storyboard_job,
+            args=(job["job_id"],),
+            daemon=True,
+        ).start()
+
+    headers = {"X-Request-Id": request_id}
+    status_code = 201
+    if job.get("deduplicated"):
+        status_code = 200
+        headers["X-Idempotency-Replay"] = "true"
+    return JSONResponse(
+        status_code=status_code,
+        content=_format_storyboard_job(job, request_id),
+        headers=headers,
+    )
+
+
+@app.get("/api/v3/storyboard/jobs")
+async def list_v3_storyboard_jobs(request: Request):
+    request_id = _extract_request_id(request)
+    auth_err = _check_task_voice_authorization(request, None, request_id)
+    if auth_err is not None:
+        return auth_err
+    with v3_storyboard_lock:
+        V3_STORYBOARD_TRACKER.expire_jobs()
+        raw_jobs = V3_STORYBOARD_TRACKER.list_jobs()
+    jobs = []
+    voice_cache: Dict[str, Any] = {}
+    for job in raw_jobs:
+        vid = job.get("voice_id")
+        if vid not in voice_cache:
+            voice_cache[vid] = _resolve_storyboard_voice(vid)
+        v_allowed, _ = check_voice_authorization(request, vid, voice_cache[vid])
+        if v_allowed:
+            jobs.append({**job, "jobId": job.get("job_id")})
+    return JSONResponse(
+        status_code=200,
+        content={"jobs": jobs, "count": len(jobs), "request_id": request_id, "requestId": request_id},
+        headers={"X-Request-Id": request_id},
+    )
+
+
+@app.get("/api/v3/storyboard/jobs/{job_id}")
+async def get_v3_storyboard_job(job_id: str, request: Request):
+    request_id = _extract_request_id(request)
+    auth_err = _check_task_voice_authorization(request, None, request_id)
+    if auth_err is not None:
+        return auth_err
+    with v3_storyboard_lock:
+        V3_STORYBOARD_TRACKER.expire_jobs()
+        job = V3_STORYBOARD_TRACKER.get_job(job_id)
+    if job is None:
+        return _error_response(404, "JOB_NOT_FOUND", "故事板任务不存在或已过期", request_id=request_id)
+    vid = job.get("voice_id")
+    v_allowed, v_reason = check_voice_authorization(request, vid, _resolve_storyboard_voice(vid))
+    if not v_allowed:
+        return _error_response(403, "VOICE_UNAUTHORIZED", v_reason or "音色访问未授权", request_id=request_id)
+    return JSONResponse(
+        status_code=200,
+        content=_format_storyboard_job(job, request_id),
+        headers={"X-Request-Id": request_id},
+    )
+
+
+@app.delete("/api/v3/storyboard/jobs/{job_id}")
+async def cancel_v3_storyboard_job(job_id: str, request: Request, reason: str = "user_requested"):
+    request_id = _extract_request_id(request)
+    auth_err = _check_task_voice_authorization(request, None, request_id)
+    if auth_err is not None:
+        return auth_err
+    with v3_storyboard_lock:
+        V3_STORYBOARD_TRACKER.expire_jobs()
+        job = V3_STORYBOARD_TRACKER.get_job(job_id)
+        if job is None:
+            return _error_response(404, "JOB_NOT_FOUND", "故事板任务不存在或已过期", request_id=request_id)
+        vid = job.get("voice_id")
+        v_allowed, v_reason = check_voice_authorization(request, vid, _resolve_storyboard_voice(vid))
+        if not v_allowed:
+            return _error_response(403, "VOICE_UNAUTHORIZED", v_reason or "音色访问未授权", request_id=request_id)
+        try:
+            cancelled = V3_STORYBOARD_TRACKER.cancel_job(job_id, reason=reason)
+        except ValueError as exc:
+            return _error_response(409, "INVALID_JOB_STATE", str(exc), request_id=request_id)
+    return JSONResponse(
+        status_code=200,
+        content=_format_storyboard_job(cancelled, request_id),
+        headers={"X-Request-Id": request_id},
+    )
 
 
 if __name__ == "__main__":
